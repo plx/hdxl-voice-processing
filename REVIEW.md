@@ -204,7 +204,10 @@ These rules live here because `REVIEW.md` files under directories named
 
 Each of these files adds checks for changes under its directory. Name paths
 in backticks rather than linking to repository files. A link to a file that
-a PR modifies can cause the review instructions to be skipped.
+a PR modifies can cause the review instructions to be skipped. A `REVIEW.md`
+inside a SwiftPM target directory must be listed in that target's
+`exclude:` in `Package.swift`. Otherwise SwiftPM warns about an unhandled
+file on every build.
 
 - `Sources/HDXLVoiceProcessing/REVIEW.md`: core DSP, contracts and identity
   rules, and pinned-reference quirks.
