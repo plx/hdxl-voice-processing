@@ -10,6 +10,8 @@ on:
       - 'Package.swift'
       - 'Tools/ci.py'
       - 'Tools/Performance/native_report.py'
+      - 'Tools/Tests/test_native_report.py'
+      - 'Tools/Tests/test_benchmark_regression.py'
       - 'Tools/Performance/command.py'
       - 'Configuration/build.json'
       - 'Tools/Synthetic/**'

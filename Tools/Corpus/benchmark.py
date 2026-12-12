@@ -5,7 +5,6 @@ import json
 import math
 import os
 from pathlib import Path
-import subprocess
 import sys
 
 from corpus import (FIXTURES, ROOT, SUBSETS, canonical, new_output, prepare_long_stream,
@@ -13,7 +12,7 @@ from corpus import (FIXTURES, ROOT, SUBSETS, canonical, new_output, prepare_long
 
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
-from Performance import native_report
+from Performance import command as process, native_report
 
 
 def distribution(values):
@@ -76,11 +75,7 @@ def run(output):
     env = dict(os.environ, HDXL_CORPUS_REPORT=str(path), HDXL_CORPUS_PREPARED=str(output / "prepared"))
     command = ["swift", "test", "-c", "release", "--scratch-path", ".build/corpus-release",
                "--filter", "corpusNativeLoadingAndDecodingPerformance"]
-    with (output / "native.log").open("w") as log:
-        result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
-                                stderr=subprocess.STDOUT, text=True, check=False)
-        safe = ci.redact(result.stdout).replace(str(output), "<evidence>")
-        log.write(safe)
+    result = process.run(command, cwd=ROOT, env=env, timeout=1200, check=False, log=output / "native.log")
     require(result.returncode == 0, "Native corpus timing test failed; inspect native.log")
     records = native_report.read(path)
     validate(records, manifest, prepared)

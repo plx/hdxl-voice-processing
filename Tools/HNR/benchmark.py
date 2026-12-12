@@ -17,7 +17,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'Tools'))
 import ci
-from Performance.availability import annotate
+from Performance.availability import annotate, observations
 
 SPEC = importlib.util.spec_from_file_location('smoke_benchmark', ROOT / 'Tools/benchmark.py')
 smoke = importlib.util.module_from_spec(SPEC)
@@ -286,7 +286,8 @@ def main():
             raw["machine"]["hostname"] = "<host>"
             with gzip.open(output / "raw-baseline.json.gz", "wt") as stream:
                 json.dump(raw, stream, separators=(",", ":"), allow_nan=False)
-            summary = validate_raw(raw, matrix, args.mode)
+            del raw
+            summary = validate_raw(observations(output, result, name), matrix, args.mode)
             (output / "distributions.json").write_text(json.dumps(summary, indent=2) + "\n")
             result["binary"] = smoke.inspect_binary(binary_dir / "HNRBenchmarks", args.mode)
             run([*plugin, "baseline", "read", name, "--format", "jsonSmallerIsBetter", "--path", str(output)])

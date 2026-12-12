@@ -14,7 +14,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
-from Performance import command as process, histograms, regression, voice_captures
+from Performance import command as process, histograms, native_report, regression, voice_captures
 from Performance.records import sha
 
 
@@ -142,9 +142,10 @@ def main():
     mode.add_argument("--controlled", action="store_true",
                       help="Attest a dedicated approved machine, quiescent, AC powered, no debugger or profiler")
     args = parser.parse_args()
-    directory = args.output.resolve()
-    if not directory.is_relative_to((ROOT / ".build").resolve()):
-        parser.error("Use a fresh directory below .build")
+    try:
+        directory = native_report.output_path(args.output, ROOT)
+    except ValueError as error:
+        parser.error(str(error))
     directory.mkdir(parents=True)
     return regression.report(directory, lambda: measure(args, directory))
 

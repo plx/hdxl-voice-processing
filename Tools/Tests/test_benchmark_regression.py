@@ -1,5 +1,7 @@
 """Exercise fail-closed decisions independently of SwiftPM process execution."""
 import copy
+import gzip
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -7,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from Performance import command, histograms, regression as gate
+from Performance import availability, command, histograms, regression as gate
 
 
 def distributions(raw, *args):
@@ -156,6 +158,8 @@ class RegressionTests(unittest.TestCase):
         sample = dict(recordedAtUTC="2026-12-01T00:00:01Z",
                       states=[{"atUTC": f"2026-12-01T00:00:0{n}Z"} for n in (2, 3)])
         end = gate.check_order(start, sample)
+        with self.assertRaisesRegex(ValueError, "UTC"):
+            gate.check_order(start.replace(tzinfo=None), sample)
         with self.assertRaisesRegex(ValueError, "Stale"):
             gate.check_order(end, sample)
         sample["states"].reverse()
@@ -241,7 +245,145 @@ class RegressionTests(unittest.TestCase):
                 gate.replay(path)
 
 
+class SavedReceiptTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def save(self, name, document):
+        path = self.folder / name
+        path.write_text(json.dumps(document))
+        return gate.sha(path)
+
+    def bind(self, result, files):
+        manifest = dict(schemaVersion=1, mode="timing", operations=[{"id": gate.benchmark.SMOKE}])
+        for field, name in files.items():
+            manifest[field] = name
+            manifest[field + "SHA256"] = gate.sha(self.folder / name)
+        result["workloadManifestSHA256"] = self.save("workload-manifest.json", manifest)
+        self.save("result.json", result)
+
+    def test_smoke_receipt_requires_true_linkage_and_the_optimized_result(self):
+        commit = "a" * 40
+        catalog = gate.benchmark.catalog()
+        resolved = gate.ROOT / "Benchmarks/Package.resolved"
+        (self.folder / "resolution.json").write_bytes(resolved.read_bytes())
+        name = "timing-capture-" + "a" * 32
+        raw, export = fixture("timing")
+        raw.update(baselineName=name, machine=dict(processorType="arm64", memory=16, processors=8,
+                                                  hostname="private", kernelVersion="example"))
+        histograms.publish(raw, self.folder)
+        self.save("Current_run.json", export)
+        self.save("environment.json", dict(
+            commit=commit, workingTreeDirty=False, mode="timing", configuration="release",
+            execution="host benchmark", measurementMode="timing", frameworkScalingFactor=1,
+            toolchainPolicy="development", assessment=dict(state="unscreened"), externalProfiler="unobserved",
+            swiftPMArguments=["--package-path", "<checkout>/Benchmarks", "--scratch-path", "<checkout>/.build/timing",
+                              "--force-resolved-versions", "-c", "release"], framesPerSmokeIteration=1000,
+            samplesPerFrame=1024, architecture="arm64", hardwareModel="fixture", hostOS="27.0", hostOSBuild="A",
+            xcode="fixture", swift="fixture", python="3.14.8", sdks={}, runnerImage={}, allocatorBackend="disabled",
+            packageResolvedSHA256=gate.sha(resolved), recordedAtUTC="2026-12-01T01:00:00Z"))
+        probe = dict(schemaVersion=1, mode="timing", encoding="float64", layout="interleaved", channelCount=1,
+                     sampleRate=48000, framesPerBatch=1000, samplesPerFrame=1024, outputChanged=True,
+                     outputChecksum="b60cf45de1595748", energy=86.15017700195312,
+                     workload="benchmark-only gain 0.5 and energy / 1024 Float64 samples")
+        self.save("workload.json", probe)
+        files = dict(caseFile="workload.json", environmentFile="environment.json", exportFile="Current_run.json")
+        state = dict(logicalProcessors=8, loadAverage=[1, 1, 1], thermalState="nominal",
+                     lowPowerMode=False, powerSource="AC Power")
+        modules = [dict(module=target) for target in ("HDXLVoiceProcessing", "VoiceDSPBenchmarks")]
+        binary = dict(allocatorLinkVerified=True, compilation=dict(status="recorded", modules=modules))
+        result = dict(status="passed", mode="timing", operation="run", export="Current_run.json", binary=binary,
+                      before=dict(state, atUTC="2026-12-01T01:00:01Z"), after=dict(state, atUTC="2026-12-01T01:00:02Z"),
+                      catalog=catalog, capturedBaseline=name, capturedResultSHA256=gate.digest(raw["results"]),
+                      histogramsSHA256=gate.sha(self.folder / "histograms.json"),
+                      frameworkManifest=gate.read(gate.ROOT / "Configuration/benchmark.json")["framework"])
+        self.bind(result, files)
+        self.assertEqual(gate.sample(self.folder, "timing", commit, "development")["capture"], name)
+        for value in (False, "false", "true", 1):
+            self.save("result.json", dict(result, binary=dict(binary, allocatorLinkVerified=value)))
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "Unconfirmed"):
+                gate.sample(self.folder, "timing", commit, "development")
+        self.save("workload.json", dict(probe, outputChecksum="0" * 16))
+        self.bind(result, files)
+        with self.assertRaisesRegex(ValueError, "checksum"):
+            gate.sample(self.folder, "timing", commit, "development")
+
+    def test_voice_digest_and_utc_order_are_checked_on_disk(self):
+        capture = "spectral-" + "1" * 32
+        self.save("histograms.json", dict(capture=capture))
+        self.save("workloads.json", [dict(name=key.removeprefix("VoiceSuite.Run."),
+                                         fixture=dict(name=gate.voice.FIXTURE, pcmSHA256="f" * 64))
+                                     for key in sorted(gate.voice.CASES)])
+        self.save("p99.json", {})
+        self.save("distributions.json", {})
+        result = dict(status="passed", rawBaselineSHA256="a" * 64)
+        files = dict(caseFile="workloads.json", environmentFile="environment.json", exportFile="p99.json",
+                     distributionFile="distributions.json")
+        acquisition = dict(capture=capture, archiveSHA256="a" * 64,
+                           before=dict(atUTC="2026-12-01T01:00:00.500000+00:00"),
+                           after=dict(atUTC="2026-12-01T01:00:02Z"))
+        env = dict(recordedAtUTC="2026-12-01T01:00:01Z")
+        self.save("acquisition.json", acquisition)
+        self.save("environment.json", env)
+        self.bind(result, files)
+        raw, _, _ = gate.voice.evidence(self.folder, result, env, "timing", gate.read, gate.digest)
+        self.assertEqual(raw["capture"], capture)
+        for stamp, digest in (("2026-12-01T01:00:00Z", "a"), ("2026-12-01T01:00:01+01:00", "a"),
+                              ("2026-12-01T01:00:01", "a"), ("2026-12-01T01:00:01Z", "b")):
+            self.save("acquisition.json", dict(acquisition, archiveSHA256=digest * 64))
+            self.save("environment.json", dict(recordedAtUTC=stamp))
+            self.bind(result, files)
+            with self.subTest(stamp=stamp, digest=digest), self.assertRaisesRegex(ValueError, "Unbound voice"):
+                gate.sample(self.folder, "timing", "a" * 40, "development", "voice")
+
+    def test_smoke_rejects_a_stale_allocation_capture_on_the_same_revision_and_host(self):
+        session, samples = sequence(2)
+        timing, allocation = (samples[m + "-00-base"] for m in gate.MODES)
+
+        def stamp(sample, second):
+            sample["recordedAtUTC"] = f"2026-12-01T00:00:{second:02d}Z"
+            for i, state in enumerate(sample["states"], start=1):
+                state["atUTC"] = f"2026-12-01T00:00:{second+i:02d}Z"
+
+        stamp(timing, 0)
+        stamp(allocation, 3)
+        with (patch.object(gate.ci, "capture", return_value=session["commits"]["base"]),
+              patch.object(gate, "sample", side_effect=[timing, allocation, timing, allocation])):
+            self.assertEqual(gate.smoke(self.folder)["status"], "passed")
+            stamp(timing, 6)
+            with self.assertRaisesRegex(ValueError, "Stale"):
+                gate.smoke(self.folder)
+
+
 class AcquisitionFailureTests(unittest.TestCase):
+    def test_missing_empty_truncated_or_changed_gzip_cannot_be_labeled_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            path = folder / "raw-baseline.json.gz"
+            raw = dict(baselineName="sample", machine=dict(hostname="<host>"), **fixture("timing")[0])
+            valid = gzip.compress(json.dumps(raw).encode())
+            for data in (b"", valid[:-4], gzip.compress(b""), gzip.compress(b"{}"),
+                         gzip.compress(json.dumps(dict(raw, results=[])).encode())):
+                path.write_bytes(data)
+                result = dict(mode="timing", status="passed")
+                with self.assertRaises(ValueError):
+                    availability.observations(folder, result, "sample")
+                availability.annotate(folder, result, "HNR")
+                self.assertEqual((result["status"], result["measurementAvailability"]), ("failed", "unavailable"))
+            path.write_bytes(valid)
+            result = dict(mode="timing", status="passed")
+            self.assertEqual(availability.observations(folder, result, "sample"), raw)
+            original = result["rawBaselineSHA256"]
+            availability.annotate(folder, result, "HNR")
+            self.assertEqual(result["measurementAvailability"], "validated")
+            path.write_bytes(valid[:-4])
+            availability.annotate(folder, result, "HNR")
+            self.assertEqual((result["status"], result["measurementAvailability"]), ("failed", "unavailable"))
+            self.assertEqual(result["rawBaselineSHA256"], original)
+            self.assertNotEqual(result["unverifiedArchiveSHA256"], original)
+
     def test_process_diagnostics_are_bounded_and_redacted(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
@@ -274,8 +416,10 @@ class AcquisitionFailureTests(unittest.TestCase):
                 empty = dict(mode="timing", status="passed")
                 annotate(folder, empty, "Jitter")
                 self.assertEqual(empty["status"], "failed")
-                (folder / "raw-baseline.json.gz").write_bytes(b"rejected evidence")
+                raw = dict(baselineName="test", machine=dict(hostname="<host>"), **fixture("allocation", allocation=1)[0])
+                (folder / "raw-baseline.json.gz").write_bytes(gzip.compress(json.dumps(raw).encode()))
                 observed = dict(mode="allocation", status="failed", error="Nonzero maximum")
+                availability.observations(folder, observed, "test")
                 annotate(folder, observed, "Transport")
                 self.assertEqual(observed["measurementAvailability"], "rejected")
                 self.assertEqual(len(observed["rawBaselineSHA256"]), 64)

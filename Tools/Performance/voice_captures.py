@@ -80,9 +80,12 @@ def evidence(directory, result, env, mode, read, digest):
             or not re.fullmatch("[a-f0-9]{64}", records[0]["fixture"]["pcmSHA256"])):
         raise ValueError("Incomplete or incorrect voice cases")
     raw = read(directory / "histograms.json")
+    stamps = [datetime.datetime.fromisoformat(stamp) for stamp in
+              (acquisition["before"]["atUTC"], env["recordedAtUTC"], acquisition["after"]["atUTC"])]
     if (raw["capture"] != acquisition["capture"] or not re.fullmatch("spectral-[0-9a-f]{32}", raw["capture"])
             or acquisition["archiveSHA256"] != result["rawBaselineSHA256"]
-            or not acquisition["before"]["atUTC"] < env["recordedAtUTC"] < acquisition["after"]["atUTC"]):
+            or not re.fullmatch("[0-9a-f]{64}", acquisition["archiveSHA256"])
+            or any(t.utcoffset() != datetime.timedelta(0) for t in stamps) or not stamps[0] < stamps[1] < stamps[2]):
         raise ValueError("Unbound voice capture")
     cases = dict(fixture=records[0]["fixture"], casesSHA256=digest(records))
     return raw, cases, acquisition

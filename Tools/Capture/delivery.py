@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
-from Performance import native_report
+from Performance import command as process, native_report
 
 REPORT = "HDXL_CAPTURE_DELIVERY_REPORT"
 SCOPE = "controlled synthetic producer, real serial analysis worker and bounded delivery bridge; no native capture/session operation"
@@ -180,15 +180,16 @@ def main():
         command = ["swift", "test", "--configuration", "release", "--scratch-path", ".build/capture-delivery",
                    "--filter", "captureDeliveryEvidenceTrials", "--xunit-output", str(output / "tests.xml")]
         path = native_report.destination(output)
-        with (output / "commands.log").open("w") as log:
-            ci.run_command(["env", f"{REPORT}={path}", *command], log, result["commands"])
+        process.run(["env", f"{REPORT}={path}", *command], cwd=ROOT, timeout=1200,
+                    log=output / "commands.log", records=result["commands"])
         reports = ci.test_reports(output)
         validate_test_reports(output, reports)
         rows = parse_trials(path)
         summary = validate_trials(rows)
         (output / "trials.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
         (output / "distributions.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
-        sources = ["Tools/Performance/native_report.py", "Package.swift", "Configuration/build.json", "Tools/Capture/delivery.py",
+        sources = ["Tools/Performance/command.py", "Tools/Performance/native_report.py",
+                   "Package.swift", "Configuration/build.json", "Tools/Capture/delivery.py",
                    "Tools/Tests/test_capture_delivery.py", "Tests/HDXLVoiceProcessingAudioTests/CaptureDeliveryEvidenceTests.swift",
                    *[str(p.relative_to(ROOT)) for folder in ("HDXLVoiceProcessing", "HDXLVoiceProcessingAudio")
                      for p in sorted((ROOT / "Sources" / folder).rglob("*.swift"))]]

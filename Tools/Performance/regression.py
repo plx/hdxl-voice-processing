@@ -176,7 +176,8 @@ def sample(directory, mode, commit, execution, suite="smoke"):
             or result["mode"] != mode or env["measurementMode"] != mode or env["frameworkScalingFactor"] != 1
             or env["allocatorBackend"] != ("disabled" if mode == "timing" else "malloc-interposer")
             or env["externalProfiler"] != "unobserved" or env["assessment"]["state"] != "unscreened"
-            or not result["binary"]["allocatorLinkVerified"] or env["packageResolvedSHA256"] != sha(directory / "resolution.json")
+            or result["binary"]["allocatorLinkVerified"] is not True
+            or env["packageResolvedSHA256"] != sha(directory / "resolution.json")
             or acquisition["catalog"]["Benchmarks/Package.resolved"] != env["packageResolvedSHA256"]
             or set(acquisition["catalog"]) != set(voice.catalog(ROOT) if production else benchmark.catalog())
             or any(not re.fullmatch("[0-9a-f]{64}", v) for v in acquisition["catalog"].values())):
@@ -382,9 +383,11 @@ def replay(directory):
 
 
 def check_order(previous, observation):
+    if previous is not None and previous.utcoffset() != datetime.timedelta(0):
+        raise ValueError("Expected UTC benchmark capture timestamps")
     for stamp in (observation["recordedAtUTC"], *(s["atUTC"] for s in observation["states"])):
         current = datetime.datetime.fromisoformat(stamp)
-        if current.utcoffset() != datetime.timedelta(0) or current <= previous:
+        if current.utcoffset() != datetime.timedelta(0) or (previous is not None and current <= previous):
             raise ValueError("Stale, overlapping or reordered benchmark captures")
         previous = current
     return previous
@@ -394,6 +397,7 @@ def smoke(directory):
     policy = limits(read(POLICY))
     commit = ci.capture("git", "rev-parse", "HEAD")
     samples = {mode: sample(directory / mode / "run", mode, commit, "informational") for mode in MODES}
+    check_order(check_order(None, samples["timing"]), samples["allocation"])
     for key in ("host", "machine", "catalog", "framework"):
         if samples["timing"]["identity"][key] != samples["allocation"]["identity"][key]:
             raise ValueError("Inconsistent smoke environments")

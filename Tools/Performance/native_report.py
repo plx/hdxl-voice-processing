@@ -5,6 +5,16 @@ from pathlib import Path
 import uuid
 
 
+def output_path(requested: Path, root: Path) -> Path:
+    """Keep CLI evidence under the project's build directory, outside the source and fixture trees."""
+    path = root / requested
+    if (requested.is_absolute() or ".." in requested.parts or len(requested.parts) < 2
+            or requested.parts[0] != ".build" or path.resolve() != path
+            or any(part.is_symlink() for part in (path, *path.parents) if part.is_relative_to(root))):
+        raise ValueError("Use a relative evidence path below .build without symlinks or parent traversal")
+    return path
+
+
 def destination(output: Path) -> Path:
     directory = output.resolve() / "native-report"
     directory.mkdir()  # No reuse, even after a failed run.

@@ -9,6 +9,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
+from Performance import native_report
 from Performance.records import sha
 from Streaming.build import validate_build
 from Streaming.catalog import group_index
@@ -20,7 +21,8 @@ HOST = ("commit", "model", "architecture", "hostOS", "hostOSBuild", "runnerImage
 def recovery(row):
     """Rebuild the two 24,000-frame regions and their split final callbacks from the declared schedule."""
     fields = ("consumedFrames", "droppedFrames", "offeredFrames", "drainedBlocks", "offeredCallbacks",
-              "overflowChunks", "gapCount", "resetCount", "explicitGapFrames")
+              "overflowChunks", "gapCount", "resetCount", "explicitGapFrames", "admittedRegionCount",
+              "sourceDomainFrames", "unknownGaps", "missingFramesWithoutPublishedGapAtStop", "knownMissingFrames")
     if any(type(row[field]) is not int or row[field] < 0 for field in fields):
         raise ValueError("Expected nonnegative integer frame and callback counts")
     callbacks = [(start, min(start + 512, origin + 24000))
@@ -30,6 +32,10 @@ def recovery(row):
             or row["drainedBlocks"] + row["overflowChunks"] != len(callbacks)
             or row["gapCount"] != len(regions) - 1 or row["resetCount"] != row["gapCount"]):
         raise ValueError("Unexpected callback schedule or gap accounting")
+    if (row["admittedRegionCount"] != len(regions) or row["sourceDomainFrames"] != 48960
+            or row["unknownGaps"] != 0 or row["missingFramesWithoutPublishedGapAtStop"] != 0
+            or row["knownMissingFrames"] != row["droppedFrames"] + row["explicitGapFrames"]):
+        raise ValueError("Inconsistent source or missing-frame coverage")
     lane = row["lanes"]["cpps"]
     frames = drained = emitted = 0
     previous = -1
@@ -53,9 +59,12 @@ def recovery(row):
             raise ValueError("Missing valid CPPS publication in a recovered region")
         markers.append(dict(start=start, end=end, firstValid=first))
         emitted += interval["emitted"]
-    if (frames != row["consumedFrames"] or frames + row["droppedFrames"] != row["offeredFrames"]
+    outcomes = lane["outcomes"]["cpps"]
+    if (type(lane["frames"]) is not int or any(type(value) is not int or value < 0 for value in outcomes.values())
+            or sum(outcomes.values()) != emitted
+            or frames != row["consumedFrames"] or frames + row["droppedFrames"] != row["offeredFrames"]
             or drained != row["drainedBlocks"] or emitted != lane["frames"]
-            or lane["outcomes"]["cpps"]["available"] < len(markers)):
+            or outcomes["available"] < len(markers)):
         raise ValueError("Inconsistent frame, drain or recovery totals")
     return markers
 
@@ -90,12 +99,26 @@ def join(trace, overhead):
             raise ValueError("Trace output or acquisition schedule differs from the recorded reference")
         markers = recovery(row)
         expected = rec["expectedCounts"]
-        counts = {**rec["events"], **{stage: v["count"] for stage, v in rec["stagesNS"].items()},
-                  "ResultDelivery": rec["deliveryMarkerCount"]}
-        if (expected.keys() != {"CaptureHandoff", "Dequeue", "Overrun", "ResultPublication", "ResultDelivery",
-                                "CPPSSmoothing", "CPPSFitting"}
-                or any(type(count) is not int or count <= 0 or counts[k] != count for k, count in expected.items())
-                or expected["Overrun"] != row["gapCount"] or expected["CPPSFitting"] != row["lanes"]["cpps"]["outcomes"]["cpps"]["available"]
+        events = {"CaptureHandoff", "Dequeue", "Overrun"}
+        stages = {"ResultPublication", "CPPSSmoothing", "CPPSFitting"}
+        if (not events <= rec["events"].keys() or not stages <= rec["stagesNS"].keys()
+                or rec["events"].keys() & rec["stagesNS"].keys()):
+            raise ValueError("Missing or misclassified events or timed intervals")
+        counts = {k: rec["events"][k] for k in events}
+        counts.update({k: rec["stagesNS"][k]["count"] for k in stages})
+        counts["ResultDelivery"] = rec["deliveryMarkerCount"]
+        subscribers = [row[name] for name in ("fast", "slow", "paused")]
+        if any(type(s[k]) is not int or s[k] < 0 for s in subscribers for k in ("accepted", "delivered")):
+            raise ValueError("Invalid publication counts")
+        if (expected.keys() != counts.keys()
+                or any(type(count) is not int or type(counts[k]) is not int or count <= 0 or counts[k] != count
+                       for k, count in expected.items())
+                or expected["Overrun"] != row["gapCount"]
+                or expected["CPPSFitting"] != row["lanes"]["cpps"]["outcomes"]["cpps"]["available"]
+                or expected["CPPSSmoothing"] != expected["CPPSFitting"]
+                or expected["ResultPublication"] != row["fast"]["accepted"]
+                or expected["ResultDelivery"] != sum(s["delivered"] for s in subscribers)
+                or any(s["delivered"] > s["accepted"] for s in subscribers)
                 or expected["Dequeue"] != row["drainedBlocks"] or expected["CaptureHandoff"] != row["drainedBlocks"]
                 or (key == "burst" and (row["droppedFrames"] <= 0 or row["gapCount"] < 2))):
             raise ValueError("Incomplete CPPS, overrun or recovery evidence")
@@ -113,12 +136,14 @@ def main():
     parser.add_argument("overhead", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
+    output = native_report.output_path(args.output, ROOT)
     group, overhead = group_index(args.overhead)
     if group != "overhead":
         raise ValueError("Expected the overhead group")
-    report = join(json.loads(args.trace.read_bytes()), overhead)
+    report = join(json.loads(args.trace.read_bytes(), object_pairs_hook=native_report.unique,
+                             parse_constant=native_report.finite, parse_float=native_report.finite), overhead)
     report["traceReceiptSHA256"] = sha(args.trace)
-    with args.output.open("x") as stream:
+    with output.open("x") as stream:
         json.dump(report, stream, sort_keys=True, indent=2, allow_nan=False)
         stream.write("\n")
     if os.environ.get("GITHUB_STEP_SUMMARY"):

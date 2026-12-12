@@ -103,9 +103,10 @@ Update/compare first write a uniquely named fresh baseline and validate its expo
 Update atomically replaces the requested baseline only after validation; failed
 writes cannot reuse old samples. Comparison reads that same stored capture and
 the selected baseline, so the retained JSON and reported deltas share one run.
-`captured-baseline.json` retains the current distributions with hostname redacted;
-`capturedResultSHA256` identifies their canonical results. Temporary captures are
-removed afterward. CI uploads the redacted copy and keeps the private store local.
+Manual update and comparison keep a framework-readable `captured-baseline.json`
+locally with the hostname redacted. The run operation writes portable `histograms.json`
+for CI, including the original bins and a host summary. `capturedResultSHA256` identifies
+the canonical source results. CI excludes the temporary framework inputs from uploads.
 On `baseline-read`, environment metadata describes the reader, not the original
 measurement. Named scratch baselines are local observations. Use the
 [paired controller](../Documentation/BenchmarkComparisons.md) to validate compatibility

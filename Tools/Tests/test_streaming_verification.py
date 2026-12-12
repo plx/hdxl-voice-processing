@@ -2,6 +2,7 @@ import copy
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from Streaming import build, verification
@@ -29,8 +30,12 @@ class StreamingVerificationTests(unittest.TestCase):
             recovery = [dict(start=a, end=b, emitted=count, firstValid={"cpps": dict(
                 sourceFramesUntilFirstValidWindowEnd=4800, observedAfterFirstCallbackNS=10000000)})
                 for (a, b), count in zip(regions, (26, 3, 39), strict=True)]
-            trial.update(admittedRegions=regions, offeredCallbacks=94, overflowChunks=4, explicitGapFrames=960,
-                         lanes={"cpps": dict(recovery=recovery, frames=68, outcomes={"cpps": {"available": 52}})})
+            trial.update(admittedRegions=regions, admittedRegionCount=3, offeredCallbacks=94, overflowChunks=4,
+                         explicitGapFrames=960, knownMissingFrames=3008, sourceDomainFrames=48960, unknownGaps=0,
+                         missingFramesWithoutPublishedGapAtStop=0, fast=dict(accepted=82, delivered=82),
+                         slow=dict(accepted=82, delivered=3), paused=dict(accepted=4, delivered=4),
+                         lanes={"cpps": dict(recovery=recovery, frames=68,
+                                             outcomes={"cpps": {"available": 52, "silence": 16}})})
             events = dict(CaptureHandoff=90, Dequeue=90, Overrun=2)
             counts = dict(CPPSSmoothing=52, CPPSFitting=52, ResultPublication=82)
             self.trace["recordings"][key] = dict(
@@ -76,6 +81,48 @@ class StreamingVerificationTests(unittest.TestCase):
             trace["recordings"]["burst"]["workload"]["lanes"]["cpps"]["recovery"][-1].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
                 verification.join(trace, self.overhead)
+
+    def test_recorded_stages_must_agree_with_the_measured_work(self):
+        for key in ("ResultPublication", "ResultDelivery", "CPPSSmoothing"):
+            rec = copy.deepcopy(self.trace)
+            row = rec["recordings"]["burst"]
+            row["expectedCounts"][key] += 1
+            if key == "ResultDelivery":
+                row["deliveryMarkerCount"] += 1
+            else:
+                row["stagesNS"][key]["count"] += 1
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                verification.join(rec, self.overhead)
+        for change in (dict(knownMissingFrames=960), dict(unknownGaps=1), dict(admittedRegionCount=1)):
+            rec = copy.deepcopy(self.trace)
+            rec["recordings"]["burst"]["workload"].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verification.join(rec, self.overhead)
+
+    def test_timed_intervals_cannot_be_supplied_as_event_markers_or_vice_versa(self):
+        for key in ("CPPSFitting", "CPPSSmoothing", "ResultPublication", "CaptureHandoff", "Dequeue", "Overrun"):
+            trace = copy.deepcopy(self.trace)
+            rec = trace["recordings"]["burst"]
+            if key in rec["events"]:
+                rec["stagesNS"][key] = dict(count=rec["events"].pop(key))
+            else:
+                rec["events"][key] = rec["stagesNS"].pop(key)["count"]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "misclassified"):
+                verification.join(trace, self.overhead)
+
+    def test_each_cpp_smoothing_outcome_requires_an_emitted_frame(self):
+        lane = self.trace["recordings"]["burst"]["workload"]["lanes"]["cpps"]
+        lane["frames"] = len(lane["recovery"])
+        for region in lane["recovery"]:
+            region["emitted"] = 1
+        with self.assertRaisesRegex(ValueError, "recovery totals"):
+            verification.join(self.trace, self.overhead)
+
+    def test_trace_output_must_stay_in_build(self):
+        with (patch.object(sys, "argv", ["verification.py", "trace", "overhead", "Tests/Fixtures/evidence.json"]),
+              patch.object(verification, "group_index") as read_group, self.assertRaisesRegex(ValueError, "below .build")):
+            verification.main()
+        read_group.assert_not_called()
 
     def test_profile_drift_between_instrumentation_modes_is_rejected(self):
         self.overhead["runs"].append(dict(trials=[dict(profile="cpps", profileSHA256="c" * 64)]))

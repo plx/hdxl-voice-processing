@@ -11,6 +11,7 @@ from Performance import command, native_report
 
 
 def measure(output):
+    output = native_report.output_path(output, ci.ROOT)
     environment = ci.environment("release")
     ci.validate_environment(environment, json.loads((ci.ROOT / "Configuration/build.json").read_bytes()))
     path = native_report.destination(output)

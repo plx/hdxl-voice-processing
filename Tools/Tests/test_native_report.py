@@ -13,13 +13,30 @@ from Synthetic import native
 
 
 class NativeReportTests(unittest.TestCase):
+    def setUp(self):
+        (native.ci.ROOT / ".build").mkdir(exist_ok=True)
+
+    def test_cli_rejects_non_build_and_indirect_destinations_before_collecting_data(self):
+        with tempfile.TemporaryDirectory(dir=native.ci.ROOT / ".build") as directory:
+            folder = Path(directory)
+            link = folder / "link"
+            link.symlink_to(folder, target_is_directory=True)
+            relative = folder.relative_to(native.ci.ROOT)
+            self.assertEqual(native_report.output_path(relative, native.ci.ROOT), folder)
+            for invalid in (folder, relative / ".." / "other", relative / "link" / "new", Path(".build"),
+                            Path("Tests/HDXLVoiceProcessingTests/Fixtures/Synthetic")):
+                with (self.subTest(invalid=invalid), patch.object(native.ci, "environment") as inspect,
+                      self.assertRaisesRegex(ValueError, "below .build")):
+                    native.measure(invalid)
+                inspect.assert_not_called()
+
     def test_synthetic_environment_is_checked_before_acquisition(self):
-        with (tempfile.TemporaryDirectory() as directory,
+        with (tempfile.TemporaryDirectory(dir=native.ci.ROOT / ".build") as directory,
               patch.object(native.ci, "environment", return_value={"toolchain": "other"}),
               patch.object(native.ci, "validate_environment", side_effect=ValueError("wrong toolchain")),
               patch.object(native.command, "run") as invoke):
             with self.assertRaisesRegex(ValueError, "wrong toolchain"):
-                native.measure(Path(directory))
+                native.measure(Path(directory).relative_to(native.ci.ROOT))
             invoke.assert_not_called()
             self.assertEqual(list(Path(directory).iterdir()), [])
 
@@ -35,15 +52,15 @@ class NativeReportTests(unittest.TestCase):
                 self.assertEqual(variable, "HDXL_SYNTHETIC_REPORT")
                 Path(output).write_text(json.dumps({**report, **change}))
 
-            with (self.subTest(change=change), tempfile.TemporaryDirectory() as directory,
+            with (self.subTest(change=change), tempfile.TemporaryDirectory(dir=native.ci.ROOT / ".build") as directory,
                   patch.object(native.ci, "environment", return_value={"toolchain": "fixture"}),
                   patch.object(native.ci, "validate_environment") as validate,
                   patch.object(native.command, "run", side_effect=produce)):
                 if change:
                     with self.assertRaisesRegex(ValueError, "synthetic catalog"):
-                        native.measure(Path(directory))
+                        native.measure(Path(directory).relative_to(native.ci.ROOT))
                 else:
-                    native.measure(Path(directory))
+                    native.measure(Path(directory).relative_to(native.ci.ROOT))
                     self.assertEqual(json.loads((Path(directory) / "native-environment.json").read_bytes()),
                                      {"toolchain": "fixture"})
                 validate.assert_called_once()

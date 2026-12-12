@@ -16,6 +16,8 @@ on:
       - 'Tools/trace_acquisition.py'
       - 'Tools/instrumentation.py'
       - 'Tools/Performance/records.py'
+      - 'Tools/Performance/native_report.py'
+      - 'Tools/Tests/test_native_report.py'
       - 'Tools/Tests/test_streaming_replay.py'
       - 'Tools/Tests/test_streaming_trace_acquisition.py'
       - 'Configuration/build.json'

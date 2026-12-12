@@ -132,6 +132,29 @@ review history. A workload, numeric profile, framework, compiler, allocator or m
 starts a separate series. Recalibrate and review the change before replacing any approval.
 Device budget replacements separately follow the evidence chain in the measurement protocol.
 
+#### Observed dispersion on unchanged worker code
+
+A local `--suite voice --development-toolchain` run on 2026-12-12 used
+Mac13,1 (arm64), macOS 27.0.1 (26A434), Xcode 27.2 (27B52) and Swift 6.4.2.
+The [base](https://github.com/plx/hdxl-voice-processing/commit/670b1af93f6b847c811d2f70784372fcb0d9afb7) and
+[head and controller](https://github.com/plx/hdxl-voice-processing/commit/08fb0dbd4b77fa964ea1ef887b5b4ea7aa370b8c)
+used identical worker and benchmark sources. Each row below is one process, one warmup
+and ten measured iterations on `filtered-harmonics`, shown in execution order.
+
+| Capture | Full worker wall p50 (ns) | Warm aggregation CPU p95 (ns) | Warm aggregation CPU p99 (ns) |
+| --- | ---: | ---: | ---: |
+| timing-00-base | 250,740,735 | 3,292 | 3,292 |
+| timing-00-head | 250,871,807 | 4,083 | 4,083 |
+| timing-01-head | 250,609,663 | 13,916 | 13,916 |
+| timing-01-base | 250,871,807 | 7,625 | 7,625 |
+
+The median paired change in full-worker wall p50 was -0.03%. Both aggregation tail
+estimates selected the maximum in each run. They triggered review signals at +53.27%,
+with a within-side range of 109.26% of the median. Seven of the 66 comparisons exceeded
+the noise allowance. This example illustrates sampling variability. It carries no timing
+approval or physical qualification. The original comparison records the checksum inventory
+digest `149e3118c48beb2f95b5392037d03ce8b22a25225919956c271ae9817d8cc087`.
+
 ### Deliberate regressions
 
 The [control patch](../Tools/Performance/slow-gain.patch) changes only the benchmark
