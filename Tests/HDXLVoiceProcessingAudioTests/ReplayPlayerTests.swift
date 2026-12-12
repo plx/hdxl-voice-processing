@@ -152,7 +152,9 @@
         #expect(owner.released == 3)
     }
 
-    @Test @MainActor func replayPlayerRendersTrimmedImpulsesOfflineWithoutAnInputDevice() throws {
+    @Test @MainActor func replayPlayerRendersTrimmedImpulsesOfflineWithoutAnInputDevice()
+        async throws
+    {
         let directory = try sessionFileTestDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let asset = try impulseAsset(directory: directory)
@@ -164,13 +166,17 @@
         let player = ReplayPlayer(asset: asset, owner: Owner(), output: output)
         let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480))
         for rate in ReplayRate.allCases {
+            await Task.yield()
             try player.send(.rate(rate))
             try player.send(.restart)
             let engine = try #require(output.engine)
-            func render(_ blockCount: Int) throws -> [Float] {
+            @MainActor func render(_ blockCount: Int) async throws -> [Float] {
                 let engine = try #require(output.engine)
                 var pcm: [Float] = []
-                for _ in 0..<blockCount {
+                // Other main-actor tests need to enter their startup callbacks
+                // while we render. Only renderOffline advances this clock.
+                for block in 0..<blockCount {
+                    if block.isMultiple(of: 8) { await Task.yield() }
                     let status = try engine.renderOffline(480, to: buffer)
                     try #require(status == .success)
                     let samples = try #require(buffer.floatChannelData)[0]
@@ -179,7 +185,7 @@
                 }
                 return pcm
             }
-            let pcm = try render(46)
+            let pcm = try await render(46)
             let first = try #require(pcm.indices.max { pcm[$0] < pcm[$1] })
             let second = try #require(pcm.indices.min { pcm[$0] < pcm[$1] })
             let step = Int(4800 / rate.rawValue)
@@ -195,21 +201,21 @@
             let seek = try clip.cursor(atOffset: 1600)
             try player.send(.seek(seek))
             #expect(player.observe().position == seek)
-            let afterSeek = try render(23)
+            let afterSeek = try await render(23)
             let next = try #require(afterSeek.indices.min { afterSeek[$0] < afterSeek[$1] })
             #expect(abs(next - delay - step) <= 64)
             let resumed = try clip.offset(of: player.playback.position)
             #expect(abs(resumed - 1600 - Int64(3680 * rate.rawValue)) <= 2)
             let changed: ReplayRate = rate == .double ? .half : .double
             try player.send(.rate(changed))
-            _ = try render(10)
+            _ = try await render(10)
             let transitioned = try clip.offset(of: player.playback.position)
             #expect(abs(transitioned - resumed - Int64(1600 * changed.rawValue)) <= 2)
             try player.send(.pause)
             let paused = player.playback.position
             try player.send(.play)
             #expect(player.observe().position == paused)
-            _ = try render(2)
+            _ = try await render(2)
             let afterPause = try clip.offset(of: player.playback.position)
             #expect(abs(afterPause - transitioned - Int64(320 * changed.rawValue)) <= 2)
             try player.send(.stop)
