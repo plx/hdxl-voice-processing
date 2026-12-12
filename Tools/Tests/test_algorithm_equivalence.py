@@ -7,14 +7,75 @@ import struct
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
 from Equivalence import compare, inputs, platforms, receipts, regressions
+from Equivalence.worker import Worker
 from AlgorithmSuite.replay import lane_digest
 
 
 class AlgorithmEquivalenceTests(unittest.TestCase):
+    @staticmethod
+    def inventory(state="Booted", *, device="owned", runtime="iOS-27", model="test-phone", available=True):
+        entry = dict(udid=device, state=state, deviceTypeIdentifier=model, isAvailable=available)
+        return json.dumps(dict(devices={runtime: [entry]}))
+
+    def test_simulator_can_reboot_once_before_launch_on_the_original_device(self):
+        info = dict(identifier="iOS-27")
+        booted, idle = self.inventory(), self.inventory("Shutdown")
+        with TemporaryDirectory() as d, patch("Equivalence.worker.subprocess") as process:
+            report = Path(d) / "result.json"
+            process.check_output.side_effect = [booted, booted, idle, booted, idle]
+
+            def finish(timeout):
+                self.assertFalse(report.exists())
+                report.write_text('{"observed":true}')
+                return 0
+
+            process.Popen.return_value.__enter__.return_value.wait.side_effect = finish
+            worker = Worker("native", device="owned", simulator=info)
+            report.write_text('{"stale":true}')
+            self.assertEqual(worker.run(["tone"], report), {"observed": True})
+            process.run.assert_not_called()
+            self.assertNotIn("reboot", info)
+            self.assertEqual(worker.run(["speech"], report), {"observed": True})
+            self.assertEqual(info["reboot"], dict(completedLaunches=1, status="booted"))
+            self.assertEqual(process.Popen.call_args.args[0],
+                             ["xcrun", "simctl", "spawn", "owned", "native", "speech", report])
+            with self.assertRaisesRegex(ValueError, "repeatedly"):
+                worker.run(["gap"], report)
+            process.run.assert_called_once_with(["xcrun", "simctl", "bootstatus", "owned", "-b"],
+                                                timeout=300, check=True)
+            self.assertEqual(process.Popen.call_count, 2)
+
+    def test_simulator_cannot_substitute_a_device_or_launch_on_an_unconfirmed_destination(self):
+        booted, idle = self.inventory(), self.inventory("Shutdown")
+        invalid = [self.inventory(device="other"), self.inventory(runtime="other"),
+                   self.inventory(available=False), self.inventory(model="other"), self.inventory("Booting")]
+        cases = [[booted, state] for state in invalid] + [[booted, idle, state] for state in [*invalid, idle]]
+        for states in cases:
+            with TemporaryDirectory() as d, patch("Equivalence.worker.subprocess") as process:
+                process.check_output.side_effect = states
+                worker = Worker("native", device="owned", simulator=dict(identifier="iOS-27"))
+                with self.assertRaises(ValueError):
+                    worker.run(["tone"], Path(d) / "result.json")
+                process.Popen.assert_not_called()
+
+    def test_launched_failure_and_missing_evidence_are_never_retried(self):
+        for code in (1, 149, 0):
+            with TemporaryDirectory() as d, patch("Equivalence.worker.subprocess") as process:
+                process.check_output.return_value = self.inventory()
+                process.Popen.return_value.__enter__.return_value.wait.return_value = code
+                info = dict(identifier="iOS-27")
+                worker = Worker("native", device="owned", simulator=info)
+                with self.assertRaisesRegex(ValueError, "exited" if code else "Missing"):
+                    worker.run(["tone"], Path(d) / "result.json")
+                self.assertNotIn("reboot", info)
+                process.Popen.assert_called_once()
+                process.run.assert_not_called()
+
     def test_governed_inputs_have_explicit_outcomes_and_exact_common_pcm(self):
         with TemporaryDirectory() as folder:
             dest = Path(folder) / "pcm"

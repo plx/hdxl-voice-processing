@@ -4,10 +4,8 @@ import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import json
-import os
 from pathlib import Path
 import platform
-import signal
 import subprocess
 import struct
 import sys
@@ -18,6 +16,7 @@ from Equivalence.inputs import ROOT, prepare, read
 from Equivalence.compare import check_compositions, composition_signature, precision, quantization, require, validate
 from Equivalence.platforms import compare_platforms
 from Equivalence.receipts import validate_route
+from Equivalence.worker import Worker
 import ci
 from Capture.ios_host import ensure_runtime
 sys.path.append(str(ROOT / "Tools/Performance"))
@@ -47,28 +46,8 @@ def build(target, scratch):
     return Path(binary_dir) / "AlgorithmConformance"
 
 
-def worker(command, path):
-    """Allow a full minute of source audio, with per-invocation bounds inside the two-hour shard."""
-    path.unlink(missing_ok=True)
-    with subprocess.Popen([*command, path], cwd=ROOT, start_new_session=True) as child:
-        try:
-            code = child.wait(timeout=25 * 60)
-        except subprocess.TimeoutExpired:
-            try:
-                os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            raise
-        if code:
-            raise subprocess.CalledProcessError(code, child.args)
-    require(0 < path.stat().st_size <= 512 * 1024**2, "Missing or oversized native report")
-    result = read(path)
-    path.unlink()
-    return result
-
-
-def exercise(prefix, inputs, item, composition, temporary, target):
-    result = worker([*prefix, inputs, item["name"], composition], temporary / (target + ".json"))
+def exercise(worker, inputs, item, composition, temporary, target):
+    result = worker.run([inputs, item["name"], composition], temporary / (target + ".json"))
     validate(result, item, composition, "macOS" if target == "mac" else "iOS Simulator", platform.machine())
     return result
 
@@ -129,9 +108,9 @@ def continuity_targets(targets, inputs, temporary):
     results = {}
     for precision_name in ("float32", "float64"):
         pair = {}
-        for target, prefix in targets.items():
-            evidence = worker([*prefix, "continuity", inputs, "harmonic-low." + precision_name,
-                               "corpus-bl01-vowel-a." + precision_name], temporary / "continuity.json")
+        for target, worker in targets.items():
+            evidence = worker.run(["continuity", inputs, "harmonic-low." + precision_name,
+                                   "corpus-bl01-vowel-a." + precision_name], temporary / "continuity.json")
             r = evidence["result"]
             require(evidence["execution"]["platform"] == ("macOS" if target == "mac" else "iOS Simulator")
                     and r["observedSamples"] == 960000 and r["observedFrames"] > 0 and r["gaps"] == [1, 1600]
@@ -171,7 +150,7 @@ def main():
             require(not environment["workingTreeDirty"] and environment["architecture"] == "arm64",
                     "Qualified runs require a clean revision on the supported arm64 host")
         mac = build("mac", args.scratch.resolve())
-        targets = {"mac": [mac]}
+        targets = {"mac": Worker(mac)}
         result["binarySHA256"] = {"mac": sha256(mac.read_bytes()).hexdigest()}
         with TemporaryDirectory() as temporary, ExitStack() as resources:
             temp = Path(temporary)
@@ -185,11 +164,8 @@ def main():
                     runtime = ensure_runtime(args.install_runtime, log, [])
                 ios = build("ios", args.scratch.resolve())
                 device = resources.enter_context(simulator())
-                targets["ios"] = ["xcrun", "simctl", "spawn", device, ios]
                 result["simulator"] = {key: runtime[key] for key in ("identifier", "version", "buildversion")}
-                devices = json.loads(ci.capture("xcrun", "simctl", "list", "devices", "--json"))["devices"]
-                result["simulator"]["deviceType"] = next(d["deviceTypeIdentifier"] for d in devices[runtime["identifier"]]
-                                                          if d["udid"] == device and d["state"] == "Booted")
+                targets["ios"] = Worker(ios, device=device, simulator=result["simulator"])
                 result["binarySHA256"]["ios"] = sha256(ios.read_bytes()).hexdigest()
             pairs = {}
             for item in manifest["cases"]:
