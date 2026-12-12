@@ -134,6 +134,9 @@ interposer/runtime and matching positive controls.
 
 ## Budgets and baseline changes
 
+Use the [sustained performance protocol](SustainedPerformance.md) to collect separate
+idle, replay, capture-only and integrated observations and evaluate scoped limits.
+
 [Reproduce CI decisions](BenchmarkComparisons.md) with the same-host controller, review
 the recorded environmental observations and replay the original histograms. Hosted timing
 signals are advisory. Approved device service limits have their own units and scope.

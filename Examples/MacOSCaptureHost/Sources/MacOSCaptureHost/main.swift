@@ -22,6 +22,10 @@ private enum HostError: Error {
 
     @MainActor private static func run() async throws {
         let args = Array(CommandLine.arguments.dropFirst())
+        if args.first == "--sustained" {
+            try await SustainedProbe.command(args)
+            return
+        }
         if args.first == "--capture-check" {
             try await AcceptanceProbe.run(args)
             return

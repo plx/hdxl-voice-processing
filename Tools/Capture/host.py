@@ -3,6 +3,7 @@
 import hashlib
 import json
 import plistlib
+import re
 import shutil
 from pathlib import Path
 import subprocess
@@ -12,6 +13,24 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
+
+
+def sustained_tests(log):
+    # This SwiftPM toolchain emits XML for Swift Testing and text for XCTest.
+    prefix = "Test Case '-[MacOSCaptureHostTests.SustainedProbeTests "
+    found = []
+    for line in log.splitlines():
+        if not line.startswith(prefix):
+            continue
+        outcome = re.fullmatch(r"(\w+)\]' (\w+).*", line[len(prefix):])
+        if not outcome or outcome[2] not in ("started", "passed"):
+            raise ValueError("Unexpected or unsuccessful sustained workload XCTest")
+        found.append(outcome.groups())
+    names = ["testPacedReplayAndCancellationWithoutMicrophone", "testSustainedMetricRegion",
+             "testSustainedProfilesAndOverflow"]
+    if sorted(found) != [(name, status) for name in names for status in ("passed", "started")]:
+        raise ValueError("Incomplete sustained workload XCTest results")
+    return names
 
 
 def main():
@@ -32,7 +51,8 @@ def main():
             ci.run_command(["bash", "Tools/build-macos-capture-host.sh"], log, result["commands"])
         result["testReports"] = ci.test_reports(output)
         if sum(r["testCases"] for r in result["testReports"]) != 4:
-            raise ValueError("Expected the privacy, lifecycle and acceptance-drain tests")
+            raise ValueError("Expected four privacy/lifecycle/drain tests")
+        result["sustainedTests"] = sustained_tests((output / "build.log").read_text())
         for report in output.glob("*.xml"):
             ci.redact_report(report)
         bundle = ROOT / ".build/macos-capture-host/MacOSCaptureHost.app"

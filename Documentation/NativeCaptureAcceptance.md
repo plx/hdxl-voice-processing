@@ -4,6 +4,9 @@ Use the small capture hosts to qualify a specific input route on macOS 27 or iOS
 
 ## Software gates
 
+After qualifying a route here, follow the [sustained performance protocol](SustainedPerformance.md)
+to compare capture-only and integrated analysis. Preserve the functional record for that route.
+
 The capture maintainer runs these commands from the repository root with the pinned Xcode and Python in `Configuration/build.json`. A failed command, missing named test, invalid receipt, unreported loss or stale epoch fails the corresponding gate. CI retains the JSON and logs with the tested revision. [CI environment and destinations](ContinuousIntegration.md)
 
 | Gate | Command or scheme | Required observation |

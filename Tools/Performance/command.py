@@ -29,11 +29,21 @@ def run(command, *, cwd, timeout, budget=8 << 20, log=None, check=True, env=None
                     if len(captured) > budget:
                         raise ValueError(f"Command output exceeded {budget} bytes")
             process.wait(timeout=max(0, deadline - time.monotonic()))
-        except BaseException:
+        except BaseException as failure:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            except PermissionError as error:
+                # Darwin can report EPERM when the only member has already
+                # exited. Keep the original limit failure only after reaping it.
+                try:
+                    process.wait(timeout=0.1)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                    raise error from failure
+                failure.add_note(f"Process group cleanup after child exit: {error}")
             process.wait()
             raise
         finally:
