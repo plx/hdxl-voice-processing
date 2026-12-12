@@ -2,6 +2,7 @@
 import copy
 import gzip
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -50,6 +51,39 @@ def sequence(pairs, execution="informational"):
         samples[row["name"]] = dict(identity=identity, distributions=data, capture=row["name"],
                                     commit=commits[row["revision"]], states=[state.copy(), state.copy()])
     return session, samples
+
+
+def release_module(name):
+    library = name == "HDXLVoiceProcessing"
+    target = dict(SWIFT_VERSION="6")
+    if not library:
+        target["OTHER_SWIFT_FLAGS"] = ["$(inherited)", "-Xfrontend", name + "_main"]
+    return dict(module=name, targetGUID="PACKAGE-TARGET:" + name,
+                project=name if library else "VoiceBenchmarks", targetSettings=target,
+                projectSettings=dict(SWIFT_OPTIMIZATION_LEVEL="-Owholemodule", OTHER_SWIFT_FLAGS=["$(inherited)"]))
+
+
+def science_rows():
+    rows = []
+    value = dict(available=1, unavailable=0, fingerprint=42, statusCounts={"available": 1}, sum=3.5)
+    for case in sorted(gate.voice.CASES):
+        name = case.removeprefix("VoiceSuite.Run.")
+        kind, op, _ = name.split(".")
+        profile = "cpps" if kind == "phase" else op
+        recipe = dict(composition=profile, schedule={"cpps": {"rate": 16000}},
+                      scheduleIdentity=dict(sha256="a" * 64), rollingCPPS=dict(measurement={"window": 1}))
+        row = dict(name=name, recipe=recipe, results=[], fixture=dict(
+            name=gate.voice.FIXTURE, pcmSHA256="f" * 64, sampleRate=16000, sampleCount=8000))
+        if kind == "phase":
+            row.update(measurementBoundary="one operation", phase=dict(phase=op, measuredOutputs=value.copy()))
+        else:
+            if profile in ("full", "separateSpectra"):
+                recipe["extensions"] = {"harmonics": {"order": 10}}
+            for _ in range(2 if kind == "pair" else 1):
+                row["results"].append(dict(analyzedSamples=8000, epochs=1,
+                                           lanes={k: value.copy() for k in gate.voice.LANES[profile]}))
+        rows.append(row)
+    return rows
 
 
 class RegressionTests(unittest.TestCase):
@@ -220,6 +254,51 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 gate.limits({**self.policy, field: {}})
 
+    def test_bad_policy_shapes_return_an_unavailable_receipt(self):
+        malformed = [[], {**self.policy, "relativeIncreasePercent": dict(wallClock=[], cpuTotal={})}]
+        malformed.extend({**self.policy, key: []} for key in
+                         ("maximumPerBatch", "relativeIncreasePercent", "preparedVoicePhases", "controlledApproval"))
+        for policy in malformed:
+            with (self.subTest(policy=policy), tempfile.TemporaryDirectory() as directory, patch("builtins.print"),
+                  patch.dict(os.environ, GITHUB_STEP_SUMMARY="")):
+                root = Path(directory)
+                self.assertEqual(gate.report(root, lambda: gate.limits(policy)), 2)
+                self.assertEqual(gate.read(root / "comparison.json")["status"], "unavailable")
+
+    def test_comparison_requires_real_tables_for_both_captures_and_each_case(self):
+        def table(*values):
+            return "│" + "│".join(values) + "│"
+
+        def row(label, samples):
+            return table(label, *(["5"] * 7), str(samples))
+
+        message = "\n".join(["Comparing results between 'base' and 'head'", "Smoke.GainEnergy metrics",
+                             table("Time (wall clock) (ns) *", "p0", "p25", "p50", "p75", "p90", "p99", "p100", "Samples"),
+                             row("base", 100), row("head", 100), row("Δ", 0), row("Improvement %", 0)])
+        names = ["base", "head"]
+        samples = [{gate.benchmark.SMOKE: {"wallClock": {"samples": 100}}}] * 2
+        gate.verify_comparison(message, names, samples)
+        for bad in ("Build complete!", message.replace("'head'", "'previous'"), message.replace("GainEnergy", "other"),
+                    message.replace(row("head", 100), row("head", 50)), message.replace(row("base", 100), ""),
+                    message.replace("Time (wall clock)", "Retains"), message + "\n" + message):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                gate.verify_comparison(bad, names, samples)
+
+    def test_release_settings_reject_missing_or_duplicate_modules_and_inconsistent_dynamic_variants(self):
+        name = "VoiceDSPBenchmarks"
+        lib, target = release_module("HDXLVoiceProcessing"), release_module(name)
+        dynamic = dict(lib, targetGUID=lib["targetGUID"] + "-ABCD-dynamic")
+        settings = dict(status="recorded", source="SwiftPM Release PIF settings", modules=[lib, target])
+        canonical = gate.release_settings(settings, name)
+        self.assertEqual(len(canonical), 2)
+        self.assertEqual(gate.release_settings(dict(settings, modules=[lib, dynamic, target]), name), canonical)
+        for rows in ([lib], [lib, target, lib], [lib, target, target], [dict(module=lib["module"]), target],
+                     [lib, dict(target, projectSettings={})], [dict(lib, targetSettings={}), target],
+                     [lib, target, dynamic, dynamic], [lib, target, dict(dynamic, targetSettings={"SWIFT_VERSION": "6.0"})],
+                     [lib, dict(target, projectSettings=dict(target["projectSettings"], SWIFT_OPTIMIZATION_LEVEL="-Onone"))]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                gate.release_settings(dict(settings, modules=rows), name)
+
     def test_framework_threshold_exit_and_log_must_agree(self):
         for verdict, code in (("BETTER than", 4), ("WORSE than", 2), ("WITHIN", 0)):
             message = f"New baseline 'new' is {verdict} the 'old' baseline thresholds."
@@ -292,8 +371,9 @@ class SavedReceiptTests(unittest.TestCase):
         files = dict(caseFile="workload.json", environmentFile="environment.json", exportFile="Current_run.json")
         state = dict(logicalProcessors=8, loadAverage=[1, 1, 1], thermalState="nominal",
                      lowPowerMode=False, powerSource="AC Power")
-        modules = [dict(module=target) for target in ("HDXLVoiceProcessing", "VoiceDSPBenchmarks")]
-        binary = dict(allocatorLinkVerified=True, compilation=dict(status="recorded", modules=modules))
+        modules = [release_module(target) for target in ("HDXLVoiceProcessing", "VoiceDSPBenchmarks")]
+        binary = dict(allocatorLinkVerified=True, compilation=dict(
+            status="recorded", source="SwiftPM Release PIF settings", modules=modules))
         result = dict(status="passed", mode="timing", operation="run", export="Current_run.json", binary=binary,
                       before=dict(state, atUTC="2026-12-01T01:00:01Z"), after=dict(state, atUTC="2026-12-01T01:00:02Z"),
                       catalog=catalog, capturedBaseline=name, capturedResultSHA256=gate.digest(raw["results"]),
@@ -313,9 +393,7 @@ class SavedReceiptTests(unittest.TestCase):
     def test_voice_digest_and_utc_order_are_checked_on_disk(self):
         capture = "spectral-" + "1" * 32
         self.save("histograms.json", dict(capture=capture))
-        self.save("workloads.json", [dict(name=key.removeprefix("VoiceSuite.Run."),
-                                         fixture=dict(name=gate.voice.FIXTURE, pcmSHA256="f" * 64))
-                                     for key in sorted(gate.voice.CASES)])
+        self.save("workloads.json", science_rows())
         self.save("p99.json", {})
         self.save("distributions.json", {})
         result = dict(status="passed", rawBaselineSHA256="a" * 64)
@@ -330,6 +408,14 @@ class SavedReceiptTests(unittest.TestCase):
         self.bind(result, files)
         raw, _, _ = gate.voice.evidence(self.folder, result, env, "timing", gate.read, gate.digest)
         self.assertEqual(raw["capture"], capture)
+        for key in ("recipe", "results", "phase", "measurementBoundary"):
+            records = science_rows()
+            next(row for row in records if key in row).pop(key)
+            self.save("workloads.json", records)
+            self.bind(result, files)
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "scientific|phase"):
+                gate.voice.evidence(self.folder, result, env, "timing", gate.read, gate.digest)
+        self.save("workloads.json", science_rows())
         for stamp, digest in (("2026-12-01T01:00:00Z", "a"), ("2026-12-01T01:00:01+01:00", "a"),
                               ("2026-12-01T01:00:01", "a"), ("2026-12-01T01:00:01Z", "b")):
             self.save("acquisition.json", dict(acquisition, archiveSHA256=digest * 64))
@@ -359,7 +445,8 @@ class SavedReceiptTests(unittest.TestCase):
 
 class AcquisitionFailureTests(unittest.TestCase):
     def test_missing_empty_truncated_or_changed_gzip_cannot_be_labeled_validated(self):
-        with tempfile.TemporaryDirectory() as directory:
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(Path(directory) / "summary"))):
             folder = Path(directory)
             path = folder / "raw-baseline.json.gz"
             raw = dict(baselineName="sample", machine=dict(hostname="<host>"), **fixture("timing")[0])
@@ -403,7 +490,6 @@ class AcquisitionFailureTests(unittest.TestCase):
 
     def test_unmeasured_build_cannot_masquerade_as_a_zero_or_a_regression(self):
         from Performance.availability import annotate
-        import os
 
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
@@ -428,6 +514,18 @@ class AcquisitionFailureTests(unittest.TestCase):
 
 
 class VoicePairTests(unittest.TestCase):
+    def test_each_worker_and_phase_requires_a_complete_measurement(self):
+        for name, action in (("single.core", lambda r: r["results"][0]["lanes"].pop("yin")),
+                             ("single.full", lambda r: r["recipe"].pop("extensions")),
+                             ("pair.full", lambda r: r["results"].pop()),
+                             ("single.cpps", lambda r: r["recipe"].pop("scheduleIdentity")),
+                             ("phase.warmHop", lambda r: r["phase"].pop("measuredOutputs")),
+                             ("phase.coldSetup", lambda r: r["phase"]["measuredOutputs"].update(available=0))):
+            record = next(r for r in science_rows() if r["name"].startswith(name + "."))
+            action(record)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                gate.voice.validate_science(record)
+
     def test_real_worker_case_set_and_prepared_counts(self):
         session, samples = sequence(2)
         session["suite"] = "voice"

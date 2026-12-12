@@ -32,7 +32,8 @@ def recovery(row):
             or row["drainedBlocks"] + row["overflowChunks"] != len(callbacks)
             or row["gapCount"] != len(regions) - 1 or row["resetCount"] != row["gapCount"]):
         raise ValueError("Unexpected callback schedule or gap accounting")
-    if (row["admittedRegionCount"] != len(regions) or row["sourceDomainFrames"] != 48960
+    if (row["admittedRegionCount"] != len(regions) or row["sourceDomainFrames"] != callbacks[-1][1]
+            or regions[0][0] != callbacks[0][0] or regions[-1][1] != callbacks[-1][1]
             or row["unknownGaps"] != 0 or row["missingFramesWithoutPublishedGapAtStop"] != 0
             or row["knownMissingFrames"] != row["droppedFrames"] + row["explicitGapFrames"]):
         raise ValueError("Inconsistent source or missing-frame coverage")

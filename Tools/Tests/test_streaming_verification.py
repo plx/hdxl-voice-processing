@@ -82,6 +82,18 @@ class StreamingVerificationTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 verification.join(trace, self.overhead)
 
+    def test_loss_of_the_last_partial_callback_cannot_claim_complete_recovery(self):
+        rec = self.trace["recordings"]["burst"]
+        row = rec["workload"]
+        row.update(consumedFrames=45504, droppedFrames=2496, knownMissingFrames=3456,
+                   drainedBlocks=89, overflowChunks=5)
+        row["admittedRegions"][-1][1] = 48512
+        row["lanes"]["cpps"]["recovery"][-1]["end"] = 48512
+        for key in ("CaptureHandoff", "Dequeue"):
+            rec["events"][key] = rec["expectedCounts"][key] = 89
+        with self.assertRaisesRegex(ValueError, "missing-frame coverage"):
+            verification.join(self.trace, self.overhead)
+
     def test_recorded_stages_must_agree_with_the_measured_work(self):
         for key in ("ResultPublication", "ResultDelivery", "CPPSSmoothing"):
             rec = copy.deepcopy(self.trace)

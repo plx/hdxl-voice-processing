@@ -78,6 +78,71 @@ def check_result(log, names, code):
     return matches[0].split()[0]
 
 
+def verify_comparison(log, names, distributions):
+    """Benchmark 1.38 prints full names in the heading and may elide them in the tables."""
+    headings = re.findall(r"^Comparing results between '([^']+)' and '([^']+)'$", log, re.MULTILINE)
+    if headings != [tuple(names)] or len(set(names)) != 2:
+        raise ValueError("Missing or mismatched framework comparison heading")
+    base, head = distributions
+    parts = re.split(r"^([\w.-]+) metrics$", log, flags=re.MULTILINE)
+    if (not base or base.keys() != head.keys() or len(parts[1::2]) != len(base)
+            or set(parts[1::2]) != base.keys()):
+        raise ValueError("Missing or duplicated framework comparison cases")
+    for name, section in zip(parts[1::2], parts[2::2], strict=True):
+        rows = [[v.strip() for v in line.split("│")[1:-1]]
+                for line in section.splitlines() if line.startswith("│")]
+        remaining = {METRICS[key]: key for key in base[name]}
+        if not remaining or len(rows) != 5 * len(remaining) or any(len(row) != 9 for row in rows):
+            raise ValueError("Missing framework comparison tables")
+        for offset in range(0, len(rows), 5):
+            header, left, right, delta, improvement = rows[offset:offset + 5]
+            metric = next((key for key in remaining if header[0].startswith(key + " ")), None)
+            if (not metric or header[-1] != "Samples" or delta[0] != "Δ" or improvement[0] != "Improvement %"):
+                raise ValueError("Unexpected framework comparison metric")
+            key = remaining.pop(metric)
+            for row, capture, sample in zip((left, right), names, distributions, strict=True):
+                if (row[0] not in (capture, capture[:39] + "…") or row[-1] != str(sample[name][key]["samples"])
+                        or any(not re.fullmatch(r"\d+(?:\.\d+)?(?:e[+-]?\d+)?", field) for field in row[1:-1])):
+                    raise ValueError("Wrong capture or missing observations in comparison table")
+
+
+def release_settings(settings, target):
+    """Normalize SwiftPM's optional dynamic product variant after checking identical effective settings."""
+    if (not isinstance(settings, dict) or settings.get("status") != "recorded"
+            or settings.get("source") != "SwiftPM Release PIF settings" or not isinstance(settings.get("modules"), list)):
+        raise ValueError("Missing release settings")
+    expected = {"HDXLVoiceProcessing": "HDXLVoiceProcessing", target: "VoiceBenchmarks"}
+    modules, dynamic = {}, None
+    for entry in settings["modules"]:
+        name = entry["module"]
+        project, local = entry.get("projectSettings"), entry.get("targetSettings")
+        guid = entry.get("targetGUID")
+        if (name not in expected or entry.get("project") != expected[name] or not isinstance(guid, str)
+                or not guid.startswith("PACKAGE-TARGET:" + name) or not isinstance(project, dict)
+                or not isinstance(local, dict) or local.get("SWIFT_VERSION") not in ("6", "6.0")
+                or local.get("SWIFT_OPTIMIZATION_LEVEL", project.get("SWIFT_OPTIMIZATION_LEVEL"))
+                not in ("-O", "-Owholemodule")
+                or not isinstance(project.get("OTHER_SWIFT_FLAGS"), list) or not project["OTHER_SWIFT_FLAGS"]
+                or (name == target and not local.get("OTHER_SWIFT_FLAGS"))):
+            raise ValueError("Incomplete release module settings")
+        for record in (project, local):
+            flags = record.get("OTHER_SWIFT_FLAGS", [])
+            if not isinstance(flags, list) or any(not isinstance(flag, str) or not flag for flag in flags):
+                raise ValueError("Malformed Swift compiler flags")
+        normalized = {k: v for k, v in entry.items() if k != "targetGUID"}
+        if name == "HDXLVoiceProcessing" and guid.endswith("-dynamic"):
+            if dynamic is not None:
+                raise ValueError("Duplicate dynamic library settings")
+            dynamic = normalized
+        elif name in modules:
+            raise ValueError("Duplicate release module settings")
+        else:
+            modules[name] = normalized
+    if modules.keys() != expected.keys() or (dynamic is not None and dynamic != modules["HDXLVoiceProcessing"]):
+        raise ValueError("Missing or inconsistent release settings")
+    return [modules[name] for name in sorted(modules)]
+
+
 def distributions(rows, exported, mode, suite="smoke"):
     """Rebuild percentiles in unscaled units and reconcile the framework's rounded export."""
     production = suite == "voice"
@@ -186,16 +251,11 @@ def sample(directory, mode, commit, execution, suite="smoke"):
         ci.validate_environment(env, read(ROOT / "Configuration/build.json"))
     if acquisition["frameworkManifest"] != read(ROOT / "Configuration/benchmark.json")["framework"]:
         raise ValueError("Incompatible framework")
-    settings = result["binary"]["compilation"]
-    if (settings["status"] != "recorded" or {m["module"] for m in settings["modules"]} !=
-            {"HDXLVoiceProcessing", target}):
-        raise ValueError("Missing release settings")
-    # SwiftPM embeds checkout-specific identifiers in target GUIDs. Keep all effective settings.
-    modules = [{k: v for k, v in module.items() if k != "targetGUID"} for module in settings["modules"]]
+    modules = release_settings(result["binary"]["compilation"], target)
     host = {key: env[key] for key in ("architecture", "hardwareModel", "hostOS", "hostOSBuild", "runnerImage",
                                      "xcode", "swift", "python", "sdks", "configuration", "toolchainPolicy")}
     identity = dict(host=host, machine=raw["host"], catalog=acquisition["catalog"], workload=case,
-                    framework=acquisition["frameworkManifest"], flags=flags, settings=sorted(modules, key=digest),
+                    framework=acquisition["frameworkManifest"], flags=flags, settings=modules,
                     allocator=env["allocatorBackend"], instrumentation=env["measurementMode"],
                     operations=read(directory / "workload-manifest.json")["operations"])
     states = [acquisition["before"], acquisition["after"]]
@@ -217,14 +277,25 @@ def match(base, head):
 
 
 def limits(policy):
-    if (policy["schemaVersion"] != 1 or policy["case"] != benchmark.SMOKE
-            or policy["voiceFixture"] != voice.FIXTURE or sorted(policy["preparedVoicePhases"]) != sorted(voice.PREPARED)
+    if (not isinstance(policy, dict) or not isinstance(policy.get("preparedVoicePhases"), list)
+            or not all(isinstance(name, str) for name in policy["preparedVoicePhases"])
+            or not isinstance(policy.get("maximumPerBatch"), dict)
+            or not isinstance(policy.get("relativeIncreasePercent"), dict)
+            or not all(isinstance(row, dict) for row in policy["relativeIncreasePercent"].values())
+            or "controlledApproval" not in policy
+            or (policy["controlledApproval"] is not None and not isinstance(policy["controlledApproval"], dict))
+            or type(policy.get("minimumControlledPairs")) is not int
+            or any(type(policy.get(k)) not in (int, float) for k in
+                   ("maximumNoiseFractionOfTolerance", "maximumLoadPerProcessor"))
+            or type(policy.get("schemaVersion")) is not int or policy["schemaVersion"] != 1
+            or policy.get("case") != benchmark.SMOKE
+            or policy.get("voiceFixture") != voice.FIXTURE or sorted(policy["preparedVoicePhases"]) != sorted(voice.PREPARED)
             or policy["maximumPerBatch"].keys() != COUNTERS
             or any(type(x) is not int or x != 0 for x in policy["maximumPerBatch"].values())
             or policy["relativeIncreasePercent"].keys() != {"wallClock", "cpuTotal"}
             or any(row.keys() != {"p50", "p95", "p99"} or any(type(v) not in (int, float) or v <= 0
                        for v in row.values()) for row in policy["relativeIncreasePercent"].values())
-            or policy["minimumSamplesPerRun"] != 100 or policy["minimumControlledPairs"] < 10
+            or policy.get("minimumSamplesPerRun") != 100 or not 10 <= policy["minimumControlledPairs"] <= 20
             or not 0 < policy["maximumNoiseFractionOfTolerance"] <= 0.5
             or not 0 < policy["maximumLoadPerProcessor"] <= 0.5):
         raise ValueError("Incomplete or invalid comparison policy")
@@ -275,7 +346,8 @@ def approved(policy, session, identity):
         return False
     if (approval["baseCommit"] != session["commits"]["base"] or approval["identitySHA256"] != digest(identity)
             or approval["rulesSHA256"] != digest({**policy, "controlledApproval": None})
-            or not approval["approvedBy"].strip() or not approval["changeReason"].strip()
+            or any(not isinstance(approval.get(key), str) or not approval[key].strip()
+                   for key in ("approvedBy", "changeReason"))
             or not re.fullmatch(r"https://github.com/plx/hdxl-voice-processing/pull/[1-9][0-9]*", approval["reviewURL"])
             or not re.fullmatch("[0-9a-f]{64}", approval["noiseStudySHA256"])
             or datetime.datetime.fromisoformat(approval["approvedAtUTC"]).utcoffset() != datetime.timedelta(0)):
@@ -368,6 +440,8 @@ def compute(directory):
                     raise ValueError("Wrong framework comparison receipt")
             if compare["exitCode"] != 0:
                 raise ValueError("Failed framework comparison")
+            verify_comparison((directory / compare["log"]).read_text(), names,
+                              [samples[pair + "-" + side]["distributions"] for side in ("base", "head")])
             verdicts[pair] = check_result((directory / check["log"]).read_text(), names, check["exitCode"])
     result = decision(session, samples, policy)
     result.update(frameworkThresholds=verdicts, checksumsSHA256=sha(directory / "checksums.json"))

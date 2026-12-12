@@ -107,3 +107,13 @@ with open(sys.argv[1], 'x') as f:
                        dict(trialsSeconds=[]), dict(trialsSeconds=[True] * 10), dict(trialsSeconds=[0] * 10)):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 native_report.validation_trials({**report, **change}, "fixture")
+
+    def test_native_report_size_is_bounded_before_decoding(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(native_report, "MAX_REPORT_BYTES", 32):
+            path = native_report.destination(Path(directory))
+            path.write_bytes(b"[]" + b" " * 30)
+            self.assertEqual(native_report.read(path), [])
+            path.write_bytes(b"[]" + b" " * 31)
+            with patch.object(native_report.json, "loads") as decode, self.assertRaisesRegex(ValueError, "byte budget"):
+                native_report.read(path)
+            decode.assert_not_called()

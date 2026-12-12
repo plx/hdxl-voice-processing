@@ -4,6 +4,9 @@ import math
 from pathlib import Path
 import uuid
 
+# The largest current producer is the 36-trial delivery report (under 2 MiB).
+MAX_REPORT_BYTES = 8 << 20
+
 
 def output_path(requested: Path, root: Path) -> Path:
     """Keep CLI evidence under the project's build directory, outside the source and fixture trees."""
@@ -40,7 +43,11 @@ def finite(value):
 def read(path: Path):
     if list(path.parent.iterdir()) != [path] or path.is_symlink() or not path.is_file():
         raise ValueError("Expected exactly one fresh measurement file")
-    return json.loads(path.read_bytes(), object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
+    with path.open("rb") as stream:
+        data = stream.read(MAX_REPORT_BYTES + 1)
+    if len(data) > MAX_REPORT_BYTES:
+        raise ValueError("Native measurement exceeds the report byte budget")
+    return json.loads(data, object_pairs_hook=unique, parse_constant=finite, parse_float=finite)
 
 
 def validation_trials(record, workload):

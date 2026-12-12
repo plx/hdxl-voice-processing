@@ -2,6 +2,7 @@
 import datetime
 import gzip
 import json
+import math
 import re
 import shutil
 import sys
@@ -19,6 +20,61 @@ COMPOSITIONS = {"single.cpps", "single.core", "single.full", "single.separateSpe
 CASES = {f"VoiceSuite.Run.{name}.{FIXTURE}" for name in
          COMPOSITIONS | {"phase." + phase for phase in PREPARED | {"coldSetup"}}}
 PREPARED_CASES = {f"VoiceSuite.Run.phase.{name}.{FIXTURE}" for name in PREPARED}
+CPPS = {"cpp", "cpps", "rollingCPPS"}
+CORE = CPPS | {"yin", "trackedYin", "rms", "meanSquare", "peak", "kWeightedMeanSquare", "levelDBFS",
+               "samplePeakDBFS", "clippingFraction", "crest"}
+FULL = (CORE | {"hnrDB", "hnrPeriodicity", "swipePrime", "swipePrimeStrength", "spectrogram", "ltas",
+                "ltsf", "speechInterval", "h1h2", "correctedH1H2", "pulses"}
+        | {f"{prefix}{rank}" for prefix in ("formant", "bandwidth") for rank in range(1, 6)}
+        | {f"{prefix}.{measure}" for prefix in ("frame", "ltas")
+           for measure in ("bandEnergyRatio", "centroid", "flatness", "rollOff", "slope", "spread")}
+        | {"jitter." + key for key in ("absolute", "ddp", "local", "ppq5", "rap")}
+        | {"shimmer." + key for key in ("apq11", "apq3", "apq5", "db", "dda", "local")})
+LANES = {"cpps": CPPS, "core": CORE, "full": FULL, "separateSpectra": FULL}
+
+
+def validate_metric(metric):
+    counts = metric["statusCounts"]
+    if (not isinstance(counts, dict) or not counts
+            or any(type(v) is not int or v < 0 for v in [metric["available"], metric["unavailable"], *counts.values()])
+            or sum(counts.get(k, 0) for k in ("available", "finite", "measured", "voiced")) != metric["available"]
+            or sum(counts.values()) != metric["available"] + metric["unavailable"] or not sum(counts.values())
+            or type(metric["fingerprint"]) is not int or not 0 <= metric["fingerprint"] < 2**64
+            or type(metric["sum"]) not in (int, float) or not math.isfinite(metric["sum"])):
+        raise ValueError("Missing scientific measurements or invalid status coverage")
+
+
+def validate_science(row):
+    """Require measured outputs for every phase and every worker of the governed fixture."""
+    kind, operation, _ = row["name"].split(".")
+    composition = "cpps" if kind == "phase" else operation
+    recipe = row.get("recipe")
+    if (not isinstance(recipe, dict) or recipe.get("composition") != composition
+            or not isinstance(recipe.get("schedule"), dict) or not recipe["schedule"].get("cpps")
+            or not isinstance(recipe.get("rollingCPPS"), dict) or not recipe["rollingCPPS"].get("measurement")
+            or not isinstance(recipe.get("scheduleIdentity"), dict)
+            or not re.fullmatch("[0-9a-f]{64}", recipe["scheduleIdentity"].get("sha256", ""))
+            or (composition in ("full", "separateSpectra") and not recipe.get("extensions"))):
+        raise ValueError("Missing or incompatible scientific recipe")
+    results = row.get("results")
+    if kind == "phase":
+        phase = row.get("phase")
+        if (results != [] or not row.get("measurementBoundary") or not isinstance(phase, dict)
+                or phase.get("phase") != operation or not phase.get("measuredOutputs")):
+            raise ValueError("Missing phase measurements")
+        validate_metric(phase["measuredOutputs"])
+        if phase["measuredOutputs"]["statusCounts"] != {"available": 1}:
+            raise ValueError("Phase requires one measured output")
+    else:
+        if (not isinstance(results, list) or len(results) != (2 if kind == "pair" else 1)
+                or any(result != results[0] for result in results)):
+            raise ValueError("Missing or inconsistent scientific results")
+        for result in results:
+            if (not isinstance(result, dict) or result.get("epochs") != 1 or result.get("analyzedSamples") != 8000
+                    or not isinstance(result.get("lanes"), dict) or result["lanes"].keys() != LANES[composition]):
+                raise ValueError("Incomplete scientific results")
+            for metric in result["lanes"].values():
+                validate_metric(metric)
 
 
 def catalog(root):
@@ -77,8 +133,11 @@ def evidence(directory, result, env, mode, read, digest):
     records = read(directory / "workloads.json")
     if (len(records) != len(CASES) or {"VoiceSuite.Run." + r["name"] for r in records} != CASES
             or any(r["fixture"]["name"] != FIXTURE or r["fixture"] != records[0]["fixture"] for r in records)
+            or records[0]["fixture"].get("sampleRate") != 16000 or records[0]["fixture"].get("sampleCount") != 8000
             or not re.fullmatch("[a-f0-9]{64}", records[0]["fixture"]["pcmSHA256"])):
         raise ValueError("Incomplete or incorrect voice cases")
+    for record in records:
+        validate_science(record)
     raw = read(directory / "histograms.json")
     stamps = [datetime.datetime.fromisoformat(stamp) for stamp in
               (acquisition["before"]["atUTC"], env["recordedAtUTC"], acquisition["after"]["atUTC"])]
