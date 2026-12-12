@@ -18,12 +18,14 @@ from Streaming.build import verified_binary
 from Streaming.report import summarize
 
 PROFILES = ("cpps", "core", "full")
+# Optional attribution runs. Keep the published catalog and overhead rotation fixed.
+REPLAY_GROUPS = (*PROFILES, "coreHNR", "coreSWIPE")
 MODES = ("disabled", "sampled", "detailed")
 SEED = 7
 
 
 def cases(group):
-    if group in PROFILES:
+    if group in REPLAY_GROUPS:
         for rate in (44100, 48000):
             for pattern in ("64", "128", "256", "512", "1024", "mixed"):
                 for load in ("throughput", "paced"):
@@ -74,7 +76,9 @@ def check_overhead(runs):
 
 
 def validate_group(group, runs):
-    if group in PROFILES:
+    if group in REPLAY_GROUPS:
+        if len(runs) != 24 or any(len(r["trials"]) != 1 or r["trials"][0]["profile"] != group for r in runs):
+            raise ValueError("Incomplete or mismatched replay profile")
         for rate in (44100, 48000):
             peers = [r["trials"][0] for r in runs if r["trials"][0]["sampleRate"] == rate
                      and r["trials"][0]["load"] == "throughput"]
@@ -98,7 +102,7 @@ def validate_group(group, runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_receipt", type=Path)
-    parser.add_argument("group", choices=(*PROFILES, "overhead", "stress", "soak", "capacity"))
+    parser.add_argument("group", choices=(*REPLAY_GROUPS, "overhead", "stress", "soak", "capacity"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--development-toolchain", action="store_true")
     args = parser.parse_args()

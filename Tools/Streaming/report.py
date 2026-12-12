@@ -10,7 +10,9 @@ METRICS = {
     "yin": {"fundamentalFrequency", "trackedFundamentalFrequency"}, "cpps": {"cpp", "cpps"},
     "hnr": {"harmonicToNoiseRatio"}, "swipePrime": {"fundamentalFrequency"},
 }
-PROFILE_LANES = {"cpps": {"cpps"}, "core": {"cpps", "levels", "yin"}, "full": set(METRICS)}
+CORE = {"cpps", "levels", "yin"}
+PROFILE_LANES = {"cpps": {"cpps"}, "core": CORE, "coreHNR": CORE | {"hnr"},
+                 "coreSWIPE": CORE | {"swipePrime"}, "full": set(METRICS)}
 
 
 def distribution(values):

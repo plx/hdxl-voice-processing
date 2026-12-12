@@ -7,7 +7,7 @@ struct ReplayFailure: Error, CustomStringConvertible {
 }
 
 enum ReplayProfile: String, Codable {
-    case cpps, core, full
+    case cpps, core, coreHNR, coreSWIPE, full
 
     func schedule(rate: Int) throws -> AnalysisScheduleProfile {
         let format = try PCMFormat(
@@ -36,11 +36,11 @@ enum ReplayProfile: String, Codable {
                 settings: CPPSConfiguration(
                     timeWindowSeconds: 0.02, prominence: CPPConfiguration(fitMethod: .leastSquares))
             ),
-            hnr: self == .full
+            hnr: self == .full || self == .coreHNR
                 ? HNRConfiguration(
                     method: .autocorrelation, sampleRate: rate, inputPrecision: .float32,
                     normalization: .causalWindow) : nil,
-            swipePrime: self == .full
+            swipePrime: self == .full || self == .coreSWIPE
                 ? SWIPEPrimeConfiguration(
                     sampleRate: rate, inputPrecision: .float32, hopLength: hop) : nil)
     }
@@ -62,7 +62,7 @@ struct ReplayOptions {
     let output: URL
 
     static let usage =
-        "usage: StreamingReplayProbe {cpps|core|full} {44100|48000} {64|128|256|512|1024|mixed} {throughput|paced|burst} {disabled|sampled|detailed} SECONDS SEED {single|restart|concurrent|soak|overhead|trace} OUTPUT.json [QUEUE_SLOTS]"
+        "usage: StreamingReplayProbe {cpps|core|coreHNR|coreSWIPE|full} {44100|48000} {64|128|256|512|1024|mixed} {throughput|paced|burst} {disabled|sampled|detailed} SECONDS SEED {single|restart|concurrent|soak|overhead|trace} OUTPUT.json [QUEUE_SLOTS]"
 
     init(arguments: [String]) throws {
         let mixed = [64, 128, 256, 512, 1024, 93, 711]

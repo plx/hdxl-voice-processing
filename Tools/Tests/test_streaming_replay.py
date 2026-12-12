@@ -117,13 +117,29 @@ class StreamingReplayTests(unittest.TestCase):
             benchmark.check_overhead(runs)
 
     def test_matrix_covers_each_arrival_and_chunk_geometry_at_both_rates(self):
-        for p in benchmark.PROFILES:
+        self.assertEqual(set(benchmark.REPLAY_GROUPS), set(report.PROFILE_LANES))
+        for p in benchmark.REPLAY_GROUPS:
             cases = list(benchmark.cases(p))
             self.assertEqual(len(cases), 24)
+            self.assertEqual({row[0] for row in cases}, {p})
             self.assertEqual({(rate, pattern, load) for _, rate, pattern, load, *_ in cases},
                              {(r, size, load) for r in (44100, 48000)
                               for size in ("64", "128", "256", "512", "1024", "mixed")
                               for load in ("throughput", "paced")})
+
+    def test_attribution_runs_match_core_with_exactly_one_extra_lane(self):
+        self.assertEqual(benchmark.PROFILES, ("cpps", "core", "full"))
+        for profile, lane in (("coreHNR", "hnr"), ("coreSWIPE", "swipePrime")):
+            self.assertEqual(report.PROFILE_LANES[profile], {"cpps", "levels", "yin", lane})
+            runs = [dict(trials=[dict(profile=profile, sampleRate=rate, load=load,
+                                      droppedFrames=0, scienceSHA256=profile)])
+                    for _, rate, _, load, *_ in benchmark.cases(profile)]
+            benchmark.validate_group(profile, runs)
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                benchmark.validate_group(profile, runs[:-1])
+            runs[0]["trials"][0]["profile"] = "full"
+            with self.assertRaisesRegex(ValueError, "mismatched"):
+                benchmark.validate_group(profile, runs)
 
     def test_native_callback_audit_rejects_indirect_calls_and_blocking_edges(self):
         borrow = next(sym for sym in callback_audit.SDK if "withUnsafe" in sym)

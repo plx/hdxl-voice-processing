@@ -12,6 +12,22 @@ python3 Tools/Streaming/benchmark.py .build/streaming/build.json full .build/ful
 python3 Tools/Streaming/trace.py .build/streaming/build.json .build/streaming-signposts.json
 ```
 
+For stage attribution, run the same arrivals against `core`, `coreHNR`,
+`coreSWIPE` and `full`. Core combines CPPS, levels and YIN. The middle
+profiles add HNR or SWIPE′ individually. These optional groups leave the
+published three-profile catalog and overhead rotation unchanged.
+
+```sh
+for group in core coreHNR coreSWIPE full; do
+  python3 Tools/Streaming/benchmark.py .build/streaming/build.json "$group" ".build/attribution-$group"
+done
+```
+
+Compare admitted samples, gaps and validity alongside the timing distributions.
+For each profile, all six unpaced geometries at a given rate must yield the same
+scientific fingerprint. The paced fingerprint must agree when no input is lost.
+Across different profiles, compare only shared lanes over matching source regions.
+
 For trace acquisition the controller launches the replay, attaches Instruments to that process and waits for the recorder to signal readiness. The target writes the completed trial atomically. The controller checks its workload and numerical hash, stops the recorder, then releases the target after Instruments exits. This wait occurs after measurement. Each invocation leaves a sibling `*-attempts-*.json` journal with phase transitions, attempt numbers and outcomes. A startup, finalization or export timeout, or incomplete signpost accounting, allows up to three recordings per workload. A numerical or metadata mismatch fails the run. The signpost result is published only after all three workloads pass validation.
 
 The builder requires a fresh directory and binds the release executable to the source digest, Git revision and compiler. Every group verifies this receipt before and after measurement. Use a fresh output directory for each benchmark group. The default runner checks the toolchain pinned in `Configuration/build.json`. Use `--development-toolchain` for a separately labelled local run. Groups `cpps`, `core` and `full` cover 44.1/48 kHz and 64, 128, 256, 512, 1024 and mixed callbacks, each at native pace and at maximum sustainable throughput. The mixed pattern also includes 93 and 711 frames. The one-second deterministic source repeats seeded voiced harmonics, silence and a clipped segment. Each run includes a 20 ms jump in the device sample clock.
