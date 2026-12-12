@@ -27,9 +27,18 @@ let package = Package(
         .executableTarget(
             name: "HNRStageProbe", dependencies: ["HDXLVoiceProcessing"],
             path: "Tools/HNRStageProbe"),
-        .target(name: "HDXLVoiceProcessing"),
-        .target(name: "HDXLVoiceProcessingAudio", dependencies: ["HDXLVoiceProcessing"]),
-        .target(name: "HDXLVoiceProcessingVisualization", dependencies: ["HDXLVoiceProcessing"]),
+        .target(
+            name: "HDXLVoiceProcessing",
+            exclude: [
+                "REVIEW.md", "Calibration/REVIEW.md", "Contracts/REVIEW.md", "Masks/REVIEW.md",
+                "PersonalTargets/REVIEW.md", "Scheduling/REVIEW.md", "Sessions/REVIEW.md",
+            ]),
+        .target(
+            name: "HDXLVoiceProcessingAudio", dependencies: ["HDXLVoiceProcessing"],
+            exclude: ["REVIEW.md"]),
+        .target(
+            name: "HDXLVoiceProcessingVisualization", dependencies: ["HDXLVoiceProcessing"],
+            exclude: ["REVIEW.md"]),
         .executableTarget(
             name: "InstrumentationProbe", dependencies: ["HDXLVoiceProcessing"],
             path: "Tools/InstrumentationProbe"),
