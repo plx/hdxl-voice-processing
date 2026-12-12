@@ -14,6 +14,9 @@ MIN_SUSTAINED = 900
 WARMUP = 30 * SECOND
 LANES = {"none": set(), "cpps": {"cpps"}, "core": {"cpps", "levels", "yin"},
          "full": {"cpps", "levels", "yin", "hnr", "swipePrime"}}
+# Complete windows at the 100 Hz cadence. SWIPE′ uses rate-dependent
+# power-of-two FFT support. Partial windows are not padded at the end.
+WARMUP_HOPS = {"cpps": 8, "levels": 0, "yin": 3, "hnr": 10}
 # Actual mono interleaved Float32 schedule identities, independently checked
 # against the B05 streaming profile implementation. Input geometry is in the ID.
 REPLAY = {
@@ -181,14 +184,19 @@ def check_queue(r, failures):
         failures.append("empty source")
     if plan["source"] == "replay":
         size = plan["rate"]//100
+        planned = plan["seconds"] * 100
         require((q["layout"],q["channels"],q["maximumFrames"]) == ("interleaved",1,size)
-                and q["admitted"] == plan["seconds"]*100 and q["droppedFrames"] == q["overflow"]*size
+                and q["admitted"] <= planned and (r["interrupted"] or q["admitted"] == planned)
+                and q["droppedFrames"] == q["overflow"]*size
                 and not q["invalid"] and not q["oversized"]
                 and all(x == size for x in s["sizes"]) and s["frames"] == q["accepted"]*size,
                 "Replay geometry or coverage mismatch")
         if not failures:
-            require(s["lanes"].get("cpps", {}).get("emitted") == q["accepted"] - 8,
-                    "Unexpected continuous replay frame count")
+            deductions = dict(WARMUP_HOPS, swipePrime=17 if plan["rate"] == 44100 else 16)
+            for key in LANES[plan["tier"]]:
+                lane = s["lanes"].get(key)
+                require(lane and lane["emitted"] == planned - deductions[key] and lane["available"] > 0,
+                        f"Unexpected continuous replay population for {key}")
     else:
         require(q["maximumFrames"] == 32768, "Invalid native transfer capacity")
         active = (r["activeEndNS"] - r["activeStartNS"]) / SECOND
@@ -220,9 +228,10 @@ def history(r, gaps):
             and samples[-1]["ageCount"] == len(s["cppsAgeNS"])
             and (not q or samples[-1].get("depth") == 0), "Incomplete boundary observations")
     for a, b in zip(samples, samples[1:]):
-        require(a["elapsedNS"] < b["elapsedNS"] and all(a[k] <= b[k] for k in counters)
-                and ("cpuSeconds" not in a or "cpuSeconds" not in b or a["cpuSeconds"] <= b["cpuSeconds"]),
+        require(a["elapsedNS"] < b["elapsedNS"] and all(a[k] <= b[k] for k in counters),
                 "Nonmonotonic history")
+    cpu = [sample["cpuSeconds"] for sample in samples if "cpuSeconds" in sample]
+    require(all(a <= b for a, b in zip(cpu, cpu[1:])), "Nonmonotonic CPU history")
     cadence = max(b["elapsedNS"]-a["elapsedNS"] for a,b in zip(samples,samples[1:]))
     if cadence > 3 * SECOND:
         gaps.append("resource observation interval exceeds three seconds")

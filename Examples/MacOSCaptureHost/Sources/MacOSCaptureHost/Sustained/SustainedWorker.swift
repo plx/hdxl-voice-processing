@@ -30,17 +30,26 @@ struct SustainedSeries: Encodable, Sendable {
     var peakRSS: Int64?
 
     mutating func reserve(plan: SustainedPlan) {
-        // Allocate before the measured drain so history growth is not mistaken
-        // for DSP drift. Pages may still be faulted in as samples are written.
-        let expected = min(Self.capacity, plan.seconds * 200 + 512)
+        // Reserving capacity alone leaves pages to be faulted in during
+        // the trial. Fill the numeric buffers before measuring the drain.
+        // A native block may be as small as one frame.
+        let frames = plan.seconds * plan.rate
+        let expected = plan.source == .replay ? plan.seconds * 100 : min(Self.capacity, frames)
         if plan.source != .idle {
-            processingNS.reserveCapacity(expected)
-            sizes.reserveCapacity(expected)
+            processingNS = Self.emptyHistory(expected, placeholder: UInt64.max)
+            sizes = Self.emptyHistory(expected, placeholder: Int64.max)
         }
         if plan.source.analyzes {
-            cppsAgeNS.reserveCapacity(min(Self.capacity, plan.seconds * 100 + 256))
+            cppsAgeNS = Self.emptyHistory(
+                min(Self.capacity, plan.seconds * 100 + 256), placeholder: UInt64.max)
         }
         readings.reserveCapacity(plan.seconds + 3)
+    }
+
+    private static func emptyHistory<T>(_ count: Int, placeholder: T) -> [T] {
+        var history = Array(repeating: placeholder, count: count)
+        history.removeAll(keepingCapacity: true)
+        return history
     }
 
     mutating func read(start: UInt64, transfer: PCMTransfer?, final: Bool = false) {
@@ -187,11 +196,13 @@ final class SustainedWorker {
     }
 
     @concurrent static func consume(
-        plan: SustainedPlan, transfer: PCMTransfer, start: UInt64, initial: SustainedSeries
+        plan: SustainedPlan, transfer: PCMTransfer, start: UInt64, initial: SustainedSeries,
+        firstBlock: (@Sendable () -> Void)?
     ) async throws -> SustainedConsumption {
         let worker = try SustainedWorker(
             plan: plan, transfer: transfer, start: start, series: initial)
         defer { worker.schedule?.cancel() }
+        var notify = firstBlock
         while true {
             try Task.checkCancellation()
             worker.series.read(start: start, transfer: transfer)
@@ -203,7 +214,11 @@ final class SustainedWorker {
                     preparedBytes: worker.schedule?.preparedBufferBytes ?? 0)
             case .empty: try await Task.sleep(for: .milliseconds(1))
             case .concurrentConsumer: throw SustainedError.transfer
-            case .delivered: break
+            case .delivered:
+                if let ready = notify, worker.series.blocks == 1 {
+                    notify = nil
+                    ready()
+                }
             }
         }
     }

@@ -1,10 +1,12 @@
 """Synthetic receipts only. No permission request, input route or Instruments services."""
 import argparse
+import copy
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -41,7 +43,9 @@ def replay(seconds=1):
 
 def observed(raw, digest):
     c = sustained_budget.template(raw, digest)
-    c.update(repetition=1, xcodeBuild="X", sdk="macOS", debuggerAttached=False, profiler="none",
+    build = sustained_budget.BUILD
+    c.update(repetition=1, xcodeBuild=build["xcodeBuild"], sdk=build["sdkVersions"]["macOS"],
+             swiftCompilerBuild=build["swiftCompilerVersion"], debuggerAttached=False, profiler="none",
              ambientConditions="room", cooldownSeconds=600, otherLoad="none", powerSource="AC")
     return c
 
@@ -132,6 +136,64 @@ class SustainedTrialTests(unittest.TestCase):
         raw = replay(5)
         del raw["series"]["readings"][1:5]
         self.assertIn("resource observation interval exceeds three seconds", trial.evaluate(raw)["gaps"])
+        raw = replay(2)
+        raw["series"]["readings"][0]["cpuSeconds"] = 2
+        del raw["series"]["readings"][1]["cpuSeconds"]
+        with self.assertRaisesRegex(ValueError, "CPU history"):
+            trial.evaluate(raw)
+
+    def test_each_deterministic_lane_must_have_complete_coverage(self):
+        for rate in (44100, 48000):
+            raw = replay()
+            raw["plan"].update(tier="full", rate=rate)
+            raw["queue"].update(maximumFrames=rate//100, storageBytes=rate//100*16*4)
+            raw["profileID"] = trial.REPLAY[rate]["full"]
+            raw["series"].update(frames=rate, sizes=[rate//100]*100)
+            lanes = raw["series"]["lanes"]
+            for name, emitted in [("levels",100), ("yin",97), ("hnr",90), ("swipePrime",83 if rate==44100 else 84)]:
+                lanes[name] = dict(emitted=emitted, available=20, firstValidNS=200000000)
+            self.assertEqual(trial.evaluate(raw)["softwareStatus"], "observed")
+            for name in lanes:
+                broken = copy.deepcopy(raw)
+                broken["series"]["lanes"][name]["emitted"] += 1
+                with self.assertRaisesRegex(ValueError, "population"):
+                    trial.evaluate(broken)
+                del broken["series"]["lanes"][name]
+                with self.assertRaises(ValueError):
+                    trial.evaluate(broken)
+
+    def test_interrupted_replay_preserves_partial_acquisition(self):
+        raw = replay()
+        raw["plan"]["seconds"] = 5
+        raw["interrupted"] = True
+        self.assertEqual(trial.evaluate(raw)["failures"], ["interrupted trial"])
+        raw["interrupted"] = False
+        with self.assertRaises(ValueError):
+            trial.evaluate(raw)
+
+    def test_mobile_battery_observation_required_even_on_ac(self):
+        raw = replay()
+        raw["host"]["platform"] = "iOS"
+        context = observed(raw, "a"*64)
+        sustained.write(self.context, context)
+        with self.assertRaisesRegex(ValueError, "battery"):
+            sustained_budget.observations(raw, "a"*64, self.context)
+        context.update(batteryStartPercent=100, batteryEndPercent=98)
+        self.context.write_text(json.dumps(context))
+        sustained_budget.observations(raw, "a"*64, self.context)
+
+    def test_traces_must_be_nonempty_portable_files(self):
+        bundle = self.folder / "original"
+        bundle.mkdir()
+        (bundle / "empty").write_bytes(b"")
+        (bundle / "data").write_bytes(b"trace")
+        (bundle / "alias").symlink_to(bundle / "data")
+        (self.folder / "link").symlink_to(bundle, target_is_directory=True)
+        for name in ("original/empty", "original/../original/data", "original/alias", "link/data",
+                     str(bundle / "data")):
+            item = dict(file=name, sha256=trial.sha((self.folder / name).read_bytes()))
+            with self.assertRaises(ValueError):
+                sustained_budget.artifact(self.folder, item)
 
     def test_unmeasured_context_deferred_budget_and_private_file_binding(self):
         raw = replay()
@@ -193,6 +255,10 @@ class SustainedTrialTests(unittest.TestCase):
         path.write_text(json.dumps(record))
         for k, value in (("debuggerAttached", True), ("profiler", "cpu"), ("otherLoad", "compile")):
             self.assertEqual(sustained_budget.evaluate(raw, r, dict(c, **{k: value}), path)["status"], "gap")
+        for key in ("xcodeBuild", "swiftCompilerBuild", "sdk"):
+            decision = sustained_budget.evaluate(raw, r, dict(c, **{key: "other"}), path)
+            self.assertEqual(decision["status"], "gap")
+            self.assertIn("unverified toolchain", decision["exclusions"])
         (self.folder / "baseline").write_bytes(b"different")
         with self.assertRaises(ValueError):
             sustained.inspect(self.raw, path, self.context)
@@ -216,6 +282,21 @@ class SustainedTrialTests(unittest.TestCase):
                           return_value={"functionalStatus": "deferred"}):
             with self.assertRaisesRegex(ValueError, "successful"):
                 sustained.inspect(self.raw, operator=self.context)
+        receipt = dict(functionalStatus="passed", scenario="first-grant", route="built-in",
+                       run=dict(commit="a"*40, osBuild="A", architecture="arm64", deviceModel="mac"),
+                       epochs=[dict(sampleRate=48000, encoding="float32", layout="interleaved", channels=1)])
+        with patch.object(sustained_budget.device_trial, "evaluate", return_value=receipt):
+            match = sustained.inspect(self.raw, operator=self.context)
+            self.assertNotIn("missing functional capture evidence", match["budget"]["exclusions"])
+        for key, value in (("route", "USB"), ("scenario", "permission-denied"), ("commit", "b"*40),
+                           ("deviceModel", "device"), ("osBuild", "B"), ("architecture", "other"),
+                           ("sampleRate", 44100), ("encoding", "float64"), ("layout", "planar"), ("channels", 2)):
+            altered = copy.deepcopy(receipt)
+            target = next(row for row in [altered, altered["run"], altered["epochs"][-1]] if key in row)
+            target[key] = value
+            with patch.object(sustained_budget.device_trial, "evaluate", return_value=altered):
+                with self.assertRaises(ValueError):
+                    sustained.inspect(self.raw, operator=self.context)
         raw["activeEndNS"] += trial.SECOND
         raw["series"]["finishedNS"] = raw["series"]["readings"][-1]["elapsedNS"] = raw["activeEndNS"]
         self.assertEqual(trial.evaluate(raw)["softwareStatus"], "failed")
@@ -227,8 +308,8 @@ class SustainedTrialTests(unittest.TestCase):
                 trial.load(self.raw, limit)
 
     def test_runner_uses_fresh_idle_then_replay_no_microphone_or_stale_trial(self):
-        args = argparse.Namespace(output=self.folder / "out", through="cpps", seconds=1, rate=48000,
-                                  repeats=2, cooldown=0, diagnostics="disabled")
+        args = argparse.Namespace(output=Path(".build/out"), through="cpps", seconds=1, rate=48000,
+                                  repeats=2, cooldown=0, diagnostics="disabled", development_toolchain=False)
         executable = self.folder / "fixture"
         executable.write_bytes(b"fixture only")
         environment = dict(commit="a"*40, workingTreeDirty=False, hostOSBuild="A", architecture="arm64")
@@ -249,21 +330,36 @@ class SustainedTrialTests(unittest.TestCase):
             if len(calls) == 5:
                 raw["host"]["revision"] = "b"*40
             sustained.write(Path(argv[-1]), raw)
+            return SimpleNamespace(returncode=0)
 
-        with (patch.object(sustained, "HOST", executable),
+        with (patch.object(sustained, "HOST", executable), patch.object(sustained, "ROOT", self.folder.resolve()),
               patch.object(sustained.ci, "environment", return_value=environment),
+              patch.object(sustained.ci, "validate_environment") as validate,
               patch.object(sustained.command, "run", side_effect=launch),
               redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO())):
+            validate.side_effect = RuntimeError("wrong compiler")
+            with self.assertRaises(RuntimeError):
+                sustained.run(args)
+            validate.side_effect = None
             self.assertEqual(sustained.run(args), 0)
             self.assertEqual(calls, ["idle", "idle", "replay", "replay"])
-            output = json.loads((args.output / "summary.json").read_text())
+            output = json.loads((self.folder / args.output / "summary.json").read_text())
             self.assertEqual(output["variation"]["cpps"]["processingP95NS"]["sampleSD"], 0)
             with self.assertRaises(FileExistsError):
                 sustained.run(args)
-            args.output = self.folder / "again"
+            args.output = Path(".build/again")
             with self.assertRaisesRegex(ValueError, "Mismatched"):
                 sustained.run(args)
-            self.assertFalse((args.output / "summary.json").exists())
+            self.assertFalse((self.folder / args.output / "summary.json").exists())
+
+    def test_runner_rejects_wrong_output_before_writing(self):
+        (self.folder / ".build").mkdir()
+        (self.folder / ".build/link").symlink_to(self.folder, target_is_directory=True)
+        with patch.object(sustained, "ROOT", self.folder.resolve()):
+            for path in ("out", "Sources/out", ".build/../out", ".build/link/out", str(self.folder / ".build/out")):
+                with self.assertRaises(ValueError):
+                    sustained.require_output(Path(path))
+        self.assertFalse((self.folder / "out").exists())
 
     def test_signed_host_demands_every_xctest(self):
         log = "".join(f"Test Case '-[MacOSCaptureHostTests.SustainedProbeTests {name}]' passed (0.2 seconds).\n"

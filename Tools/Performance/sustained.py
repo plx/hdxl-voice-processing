@@ -68,11 +68,19 @@ def variance(rows):
 
 
 def run(args):
+    require_output(args.output)
     environment = ci.environment("release")
+    environment["pinnedToolchain"] = False
+    try:
+        ci.validate_environment(environment, sustained_budget.BUILD)
+        environment["pinnedToolchain"] = True
+    except RuntimeError:
+        if not args.development_toolchain:
+            raise
     if environment["workingTreeDirty"] or not HOST.is_file():
         raise ValueError("Build the signed host from a clean checkout first")
     environment.update(lane="sustained-replay", execution="synthetic PCM and idle only")
-    folder = args.output.resolve()
+    folder = ROOT / args.output
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     write(folder / "environment.json", environment)
     executable = trial.sha(HOST.read_bytes())
@@ -87,9 +95,12 @@ def run(args):
                 time.sleep(args.cooldown)
             path = folder / f"{tier}-{repetition}.json"
             print(f"{source} {tier} {repetition}/{args.repeats}", file=sys.stderr, flush=True)
-            command.run([str(HOST), "--sustained", source, tier, str(args.seconds), str(args.rate), mode, str(path)],
-                        cwd=ROOT, timeout=args.seconds+90, budget=1 << 20, records=records)
+            process = command.run([str(HOST), "--sustained", source, tier, str(args.seconds), str(args.rate),
+                                   mode, str(path)], check=False, cwd=ROOT, timeout=args.seconds+90,
+                                  budget=1 << 20, records=records)
             result = inspect(path)
+            trial.require(process.returncode == int(result["softwareStatus"] == "failed"),
+                          "Unexpected exit status for the retained trial")
             host = result["host"]
             trial.require(result["plan"] == dict(source=source, tier=tier, seconds=args.seconds, rate=args.rate,
                                                  diagnostics=mode) and result["trialID"] not in seen
@@ -110,6 +121,16 @@ def run(args):
     return int(failed)
 
 
+def require_output(path):
+    trial.require(len(path.parts) >= 2 and path.parts[0] == ".build" and ".." not in path.parts,
+                  "Use a fresh relative directory under .build")
+    current = ROOT
+    for part in path.parts:
+        current /= part
+        trial.require(not current.is_symlink(), "Symlink in trial output")
+    trial.require(current.resolve().is_relative_to(ROOT / ".build"), "Output must stay under .build")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
@@ -121,6 +142,7 @@ def main():
     batch.add_argument("--repeats", type=int, default=1)
     batch.add_argument("--cooldown", type=int, default=0, help="requested seconds between runs")
     batch.add_argument("--diagnostics", default="disabled", choices=("disabled", "sampled", "detailed"))
+    batch.add_argument("--development-toolchain", action="store_true", help="allow an unpinned descriptive run")
     prepare = sub.add_parser("prepare", help="create a private operator context template")
     prepare.add_argument("raw", type=Path)
     prepare.add_argument("output", type=Path)
@@ -146,6 +168,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, TypeError, KeyError, IndexError, OSError, OverflowError, AttributeError,
+    except (ValueError, TypeError, KeyError, IndexError, OSError, OverflowError, AttributeError, RuntimeError,
             subprocess.SubprocessError, RecursionError) as error:
         sys.exit(f"Sustained trial unavailable: {ci.redact(str(error))}")

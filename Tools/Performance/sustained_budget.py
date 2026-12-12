@@ -1,17 +1,20 @@
 """Attach private operator observations and compare a sustained trial to #25 limits."""
 import hashlib
+import json
 from pathlib import Path
 
 from Capture import device_trial
 from Performance import budgets
 from Performance.sustained_trial import count, fields, load, number, require, text
 
+BUILD = json.loads((Path(__file__).resolve().parents[2] / "Configuration/build.json").read_bytes())
+
 
 def template(raw, digest):
     native = raw["plan"]["source"] in ("capture", "live")
     unavailable = dict(value=None, unit=None, method=None, limitation="unmeasured")
     return dict(schemaVersion=1, trialID=raw["trialID"], rawSHA256=digest, repetition=None,
-                xcodeBuild=None, sdk=None, debuggerAttached=None, profiler=None, ambientConditions=None,
+                xcodeBuild=None, swiftCompilerBuild=None, sdk=None, debuggerAttached=None, profiler=None, ambientConditions=None,
                 cooldownSeconds=None, otherLoad=None, powerSource=None, batteryStartPercent=None,
                 batteryEndPercent=None, route=None if native else "none", ioBufferSeconds=None,
                 captureRecord=None, stimulus=None if native else "generated", traces=[],
@@ -23,9 +26,13 @@ def artifact(folder, item):
     fields(item, "file sha256")
     require(text(item["file"]) and text(item["sha256"]), "Missing evidence path or digest")
     path = Path(item["file"])
-    require(not path.is_absolute() and (folder / path).resolve().is_relative_to(folder.resolve()),
-            "Use bundle-relative evidence")
-    path = folder / path
+    require(not path.is_absolute() and ".." not in path.parts, "Use bundle-relative evidence")
+    current = folder
+    for part in path.parts:
+        current /= part
+        require(not current.is_symlink(), "Symlink in evidence path")
+    path = current
+    require(path.is_file() and path.stat().st_size > 0, "Missing or empty supporting artifact")
     with path.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
     require(digest == item["sha256"], "Mismatched observation artifact")
@@ -56,13 +63,13 @@ def observations(raw, digest, path):
             and context["rawSHA256"] == digest, "Observation belongs to a different trial")
     require(count(context["repetition"], 1) and number(context["cooldownSeconds"])
             and type(context["debuggerAttached"]) is bool
-            and all(text(context[k]) for k in ("xcodeBuild", "sdk", "profiler", "ambientConditions", "otherLoad",
+            and all(text(context[k]) for k in ("xcodeBuild", "swiftCompilerBuild", "sdk", "profiler", "ambientConditions", "otherLoad",
                                              "route", "stimulus"))
             and context["powerSource"] in ("AC", "battery", "charging", "full", "unavailable"),
             "Incomplete operator context")
     for k in ("batteryStartPercent", "batteryEndPercent"):
         require(context[k] is None or (number(context[k]) and context[k] <= 100), "Invalid battery observation")
-    if context["powerSource"] in ("charging", "battery", "full"):
+    if raw["host"]["platform"] == "iOS" or context["powerSource"] in ("charging", "battery", "full"):
         require(None not in (context["batteryStartPercent"], context["batteryEndPercent"]),
                 "Missing battery readings")
     native = raw["plan"]["source"] in ("capture", "live")
@@ -127,6 +134,10 @@ def evaluate(raw, result, context, path):
     if not context:
         excluded.append("missing operator observations")
     else:
+        sdk = BUILD["sdkVersions"].get(host["platform"])
+        if (context["xcodeBuild"] != BUILD["xcodeBuild"] or context["sdk"] != sdk
+                or context["swiftCompilerBuild"] != BUILD["swiftCompilerVersion"]):
+            excluded.append("unverified toolchain")
         if (context["debuggerAttached"] or context["profiler"] != "none" or context["traces"]
                 or context["otherLoad"] != "none" or context["powerSource"] == "unavailable"):
             excluded.append("instrumented, competing load or unknown power")

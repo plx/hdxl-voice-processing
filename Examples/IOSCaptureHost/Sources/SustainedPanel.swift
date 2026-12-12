@@ -8,7 +8,7 @@ import SwiftUI
     private(set) var busy = false
     private(set) var report: URL?
     private(set) var needsRelaunch = false
-    private let control = SustainedControl()
+    private var control: SustainedControl?
     private var task: Task<Void, Never>?
 
     init(arguments: [String] = CommandLine.arguments) {
@@ -24,10 +24,13 @@ import SwiftUI
         busy = true
         report = nil
         status = "Running in foreground"
+        let control = SustainedControl()
+        self.control = control
         task = Task {
             defer {
                 busy = false
                 task = nil
+                self.control = nil
             }
             do {
                 let result = try await SustainedProbe.run(plan, control: control)
@@ -35,11 +38,18 @@ import SwiftUI
                 let url = FileManager.default.temporaryDirectory
                     .appendingPathComponent("trial-\(result.trialID).json")
                 try await write(result, to: url)
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: url)
+                    throw CancellationError()
+                }
                 report = url
-                status =
-                    result.interrupted
-                    ? "Interrupted. Keep this record for review."
-                    : "Trial complete. Review the private report for gaps."
+                if result.interrupted {
+                    status = "Interrupted. Keep this record for review."
+                } else if result.failed {
+                    status = "Trial failed. Check the private report for losses and delivery gaps."
+                } else {
+                    status = "Trial complete. Review the private report for gaps."
+                }
             } catch SustainedError.permission {
                 status = "Use the capture check to grant permission first."
             } catch is CancellationError {
@@ -59,8 +69,8 @@ import SwiftUI
     func stop(background: Bool = false) {
         guard busy else { return }
         status = "Stopping"
-        task?.cancel()
-        control.stop(background: background)
+        if !background { task?.cancel() }
+        control?.stop(background: background)
     }
 }
 

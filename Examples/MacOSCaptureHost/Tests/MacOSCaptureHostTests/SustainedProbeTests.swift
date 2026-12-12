@@ -43,6 +43,9 @@ final class SustainedProbeTests: XCTestCase {
         guard queue.accepted == worker.series.blocks, queue.admitted == count,
             queue.droppedFrames == (overflow ? 1920 : 0)
         else { throw SustainedError.incomplete }
+        XCTAssertEqual(
+            SustainedReport.failed(
+                queue, series: worker.series, plan: plan, activeNS: 1_000_000_000), overflow)
         return worker.series
     }
 
@@ -80,10 +83,13 @@ final class SustainedProbeTests: XCTestCase {
     }
 
     @MainActor func testPacedReplayAndCancellationWithoutMicrophone() async throws {
-        let before = SystemMicrophoneAuthorization().microphoneAuthorization()
+        func unexpectedInput() throws -> SustainedInput {
+            XCTFail("Synthetic trial asked for a native input adapter")
+            throw SustainedError.permission
+        }
         for rate in [44100, 48000] {
             let plan = try SustainedPlan(["replay", "cpps", "1", String(rate), "sampled"])
-            let receipt = try await SustainedProbe.run(plan)
+            let receipt = try await SustainedProbe.run(plan, makeInput: unexpectedInput)
             let queue = try XCTUnwrap(receipt.queue)
             XCTAssertFalse(receipt.interrupted)
             XCTAssertEqual(queue.admitted, 100)
@@ -101,18 +107,47 @@ final class SustainedProbeTests: XCTestCase {
             XCTAssertThrowsError(try receipt.write(to: url))
         }
         let idle = try await SustainedProbe.run(
-            SustainedPlan(["idle", "none", "1", "48000", "disabled"]))
+            SustainedPlan(["idle", "none", "1", "48000", "disabled"]), makeInput: unexpectedInput)
         XCTAssertNil(idle.queue)
         XCTAssertTrue(idle.series.processingNS.isEmpty)
-        let long = try SustainedPlan(["replay", "cpps", "120", "44100", "detailed"])
-        let task = Task { try await SustainedProbe.run(long) }
-        try await Task.sleep(for: .milliseconds(50))
-        task.cancel()
-        do {
-            _ = try await task.value
-            XCTFail("Cancellation published a complete trial")
-        } catch is CancellationError {}
-        XCTAssertEqual(before, SystemMicrophoneAuthorization().microphoneAuthorization())
+        let long = try SustainedPlan(["replay", "cpps", "10", "44100", "detailed"])
+        let transfer = try long.replayTransfer()
+        let input = SustainedInput()
+        input.observeBoundary(transfer)
+        XCTAssertFalse(input.changed)
+        transfer.close()
+        input.observeBoundary(transfer)
+        XCTAssertTrue(input.changed)
+
+        for background in [false, true] {
+            let control = SustainedControl()
+            let (stream, signal) = AsyncStream<Void>.makeStream()
+            let task = Task {
+                defer { signal.finish() }
+                return try await SustainedProbe.run(
+                    long, control: control, makeInput: unexpectedInput,
+                    firstBlock: { signal.yield(()) })
+            }
+            var iterator = stream.makeAsyncIterator()
+            guard await iterator.next() != nil else {
+                _ = try await task.value
+                return XCTFail("Trial never drained a block")
+            }
+            if background {
+                control.stop(background: true)
+                let partial = try await task.value
+                XCTAssertTrue(partial.interrupted)
+                XCTAssertTrue(partial.failed)
+                XCTAssertGreaterThan(partial.series.blocks, 0)
+                XCTAssertLessThan(partial.series.blocks, long.seconds * 100)
+            } else {
+                task.cancel()
+                do {
+                    _ = try await task.value
+                    XCTFail("Cancellation published a complete trial")
+                } catch is CancellationError {}
+            }
+        }
     }
 
     /// Request one supported instrument at a time from an Xcode test action.
