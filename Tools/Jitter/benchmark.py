@@ -18,6 +18,7 @@ from performance_receipts import (ROOT, SHARDS, benchmark_names, operation_costs
 
 sys.path.insert(0,str(ROOT/'Tools'))
 import ci
+from Performance.availability import annotate
 SPEC=importlib.util.spec_from_file_location('jitter_smoke_benchmark',ROOT/'Tools/benchmark.py')
 smoke=importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(smoke)
@@ -112,6 +113,7 @@ def main():
     finally:
         if baseline.exists(): shutil.rmtree(baseline)
         if lock.read_bytes()!=before: result.update(status='failed',error='Package.resolved changed during locked measurement')
+        annotate(output, result, "Jitter")
         (output/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     return 0 if result['status']=='passed' else 1
 

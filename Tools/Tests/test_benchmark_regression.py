@@ -1,0 +1,210 @@
+"""Exercise fail-closed decisions independently of SwiftPM process execution."""
+import copy
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from Performance import regression as gate
+
+
+def fixture(mode, *, allocation=0, probe=2):
+    rows, exported = [], []
+    cases = [gate.benchmark.SMOKE] + ([gate.benchmark.PROBE] if mode == "allocation" else [])
+    metrics = {"wallClock", "cpuTotal"} if mode == "timing" else {"wallClock", *gate.COUNTERS}
+    for name in cases:
+        measurements = []
+        for metric in metrics:
+            value = 12 if metric not in gate.COUNTERS else probe if name == gate.benchmark.PROBE else allocation
+            counts = [0] * 16
+            counts[value] = 100
+            histogram = dict(_totalCount=100, minNonZeroValue=value, maxValue=value, counts=counts,
+                             subBucketHalfCountMagnitude=4, unitMagnitude=0)
+            measurements.append(dict(warmupIterations=3, scalingFactor=1, metric={metric: {}},
+                                     timeUnits="nanoseconds", statistics=dict(histogram=histogram)))
+            exported.append(dict(name=f"{name} - {gate.METRICS[metric]}", value=value,
+                                 unit="#" if metric in gate.COUNTERS else "ns"))
+        rows.extend([dict(name=name, target="VoiceDSPBenchmarks"), measurements])
+    return dict(results=rows), exported
+
+
+def sequence(pairs, execution="informational"):
+    state = dict(thermalState="nominal", lowPowerMode=False, powerSource="AC Power",
+                 logicalProcessors=10, loadAverage=[1, 1, 1])
+    commits = dict(base="a" * 40, head="b" * 40)
+    session = dict(commits=commits, execution=execution, repeats=pairs, order=gate.plan(pairs))
+    samples = {}
+    for row in session["order"]:
+        mode = row["mode"]
+        identity = dict(instrumentation=mode, host={"swift": "6.4"}, machine={}, framework={}, catalog={},
+                        flags=["release"], allocator="disabled" if mode == "timing" else "diagnostic")
+        data = gate.distributions(*fixture(mode), mode)
+        samples[row["name"]] = dict(identity=identity, distributions=data, capture=row["name"],
+                                    commit=commits[row["revision"]], states=[state.copy(), state.copy()])
+    return session, samples
+
+
+class RegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.policy = gate.limits(gate.read(gate.POLICY))
+
+    def test_every_single_positive_counter_in_the_prepared_batch_fails(self):
+        session, samples = sequence(2)
+        self.assertEqual(gate.decision(session, samples, self.policy)["status"], "passed")
+        for metric in gate.COUNTERS:
+            changed = copy.deepcopy(samples)
+            changed["allocation-00-head"]["distributions"][gate.benchmark.SMOKE][metric]["maximum"] = 1
+            result = gate.decision(session, changed, self.policy)
+            self.assertEqual(result["status"], "failed")
+            self.assertFalse(result["invariantViolations"][0]["repeated"])
+
+    def test_raw_histogram_bounds_counts_warmup_and_active_controls(self):
+        raw, exported = fixture("allocation")
+        with self.assertRaises(ValueError):
+            gate.distributions(*fixture("allocation", probe=0), "allocation")
+        for change in (dict(warmupIterations=2), dict(scalingFactor=2), dict(metric={"other": {}})):
+            changed = copy.deepcopy(raw)
+            changed["results"][1][0].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                gate.distributions(changed, exported, "allocation")
+        wrong = copy.deepcopy(exported)
+        wrong[0]["value"] += 1
+        with self.assertRaises(ValueError):
+            gate.distributions(raw, wrong, "allocation")
+        histogram = raw["results"][3][0]["statistics"]["histogram"]
+        histogram["counts"][0] += 1
+        with self.assertRaises(ValueError):
+            gate.distributions(raw, exported, "allocation")
+
+    def test_count_export_units_do_not_change_raw_allocation_bounds(self):
+        raw, exported = fixture("allocation")
+        measurement = next(m for m in raw["results"][1] if "mallocBytesCount" in m["metric"])
+        # A histogram bucket containing exactly 8,224,000 bytes, exported as 8,224 K.
+        count = 8224000
+        index = count >> 7
+        measurement["statistics"]["histogram"].update(
+            minNonZeroValue=count, maxValue=count, unitMagnitude=7,
+            subBucketHalfCountMagnitude=16, counts=[0] * index + [100])
+        measurement["timeUnits"] = "microseconds"
+        row = next(r for r in exported if r["name"] == "Smoke.GainEnergy - Malloc (bytes total)")
+        row.update(value=8224, unit="K")
+        data = gate.distributions(raw, exported, "allocation")
+        self.assertEqual(data[gate.benchmark.SMOKE]["mallocBytesCount"]["maximum"], count)
+        row["unit"] = "#"
+        with self.assertRaisesRegex(ValueError, "disagrees"):
+            gate.distributions(raw, exported, "allocation")
+
+    def test_stale_or_overlapping_captures_are_unavailable(self):
+        start = gate.datetime.datetime.fromisoformat("2026-12-01T00:00:00Z")
+        sample = dict(recordedAtUTC="2026-12-01T00:00:01Z",
+                      states=[{"atUTC": f"2026-12-01T00:00:0{n}Z"} for n in (2, 3)])
+        end = gate.check_order(start, sample)
+        with self.assertRaisesRegex(ValueError, "Stale"):
+            gate.check_order(end, sample)
+        sample["states"].reverse()
+        with self.assertRaisesRegex(ValueError, "reordered"):
+            gate.check_order(start, sample)
+
+    def test_incompatible_environments_and_repeated_captures_are_errors(self):
+        session, samples = sequence(2)
+        for key in ("machine", "host", "allocator", "framework", "catalog", "flags", "instrumentation"):
+            changed = copy.deepcopy(samples)
+            changed["timing-00-head"]["identity"][key] = "different"
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Incompatible"):
+                gate.decision(session, changed, self.policy)
+        samples["timing-01-head"]["capture"] = samples["timing-00-head"]["capture"]
+        with self.assertRaisesRegex(ValueError, "duplicated"):
+            gate.decision(session, samples, self.policy)
+
+    def test_controlled_slowdown_fails_only_with_approval_and_stable_repeats(self):
+        session, samples = sequence(10)
+        for key, sample in samples.items():
+            if key.startswith("timing") and key.endswith("head"):
+                for metric in sample["distributions"][gate.benchmark.SMOKE].values():
+                    metric.update(p50=30, p95=30, p99=30, maximum=30)
+        report = gate.decision(session, samples, self.policy)
+        self.assertEqual((report["status"], report["timing"]), ("passed", "informational"))
+        self.assertEqual(len(report["timingSignals"]), 6)
+        session["execution"] = "controlled"
+        self.assertEqual(gate.decision(session, samples, self.policy)["status"], "unavailable")
+        self.policy["controlledApproval"] = dict(
+            baseCommit=session["commits"]["base"], identitySHA256=report["identitySHA256"], approvedBy="fixture",
+            rulesSHA256=report["rulesSHA256"],
+            reviewURL="https://github.com/plx/hdxl-voice-processing/pull/123", changeReason="test fixture",
+            approvedAtUTC="2026-12-01T10:00:00Z", noiseStudySHA256="3" * 64)
+        report = gate.decision(session, samples, self.policy)
+        self.assertEqual((report["status"], report["timing"]), ("failed", "enforced"))
+        for change in (dict(lowPowerMode=True), dict(thermalState="unavailable"), dict(powerSource="Battery Power"),
+                       dict(loadAverage=[8, 7, 6])):
+            changed = copy.deepcopy(samples)
+            changed["timing-01-base"]["states"][1].update(change)
+            with self.subTest(change=change):
+                self.assertEqual(gate.decision(session, changed, self.policy)["status"], "unavailable")
+        for change in (dict(samples=99), dict(p99=60)):
+            changed = copy.deepcopy(samples)
+            changed["timing-04-head"]["distributions"][gate.benchmark.SMOKE]["wallClock"].update(change)
+            with self.subTest(change=change):
+                self.assertEqual(gate.decision(session, changed, self.policy)["status"], "unavailable")
+        self.assertEqual(gate.decision(*sequence(2, "controlled"), self.policy)["status"], "unavailable")
+        self.policy["controlledApproval"]["baseCommit"] = "c" * 40
+        self.assertEqual(gate.decision(session, samples, self.policy)["status"], "unavailable")
+
+    def test_counterbalance_and_no_vacuous_comparisons(self):
+        self.assertEqual([r["revision"] for r in gate.plan(2)], ["base", "head", "head", "base"] * 2)
+        for value in (0, 1, 3, True, 42):
+            with self.assertRaises(ValueError):
+                gate.plan(value)
+        for field in ("maximumPerBatch", "relativeIncreasePercent"):
+            with self.assertRaises(ValueError):
+                gate.limits({**self.policy, field: {}})
+
+    def test_framework_threshold_exit_and_log_must_agree(self):
+        for verdict, code in (("BETTER than", 4), ("WORSE than", 2), ("WITHIN", 0)):
+            message = f"New baseline 'new' is {verdict} the 'old' baseline thresholds."
+            self.assertEqual(gate.check_result(message, ["old", "new"], code), verdict.split()[0])
+            with self.assertRaises(ValueError):
+                gate.check_result(message, ["new", "old"], code)
+            with self.assertRaises(ValueError):
+                gate.check_result(message, ["old", "new"], 0 if code else 1)
+        for code in (0, 1, 2, 4):
+            with self.assertRaises(ValueError):
+                gate.check_result("Build failed before measurement", ["old", "new"], code)
+
+    def test_unavailable_build_and_changed_receipt_cannot_pass(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            gate.write(path / "result.json", dict(status="failed"))
+            with self.assertRaisesRegex(ValueError, "No complete"):
+                gate.sample(path, "timing", "a" * 40, "development")
+            gate.write(path / "session.json", {})
+            gate.write(path / "checksums.json", gate.checksums(path))
+            (path / "result.json").write_text("{}")
+            with self.assertRaisesRegex(ValueError, "Changed evidence"):
+                gate.replay(path)
+
+
+class AcquisitionFailureTests(unittest.TestCase):
+    def test_unmeasured_build_cannot_masquerade_as_a_zero_or_a_regression(self):
+        from Performance.availability import annotate
+        from unittest.mock import patch
+        import os
+
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            log = folder / "summary"
+            with patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(log)):
+                build = dict(mode="timing", status="failed", error="No workload executable")
+                annotate(folder, build, "HNR")
+                self.assertEqual(build["measurementAvailability"], "unavailable")
+                self.assertNotIn("rawBaselineSHA256", build)
+                empty = dict(mode="timing", status="passed")
+                annotate(folder, empty, "Jitter")
+                self.assertEqual(empty["status"], "failed")
+                (folder / "raw-baseline.json.gz").write_bytes(b"rejected evidence")
+                observed = dict(mode="allocation", status="failed", error="Nonzero maximum")
+                annotate(folder, observed, "Transport")
+                self.assertEqual(observed["measurementAvailability"], "rejected")
+                self.assertEqual(len(observed["rawBaselineSHA256"]), 64)
+                self.assertIn("unavailable", log.read_text())
+                self.assertIn("rejected", log.read_text())

@@ -260,7 +260,7 @@ private func syntheticSamples(_ name: String) throws -> [Double] {
 }
 
 @Test func syntheticNativeValidationPerformance() throws {
-    guard ProcessInfo.processInfo.environment["HDXL_SYNTHETIC_PERFORMANCE"] == "1" else { return }
+    guard let path = ProcessInfo.processInfo.environment["HDXL_SYNTHETIC_REPORT"] else { return }
     let catalog = try JSONDecoder().decode(
         SyntheticCatalog.self, from: syntheticBytes("catalog.json"))
     let prepared = try catalog.cases.map { entry in
@@ -294,5 +294,5 @@ private func syntheticSamples(_ name: String) throws -> [Double] {
         "allocations": "unavailable; no audited allocator backend in test process",
     ]
     let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
-    print("SYNTHETIC_VALIDATION " + String(decoding: data, as: UTF8.self))
+    try data.write(to: URL(filePath: path), options: .withoutOverwriting)
 }

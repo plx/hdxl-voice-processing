@@ -108,7 +108,7 @@ or clinical interpretation is defined by these fixtures.
 ```sh
 python3 Tools/Synthetic/benchmark.py --matrix full --trials 3 --output .build/synthetic-generation
 python3 Tools/Synthetic/benchmark.py --mode prepare --matrix full --output .build/synthetic-prepared
-HDXL_SYNTHETIC_PERFORMANCE=1 swift test -c release --filter syntheticNativeValidationPerformance
+python3 Tools/Synthetic/native.py .build/synthetic-generation
 ```
 
 `--matrix smoke` (default) selects the six 1-second inputs. The full registration is

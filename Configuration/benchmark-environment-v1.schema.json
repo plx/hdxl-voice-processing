@@ -13,6 +13,7 @@
     "recordedAtUTC": {"type": "string", "format": "date-time"},
     "commit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
     "workingTreeDirty": {"type": "boolean"},
+    "toolchainPolicy": {"enum": ["development", "pinned"]},
     "hardwareModel": {"type": "string", "minLength": 1},
     "architecture": {"type": "string", "minLength": 1},
     "hostOS": {"type": "string", "minLength": 1},

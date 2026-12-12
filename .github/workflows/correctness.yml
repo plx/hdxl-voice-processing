@@ -76,6 +76,9 @@ jobs:
         run: python3 Tools/benchmark.py timing
       - name: Allocation and ARC capability diagnostics
         run: python3 Tools/benchmark.py allocation
+      - name: Reconcile raw histograms, checksums and prepared-work limits
+        if: ${{ !cancelled() }}
+        run: python3 Tools/Performance/regression.py smoke
       - name: Measure synthetic worker instrumentation
         run: python3 Tools/instrumentation.py
       - name: Verify compiled-out instrumentation fallback

@@ -4,6 +4,10 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'Sources/HDXLVoiceProcessing/**'
+      - 'Package.swift'
+      - 'Tools/ci.py'
+      - 'Tools/Performance/native_report.py'
       - 'Tools/Corpus/**'
       - 'Tools/Tests/test_corpus*'
       - 'Tests/HDXLVoiceProcessingTests/Fixtures/Corpus/**'
@@ -45,6 +49,7 @@ jobs:
           name: voice-corpus-${{ github.run_attempt }}
           path: |
             .build/corpus-evidence/*.json
+            .build/corpus-evidence/native-report/*.json
             .build/corpus-evidence/*.log
             .build/corpus-evidence/prepared/*.json
           if-no-files-found: error

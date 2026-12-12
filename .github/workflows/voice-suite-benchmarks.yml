@@ -2,6 +2,8 @@ name: Voice suite benchmarks
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 9 * * 6'
   pull_request:
     paths:
       - 'Package.swift'

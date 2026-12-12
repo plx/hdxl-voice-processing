@@ -1,0 +1,395 @@
+#!/usr/bin/env python3
+"""Recompute smoke decisions from raw, host-redacted Benchmark samples."""
+import argparse
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import statistics
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "Tools"))
+import benchmark
+import ci
+from Performance import denominators, native_report
+from Performance.records import sha
+from SpectralProducts.benchmark import METRICS, histogram_percentiles
+
+POLICY = ROOT / "Configuration/benchmark-comparisons-v1.json"
+MODES = ("timing", "allocation")
+COUNTERS = set(METRICS) - {"wallClock", "cpuTotal"}
+TIMES = {"nanoseconds": "ns", "microseconds": "μs", "milliseconds": "ms", "seconds": "s"}
+COUNT_UNITS = {"ns": "#", "μs": "K", "ms": "M", "s": "G"}
+
+
+def write(path, value):
+    with path.open("x") as f:
+        json.dump(value, f, sort_keys=True, indent=2, allow_nan=False)
+        f.write("\n")
+
+
+def read(path):
+    return json.loads(path.read_bytes(), object_pairs_hook=native_report.unique,
+                      parse_constant=native_report.finite, parse_float=native_report.finite)
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def driver_identity():
+    return {path: sha(ROOT / "Tools" / path) for path in (
+        "benchmark.py", "ci.py", "Performance/records.py", "Performance/denominators.py",
+        "Performance/native_report.py", "Performance/paired.py", "Performance/regression.py",
+        "SpectralProducts/benchmark.py")}
+
+
+def plan(repeats):
+    if type(repeats) is not int or not 2 <= repeats <= 20 or repeats % 2:
+        raise ValueError("Expected 2 to 20 counterbalanced pairs, even count only")
+    result = []
+    for mode in MODES:
+        for index in range(repeats):
+            pair = f"{mode}-{index:02d}"
+            for role in (("base", "head") if index % 2 == 0 else ("head", "base")):
+                result.append(dict(pair=pair, mode=mode, revision=role, name=f"{pair}-{role}"))
+    return result
+
+
+def checksums(directory):
+    return {str(p.relative_to(directory)): sha(p) for p in directory.rglob("*")
+            if p.is_file() and p not in (directory / "checksums.json", directory / "comparison.json")}
+
+
+def check_result(log, names, code):
+    if len(names) != 2 or len(set(names)) != 2:
+        raise ValueError("Expected distinct original captures")
+    pattern = (rf"New baseline '{re.escape(names[1])}' is (WITHIN|WORSE than|BETTER than) "
+               rf"the '{re.escape(names[0])}' baseline thresholds\.")
+    matches = re.findall(pattern, log)
+    allowed = {"WITHIN": {0}, "WORSE than": {1, 2}, "BETTER than": {1, 4}}
+    if len(matches) != 1 or code not in allowed[matches[0]]:
+        raise ValueError("No unambiguous threshold verdict from Benchmark")
+    return matches[0].split()[0]
+
+
+def distributions(raw, exported, mode):
+    """Rebuild percentiles in unscaled units and reconcile the framework's rounded export."""
+    benchmark.validate_results(exported, mode)
+    p99 = {r["name"]: (r["unit"], r["value"]) for r in exported}
+    rows = raw["results"]
+    cases = {benchmark.SMOKE} if mode == "timing" else {benchmark.SMOKE, benchmark.PROBE}
+    metrics = {"wallClock", "cpuTotal"} if mode == "timing" else {"wallClock", *COUNTERS}
+    if len(rows) != 2 * len(cases):
+        raise ValueError("Missing or extra raw cases")
+    results = {}
+    for identity, measurements in zip(rows[::2], rows[1::2], strict=True):
+        name = identity["name"]
+        if name not in cases or name in results or identity["target"] != "VoiceDSPBenchmarks":
+            raise ValueError("Unknown or duplicate raw case")
+        data = results[name] = {}
+        for measurement in measurements:
+            metric, = measurement["metric"]
+            histogram = measurement["statistics"]["histogram"]
+            count = histogram["_totalCount"]
+            if (metric not in metrics or metric in data or measurement["warmupIterations"] != 3
+                    or measurement["scalingFactor"] != 1 or type(count) is not int or not 10 <= count <= 100):
+                raise ValueError("Incorrect raw metrics, warmup, scale or iteration count")
+            points = histogram_percentiles(histogram)
+            if (metric == "wallClock" or name == benchmark.PROBE) and points[0] <= 0:
+                raise ValueError(f"Nonpositive duration or missing positive control for {metric}")
+            # The pinned JSON exporter uses the same decimal divisor for time and
+            # counts. A large allocation can be shown in K, M or G units.
+            scale = TIMES[measurement["timeUnits"]]
+            unit = COUNT_UNITS[scale] if metric in COUNTERS else scale
+            value = round(points[99] / denominators.TIME_TO_NS[scale])
+            if p99[f"{name} - {METRICS[metric]}"] != (unit, value):
+                raise ValueError(f"Raw histogram disagrees with {name}/{metric} export")
+            data[metric] = dict(samples=count, minimum=points[0], p50=points[50], p95=points[95],
+                                p99=points[99], maximum=points[100])
+        if data.keys() != metrics or len({m["samples"] for m in data.values()}) != 1:
+            raise ValueError("Incomplete raw metric coverage")
+    return results
+
+
+def sample(directory, mode, commit, execution):
+    result = read(directory / "result.json")
+    if result["status"] != "passed":
+        raise ValueError(f"No complete {mode} measurement. Inspect result.json and commands.log.")
+    env = read(directory / "environment.json")
+    case = read(directory / "workload.json")
+    expected = dict(schemaVersion=1, mode=mode, encoding="float64", layout="interleaved", channelCount=1,
+                    sampleRate=48000, framesPerBatch=1000, samplesPerFrame=1024, outputChanged=True,
+                    outputChecksum="b60cf45de1595748", energy=86.15017700195312,
+                    workload="benchmark-only gain 0.5 and energy / 1024 Float64 samples")
+    if digest(case) != digest(expected):
+        raise ValueError("Unexpected optimized input, bounded work or checksum")
+    export = "Current_run.json"
+    denominators.verify_manifest(directory, result, mode, dict(exportFile=export, caseFile="workload.json",
+                                                               environmentFile="environment.json"))
+    raw = read(directory / "captured-baseline.json")
+    name = raw["baselineName"]
+    if (not re.fullmatch(mode + "-capture-[0-9a-f]{32}", name) or name != result["capturedBaseline"]
+            or digest(raw["results"]) != result["capturedResultSHA256"] or raw["machine"]["hostname"] != "<host>"
+            or raw["machine"]["processorType"] != env["architecture"]):
+        raise ValueError("Unbound raw capture or wrong host metadata")
+    flags = ["--package-path", "<checkout>/Benchmarks", "--scratch-path", f"<checkout>/.build/{mode}",
+             "--force-resolved-versions", "-c", "release"]
+    if mode == "allocation":
+        flags += ["--traits", "AllocationDiagnostics"]
+    policy = "development" if execution == "development" else "pinned"
+    if (not re.fullmatch("[0-9a-f]{40}", commit) or env["commit"] != commit or env["workingTreeDirty"] is not False
+            or env["configuration"] != "release" or env["execution"] != "host benchmark"
+            or env["toolchainPolicy"] != policy or env["swiftPMArguments"] != flags
+            or result["operation"] != "run" or result["export"] != export or result["mode"] != mode
+            or env["measurementMode"] != mode or env["mode"] != mode or env["frameworkScalingFactor"] != 1
+            or env["allocatorBackend"] != ("disabled" if mode == "timing" else "malloc-interposer")
+            or env["externalProfiler"] != "unobserved" or env["assessment"]["state"] != "unscreened"
+            or not result["binary"]["allocatorLinkVerified"] or env["framesPerSmokeIteration"] != 1000
+            or env["samplesPerFrame"] != 1024 or env["packageResolvedSHA256"] != sha(directory / "resolution.json")
+            or result["catalog"]["Benchmarks/Package.resolved"] != env["packageResolvedSHA256"]
+            or set(result["catalog"]) != set(benchmark.catalog())
+            or any(not re.fullmatch("[0-9a-f]{64}", v) for v in result["catalog"].values())):
+        raise ValueError("Unconfirmed revision, settings, inputs, or contaminated execution")
+    if policy == "pinned":
+        ci.validate_environment(env, read(ROOT / "Configuration/build.json"))
+    if result["frameworkManifest"] != read(ROOT / "Configuration/benchmark.json")["framework"]:
+        raise ValueError("Incompatible framework")
+    settings = result["binary"]["compilation"]
+    if (settings["status"] != "recorded" or {m["module"] for m in settings["modules"]} !=
+            {"HDXLVoiceProcessing", "VoiceDSPBenchmarks"}):
+        raise ValueError("Missing release settings")
+    # SwiftPM embeds checkout-specific identifiers in target GUIDs. Keep all effective settings.
+    modules = [{k: v for k, v in module.items() if k != "targetGUID"} for module in settings["modules"]]
+    host = {key: env[key] for key in ("architecture", "hardwareModel", "hostOS", "hostOSBuild", "runnerImage",
+                                     "xcode", "swift", "python", "sdks", "configuration", "toolchainPolicy")}
+    identity = dict(host=host, machine=raw["machine"], catalog=result["catalog"], workload=case,
+                    framework=result["frameworkManifest"], flags=flags, settings=sorted(modules, key=digest),
+                    allocator=env["allocatorBackend"], instrumentation=env["measurementMode"],
+                    operations=read(directory / "workload-manifest.json")["operations"])
+    states = [result["before"], result["after"]]
+    for state in states:
+        if (type(state["logicalProcessors"]) is not int or state["logicalProcessors"] <= 0
+                or len(state["loadAverage"]) != 3 or any(type(x) not in (float, int) or x < 0
+                                                          for x in state["loadAverage"])):
+            raise ValueError("Missing background observations")
+    return dict(identity=identity, capture=name, commit=commit, states=states, recordedAtUTC=env["recordedAtUTC"],
+                distributions=distributions(raw, read(directory / export), mode))
+
+
+def match(base, head):
+    if digest(base["identity"]) != digest(head["identity"]):
+        raise ValueError("Incompatible host, toolchain, flags, backend, instrumentation, workload or profile")
+    if base["capture"] == head["capture"]:
+        raise ValueError("Reused benchmark capture")
+
+
+def limits(policy):
+    if (policy["schemaVersion"] != 1 or policy["case"] != benchmark.SMOKE
+            or policy["maximumPerBatch"].keys() != COUNTERS
+            or any(type(x) is not int or x != 0 for x in policy["maximumPerBatch"].values())
+            or policy["relativeIncreasePercent"].keys() != {"wallClock", "cpuTotal"}
+            or any(row.keys() != {"p50", "p95", "p99"} or any(type(v) not in (int, float) or v <= 0
+                       for v in row.values()) for row in policy["relativeIncreasePercent"].values())
+            or policy["minimumSamplesPerRun"] != 100 or policy["minimumControlledPairs"] < 10
+            or not 0 < policy["maximumNoiseFractionOfTolerance"] <= 0.5
+            or not 0 < policy["maximumLoadPerProcessor"] <= 0.5):
+        raise ValueError("Incomplete or invalid comparison policy")
+    return policy
+
+
+def stability(states, policy):
+    for state in states:
+        if (state["powerSource"] != "AC Power" or state["thermalState"] != "nominal"
+                or state["lowPowerMode"] is not False
+                or max(state["loadAverage"]) / state["logicalProcessors"] > policy["maximumLoadPerProcessor"]):
+            return False
+    return True
+
+
+def estimate(before, after, tolerance, policy):
+    if any(v <= 0 for v in before + after):
+        raise ValueError("Missing positive timing samples")
+    paired = [100 * (b / a - 1) for a, b in zip(before, after, strict=True)]
+    spread = max(100 * (max(v) - min(v)) / statistics.median(v) for v in (before, after))
+    delta = statistics.median(paired)
+    return dict(baseMedianNS=statistics.median(before), headMedianNS=statistics.median(after),
+                pairedChangesPercent=paired, medianChangePercent=delta, tolerancePercent=tolerance,
+                observedRangePercent=spread, noisy=spread > tolerance * policy["maximumNoiseFractionOfTolerance"],
+                exceedsTolerance=delta > tolerance)
+
+
+def counters(samples, policy):
+    problems = []
+    for name, sample in samples.items():
+        if sample["identity"]["instrumentation"] != "allocation":
+            continue
+        for metric, bound in policy["maximumPerBatch"].items():
+            values = sample["distributions"][benchmark.SMOKE][metric]
+            if values["maximum"] > bound:
+                problems.append(dict(sample=name, metric=metric, maximum=values["maximum"], limit=bound,
+                                     repeated=values["minimum"] > bound))
+    return problems
+
+
+def approved(policy, session, identity):
+    """No CLI override. An approval pins one specific source, environment and noise study."""
+    approval = policy["controlledApproval"]
+    if approval is None:
+        return False
+    if (approval["baseCommit"] != session["commits"]["base"] or approval["identitySHA256"] != digest(identity)
+            or approval["rulesSHA256"] != digest({**policy, "controlledApproval": None})
+            or not approval["approvedBy"].strip() or not approval["changeReason"].strip()
+            or not re.fullmatch(r"https://github.com/plx/hdxl-voice-processing/pull/[1-9][0-9]*", approval["reviewURL"])
+            or not re.fullmatch("[0-9a-f]{64}", approval["noiseStudySHA256"])
+            or datetime.datetime.fromisoformat(approval["approvedAtUTC"]).utcoffset() != datetime.timedelta(0)):
+        return False
+    return True
+
+
+def decision(session, samples, policy):
+    rows = session["order"]
+    if list(samples) != [r["name"] for r in rows] or len({s["capture"] for s in samples.values()}) != len(rows):
+        raise ValueError("Missing, duplicated or reordered samples")
+    by_mode = {mode: [samples[r["name"]] for r in rows if r["mode"] == mode] for mode in MODES}
+    for group in by_mode.values():
+        for other in group[1:]:
+            match(group[0], other)
+    identity = {mode: by_mode[mode][0]["identity"] for mode in MODES}
+    for key in ("host", "machine", "catalog", "framework"):
+        if identity["timing"][key] != identity["allocation"][key]:
+            raise ValueError("Different environments across the timing and diagnostic runs")
+    results = {}
+    adequate = session["repeats"] >= policy["minimumControlledPairs"]
+    for metric, rules in policy["relativeIncreasePercent"].items():
+        sides = {side: [samples[row["name"]]["distributions"][benchmark.SMOKE][metric] for row in rows
+                        if row["mode"] == "timing" and row["revision"] == side] for side in ("base", "head")}
+        adequate &= all(m["samples"] >= policy["minimumSamplesPerRun"] for group in sides.values() for m in group)
+        for q, threshold in rules.items():
+            results[f"{metric}.{q}"] = estimate([m[q] for m in sides["base"]], [m[q] for m in sides["head"]],
+                                               threshold, policy)
+    stable = all(stability(s["states"], policy) for s in by_mode["timing"])
+    controlled = session["execution"] == "controlled"
+    reasons = []
+    if not controlled:
+        reasons.append("No controlled operator attestation")
+    if not approved(policy, session, identity):
+        reasons.append("No matching reviewed source and environment")
+    if not adequate:
+        reasons.append("Insufficient independent pairs or samples")
+    if not stable:
+        reasons.append("Unconfirmed power, thermal state or load")
+    if any(v["noisy"] for v in results.values()):
+        reasons.append("Observed range exceeds the noise allowance")
+    problems = counters(samples, policy)
+    signals = [key for key, value in results.items() if value["exceedsTolerance"]]
+    if problems or (signals and not reasons):
+        status = "failed"
+    elif controlled and reasons:
+        status = "unavailable"
+    else:
+        status = "passed"
+    return dict(schemaVersion=1, status=status, commits=session["commits"], identitySHA256=digest(identity),
+                rulesSHA256=digest({**policy, "controlledApproval": None}),
+                timing="enforced" if not reasons else "unavailable" if controlled else "informational",
+                timingExclusions=reasons, timingSignals=signals, timingComparisons=results,
+                invariantViolations=problems, absoluteServiceLimits="deferred #74")
+
+
+def replay(directory):
+    session = read(directory / "session.json")
+    if (read(directory / "checksums.json") != checksums(directory)
+            or sha(directory / "policy.json") != session["policySHA256"] or sha(POLICY) != session["policySHA256"]
+            or session["schemaVersion"] != 1 or not re.fullmatch("[0-9a-f]{32}", session["session"])
+            or session["driverSHA256"] != driver_identity() or session["order"] != plan(session["repeats"])
+            or session["execution"] not in ("development", "controlled", "informational")):
+        raise ValueError("Changed evidence, policy, controller or run order")
+    policy = limits(read(directory / "policy.json"))
+    samples, verdicts = {}, {}
+    end = datetime.datetime.fromisoformat(session["startedAtUTC"])
+    for row in session["order"]:
+        role, mode, name, pair = row["revision"], row["mode"], row["name"], row["pair"]
+        samples[name] = sample(directory / name, mode, session["commits"][role], session["execution"])
+        end = check_order(end, samples[name])
+        if len(samples) % 2 == 0:
+            names = [samples[pair + "-" + side]["capture"] for side in ("base", "head")]
+            compare, check = read(directory / (pair + ".json"))
+            for operation, receipt in (("compare", compare), ("check", check)):
+                if (receipt["arguments"][-4:] != ["baseline", operation, *names]
+                        or receipt["log"] != pair + "." + operation + ".log"
+                        or not (directory / receipt["log"]).stat().st_size):
+                    raise ValueError("Wrong framework comparison receipt")
+            if compare["exitCode"] != 0:
+                raise ValueError("Failed framework comparison")
+            verdicts[pair] = check_result((directory / check["log"]).read_text(), names, check["exitCode"])
+    result = decision(session, samples, policy)
+    result.update(frameworkThresholds=verdicts, checksumsSHA256=sha(directory / "checksums.json"))
+    original = directory / "comparison.json"
+    if original.exists() and digest(read(original)) != digest(result):
+        raise ValueError("Recomputed decision differs from the original")
+    return result
+
+
+def check_order(previous, observation):
+    for stamp in (observation["recordedAtUTC"], *(s["atUTC"] for s in observation["states"])):
+        current = datetime.datetime.fromisoformat(stamp)
+        if current.utcoffset() != datetime.timedelta(0) or current <= previous:
+            raise ValueError("Stale, overlapping or reordered benchmark captures")
+        previous = current
+    return previous
+
+
+def smoke(directory):
+    policy = limits(read(POLICY))
+    commit = ci.capture("git", "rev-parse", "HEAD")
+    samples = {mode: sample(directory / mode / "run", mode, commit, "informational") for mode in MODES}
+    for key in ("host", "machine", "catalog", "framework"):
+        if samples["timing"]["identity"][key] != samples["allocation"]["identity"][key]:
+            raise ValueError("Inconsistent smoke environments")
+    violations = counters(samples, policy)
+    return dict(schemaVersion=1, status="failed" if violations else "passed", commit=commit,
+                invariantViolations=violations, timing="informational", absoluteServiceLimits="deferred #74",
+                observations={key: s["distributions"] for key, s in samples.items()})
+
+
+def report(directory, action):
+    try:
+        result = action()
+    except (OSError, KeyError, IndexError, TypeError, ValueError, ArithmeticError, RuntimeError,
+            subprocess.SubprocessError) as error:
+        result = dict(schemaVersion=1, status="unavailable", error=ci.redact(str(error)))
+    if directory is not None:
+        directory.mkdir(parents=True, exist_ok=True)
+        write(directory / "comparison.json", result)
+    print(json.dumps(result, indent=2, allow_nan=False))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+            print(f"### Benchmark evidence — {result['status']}", file=summary)
+            print(f"\nTiming {result.get('timing', 'unavailable')}. Physical acceptance deferred to #74.\n", file=summary)
+            for key, row in result.get("timingComparisons", {}).items():
+                print(f"- {key} {row['medianChangePercent']:+.2f}% (review above {row['tolerancePercent']}%)", file=summary)
+            for row in result.get("invariantViolations", []):
+                print(f"- {row['sample']} {row['metric']} maximum {row['maximum']} exceeds {row['limit']}", file=summary)
+            if result["status"] == "unavailable":
+                print("Review the acquisition logs and receipts. Missing evidence cannot establish a pass.", file=summary)
+    return {"passed": 0, "failed": 1, "unavailable": 2}[result["status"]]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("smoke")
+    commands.add_parser("replay").add_argument("directory", type=Path)
+    args = parser.parse_args()
+    if args.command == "replay":
+        return report(None, lambda: replay(args.directory))
+    directory = ROOT / "Benchmarks/.build/artifacts"
+    return report(directory / "timing/run", lambda: smoke(directory))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

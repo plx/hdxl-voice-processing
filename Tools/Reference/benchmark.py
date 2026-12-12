@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Regenerate twice or more, compare, and measure reference and native validation boundaries."""
 import argparse
-import json
 import math
 import os
 from pathlib import Path
@@ -15,6 +14,9 @@ from fixtures import generate as generate_inputs
 from run import generate
 from setup import acquire
 from verify import CATALOG, GOLDENS, compare, validate, verify_catalog
+
+sys.path.insert(0, str(ROOT / "Tools"))
+from Performance import native_report
 
 WORKLOADS = (
     ("smoke", "saw-120ms.wav", "cpps", False),
@@ -76,7 +78,8 @@ def measure(output, trials):
     write_json(output / "reference-performance.json", {"schemaVersion": 1, "acquisition": acquisition,
         "workloads": reports, "corpus": "complete current original-synthetic catalog; licensed corpus follows #27",
         "measurement": "external process startup, input, algorithm and export; not steady-state native algorithm latency"})
-    environment = {**os.environ, "HDXL_REFERENCE_PERFORMANCE": "1"}
+    path = native_report.destination(output)
+    environment = {**os.environ, "HDXL_REFERENCE_REPORT": str(path)}
     command = ["swift", "test", "--configuration", "release", "--scratch-path", ".build/reference-native",
                "--filter", "referenceNativeValidationPerformance"]
     started = time.perf_counter()
@@ -86,10 +89,8 @@ def measure(output, trials):
     (output / "native-validation.log").write_text(safe)
     if native.returncode:
         raise ReferenceError("Native validation failed; inspect native-validation.log")
-    lines = [line.removeprefix("REFERENCE_VALIDATION ") for line in native.stdout.splitlines() if line.startswith("REFERENCE_VALIDATION ")]
-    if len(lines) != 1:
-        raise ReferenceError("Native validation did not emit exactly one measurement record")
-    record = json.loads(lines[0])
+    record = native_report.read(path)
+    native_report.validation_trials(record, "native-fixture-decode-contract-validation")
     golden = load_json(GOLDENS / "cpps-saw/reference.json")
     if record["referenceIdentity"] != golden["referenceIdentity"] or record["profileSHA256"] != golden["identityInputs"]["profile"]["sha256"]:
         raise ReferenceError("Native validation identities differ")
@@ -109,6 +110,6 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         measure(args.output, args.trials)
-    except (ReferenceError, OSError, subprocess.SubprocessError) as error:
+    except (ReferenceError, ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"Reference evidence failed: {error}", file=sys.stderr)
         sys.exit(1)

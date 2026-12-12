@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "case": "Smoke.GainEnergy",
+  "unit": "1000 frames of 1024 Float64 samples",
+  "relativeIncreasePercent": {
+    "wallClock": {"p50": 10, "p95": 15, "p99": 20},
+    "cpuTotal": {"p50": 10, "p95": 15, "p99": 20}
+  },
+  "maximumPerBatch": {
+    "mallocCountTotal": 0,
+    "mallocBytesCount": 0,
+    "objectAllocCount": 0,
+    "freeCountTotal": 0,
+    "retainCount": 0,
+    "releaseCount": 0
+  },
+  "minimumControlledPairs": 10,
+  "minimumSamplesPerRun": 100,
+  "maximumNoiseFractionOfTolerance": 0.5,
+  "maximumLoadPerProcessor": 0.5,
+  "controlledApproval": null
+}

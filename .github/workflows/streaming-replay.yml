@@ -2,11 +2,13 @@ name: Streaming replay
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '47 10 * * 5'
   pull_request:
     paths:
       - 'Package.swift'
-      - 'Sources/HDXLVoiceProcessing/**'
-      - 'Sources/HDXLVoiceProcessingAudio/**'
+      - 'Sources/**'
+      - 'Tools/Tests/test_streaming_verification.py'
       - 'Tools/Streaming*/**'
       - 'Tools/Capture/acceptance.py'
       - 'Tools/Capture/device_trial.py'
@@ -34,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [cpps, core, full, overhead, stress, capacity, soak, trace]
+        group: [cpps, core, full, stress, capacity, soak, trace]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
       REPLAY_GROUP: ${{ matrix.group }}
@@ -50,11 +52,26 @@ jobs:
       - name: Measure the production streaming path
         if: matrix.group != 'trace'
         run: python3 Tools/Streaming/benchmark.py .build/streaming/build.json "$REPLAY_GROUP" .build/streaming-evidence
+      - name: Measure disabled, sampled and detailed worker instrumentation on the trace build
+        if: matrix.group == 'trace'
+        run: python3 Tools/Streaming/benchmark.py .build/streaming/build.json overhead .build/streaming-overhead
       - name: Trace CPPS from native ingress through delivery and overrun recovery
         if: matrix.group == 'trace'
         run: |
           mkdir -p .build/streaming-evidence
           python3 Tools/Streaming/trace.py .build/streaming/build.json .build/streaming-evidence/signposts.json
+      - name: Verify the production trace against all six paired repetitions per profile
+        if: matrix.group == 'trace'
+        run: python3 Tools/Streaming/verification.py .build/streaming-evidence/signposts.json .build/streaming-overhead/results.json .build/streaming-evidence/verification.json
+      - name: Retain the separate overhead trials
+        if: always() && matrix.group == 'trace'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: streaming-replay-overhead-${{ github.run_attempt }}
+          path: .build/streaming-overhead/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: Retain unbatched timings, source denominators and native checks
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

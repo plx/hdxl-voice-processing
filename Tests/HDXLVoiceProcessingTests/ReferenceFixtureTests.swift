@@ -189,7 +189,7 @@ private func decodeAndValidate(_ bytes: Data) throws -> ReferenceFixture {
 }
 
 @Test func referenceNativeValidationPerformance() throws {
-    guard ProcessInfo.processInfo.environment["HDXL_REFERENCE_PERFORMANCE"] == "1" else { return }
+    guard let path = ProcessInfo.processInfo.environment["HDXL_REFERENCE_REPORT"] else { return }
     let bytes = try referenceBytes("cpps-saw/reference.json")
     let fixture = try decodeAndValidate(bytes)  // untimed load and warm-up
     let diagnostics = WorkerDiagnostics(mode: .detailed)
@@ -222,5 +222,5 @@ private func decodeAndValidate(_ bytes: Data) throws -> ReferenceFixture {
         "algorithmPerformance": false,
     ]
     let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
-    print("REFERENCE_VALIDATION " + String(decoding: data, as: UTF8.self))
+    try data.write(to: URL(filePath: path), options: .withoutOverwriting)
 }

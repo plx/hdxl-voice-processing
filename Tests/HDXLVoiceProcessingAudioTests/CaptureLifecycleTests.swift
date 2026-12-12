@@ -1050,9 +1050,10 @@
                 }
             }
         }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = try encoder.encode(trials)
-        print("LIFECYCLE_RESOURCE_TRIALS " + String(decoding: data, as: UTF8.self))
+        if let path = ProcessInfo.processInfo.environment["HDXL_CAPTURE_LIFECYCLE_REPORT"] {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            try encoder.encode(trials).write(to: URL(filePath: path), options: .withoutOverwriting)
+        }
     }
 #endif

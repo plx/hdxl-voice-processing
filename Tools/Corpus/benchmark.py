@@ -13,6 +13,7 @@ from corpus import (FIXTURES, ROOT, SUBSETS, canonical, new_output, prepare_long
 
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
+from Performance import native_report
 
 
 def distribution(values):
@@ -71,19 +72,17 @@ def run(output):
     ci.validate_environment(environment, read_json(ROOT / "Configuration/build.json"))
     environment["hardwareModel"] = ci.capture("sysctl", "-n", "hw.model")
     (output / "environment.json").write_bytes(canonical(environment) + b"\n")
-    env = dict(os.environ, HDXL_CORPUS_PERFORMANCE="1", HDXL_CORPUS_PREPARED=str(output / "prepared"))
+    path = native_report.destination(output)
+    env = dict(os.environ, HDXL_CORPUS_REPORT=str(path), HDXL_CORPUS_PREPARED=str(output / "prepared"))
     command = ["swift", "test", "-c", "release", "--scratch-path", ".build/corpus-release",
                "--filter", "corpusNativeLoadingAndDecodingPerformance"]
-    records = []
     with (output / "native.log").open("w") as log:
         result = subprocess.run(command, cwd=ROOT, env=env, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, text=True, check=False)
         safe = ci.redact(result.stdout).replace(str(output), "<evidence>")
         log.write(safe)
-        for line in safe.splitlines():
-            if line.startswith("CORPUS_PERFORMANCE "):
-                records.append(json.loads(line.removeprefix("CORPUS_PERFORMANCE ")))
     require(result.returncode == 0, "Native corpus timing test failed; inspect native.log")
+    records = native_report.read(path)
     validate(records, manifest, prepared)
     # Confirm the prepared artifact bytes actually match the identity consumed by Swift.
     require(sha((output / "prepared/long-stream.wav").read_bytes()) == prepared["outputSHA256"], "Prepared input changed")

@@ -1,0 +1,387 @@
+{
+  "binarySHA256": "8e9adf41372c80b8daf9454f93ed2ca31c1c05e71ab34dfbbb741378f97b9d1f",
+  "environment": {
+    "architecture": "arm64",
+    "commit": "60ce39bb3edfb358aad66b36396699ff84cc1cc3",
+    "hostOS": "27.0.1",
+    "hostOSBuild": "26A434",
+    "model": "VirtualMac2,1",
+    "runnerImage": {
+      "ImageOS": "macos27",
+      "ImageVersion": "20261104.0337.1"
+    },
+    "sdks": {
+      "iphoneos": "27.0",
+      "iphonesimulator": "27.0",
+      "macosx": "27.0"
+    },
+    "swift": "swift-driver version: 1.168.6 Apple Swift version 6.4 (swiftlang-6.4.0.34.1 clang-2100.3.34.1)\nTarget: arm64-apple-macosx27.0.0",
+    "xcode": "Xcode 27.0\nBuild version 27A266a"
+  },
+  "overheadReceiptSHA256": "217196628a158bc1844eaec8af4bf3ff727a3f972df9f1a8248b917094c79540",
+  "pairedOverhead": {
+    "core": {
+      "detailed": {
+        "medianWallDeltaNS": 55723292.5,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 88752792
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 32392792
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 119551083
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": -24845625
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 51021667
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 60424918
+          }
+        ]
+      },
+      "disabled": {
+        "medianWallDeltaNS": 0.0,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 0
+          }
+        ]
+      },
+      "sampled": {
+        "medianWallDeltaNS": 18501167.0,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": -5429917
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 8788875
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 111724333
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 9407250
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 64155708
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 27595084
+          }
+        ]
+      }
+    },
+    "cpps": {
+      "detailed": {
+        "medianWallDeltaNS": 30525750.5,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 25952167
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 35099334
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 79618708
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 6419126
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 16548124
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 45986167
+          }
+        ]
+      },
+      "disabled": {
+        "medianWallDeltaNS": 0.0,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 0
+          }
+        ]
+      },
+      "sampled": {
+        "medianWallDeltaNS": 5237250.5,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 10014167
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 4443709
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": -4648626
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": -6557125
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 13112042
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 6030792
+          }
+        ]
+      }
+    },
+    "full": {
+      "detailed": {
+        "medianWallDeltaNS": 68048792.5,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 181498375
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 76178959
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 329689043
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": -114053041
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 59918626
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": -256199583
+          }
+        ]
+      },
+      "disabled": {
+        "medianWallDeltaNS": 0.0,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": 0
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": 0
+          }
+        ]
+      },
+      "sampled": {
+        "medianWallDeltaNS": -6949687.0,
+        "pairs": [
+          {
+            "repeat": 0,
+            "wallDeltaNS": 1318209
+          },
+          {
+            "repeat": 1,
+            "wallDeltaNS": -15217583
+          },
+          {
+            "repeat": 2,
+            "wallDeltaNS": 184274000
+          },
+          {
+            "repeat": 3,
+            "wallDeltaNS": 48724000
+          },
+          {
+            "repeat": 4,
+            "wallDeltaNS": -170016375
+          },
+          {
+            "repeat": 5,
+            "wallDeltaNS": -244021167
+          }
+        ]
+      }
+    }
+  },
+  "physicalAcceptance": "deferred #74",
+  "profiles": {
+    "core": "e1af57f993a86612c70328d702727519526365c20f4bae654f6159cf63bb83c4",
+    "cpps": "6cac8157c3a0bb5365071c29fc05787ddb4c43f12e0e5e93d2f78fbc823c4d2b",
+    "full": "6c6c936d4eb66d604693481c817f38c0bc612ad21a62ecbcec1776dcf4516abe"
+  },
+  "recordings": {
+    "burst": {
+      "consumedFrames": 45952,
+      "disabledScienceSHA256": "bd770e24149715958b2ae5f2af033076e471b7ae5b7f1912118dadc2bc932003",
+      "droppedFrames": 2048,
+      "load": "burst",
+      "mode": "detailed",
+      "offeredFrames": 48000,
+      "operation": "trace",
+      "pattern": [
+        512
+      ],
+      "profile": "cpps",
+      "profileSHA256": "6cac8157c3a0bb5365071c29fc05787ddb4c43f12e0e5e93d2f78fbc823c4d2b",
+      "queueSlots": 32,
+      "sampleRate": 48000,
+      "seconds": 1,
+      "seed": 7,
+      "stages": {
+        "CPPSFitting": 52,
+        "CPPSSmoothing": 52,
+        "CaptureHandoff": 90,
+        "Dequeue": 90,
+        "Overrun": 2,
+        "ResultDelivery": 89,
+        "ResultPublication": 82
+      },
+      "xmlSHA256": "58ab9867c0ec4afa5c6cb6ce11e972f8bf06ea41e4b26b20fc7b21b1e9fcf9d9"
+    },
+    "full": {
+      "consumedFrames": 48000,
+      "disabledScienceSHA256": "bcb18e634b5271dedb4ed153ce335e5eb3b311afcec18650eaf1838e704346c0",
+      "droppedFrames": 0,
+      "load": "throughput",
+      "mode": "detailed",
+      "offeredFrames": 48000,
+      "operation": "trace",
+      "pattern": [
+        512
+      ],
+      "profile": "full",
+      "profileSHA256": "6c6c936d4eb66d604693481c817f38c0bc612ad21a62ecbcec1776dcf4516abe",
+      "queueSlots": 32,
+      "sampleRate": 48000,
+      "seconds": 1,
+      "seed": 7,
+      "stages": {
+        "CPPSFitting": 66,
+        "CPPSSmoothing": 66,
+        "CaptureHandoff": 94,
+        "Dequeue": 94,
+        "Overrun": 1,
+        "ResultDelivery": 454,
+        "ResultPublication": 428
+      },
+      "xmlSHA256": "215a6e999b34652a40c17bc1c23a68fd0604409eec479f1fb265488c27fc0acf"
+    },
+    "paced": {
+      "consumedFrames": 48000,
+      "disabledScienceSHA256": "c248916b6a794c912e860028900168c005dee3160b3bd2104d6fbb4233118c85",
+      "droppedFrames": 0,
+      "load": "paced",
+      "mode": "detailed",
+      "offeredFrames": 48000,
+      "operation": "trace",
+      "pattern": [
+        512
+      ],
+      "profile": "cpps",
+      "profileSHA256": "6cac8157c3a0bb5365071c29fc05787ddb4c43f12e0e5e93d2f78fbc823c4d2b",
+      "queueSlots": 32,
+      "sampleRate": 48000,
+      "seconds": 1,
+      "seed": 7,
+      "stages": {
+        "CPPSFitting": 66,
+        "CPPSSmoothing": 66,
+        "CaptureHandoff": 94,
+        "Dequeue": 94,
+        "Overrun": 1,
+        "ResultDelivery": 120,
+        "ResultPublication": 92
+      },
+      "xmlSHA256": "bfab774f7ada18a74e6287469035f4fbd077e18643140c530637c301fad52ced"
+    }
+  },
+  "schemaVersion": 1,
+  "sourceSHA256": "ff5ab9b249d469c9bae3d98c626952078d206baad5d9cebed2946a1c738d679c",
+  "timing": "diagnostic only",
+  "traceReceiptSHA256": "301b56010c4cc8f63d5e9444af921620adec4b703142f856e774b0a09b103b99"
+}

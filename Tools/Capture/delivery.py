@@ -14,8 +14,9 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
+from Performance import native_report
 
-MARKER = "CAPTURE_DELIVERY_TRIALS "
+REPORT = "HDXL_CAPTURE_DELIVERY_REPORT"
 SCOPE = "controlled synthetic producer, real serial analysis worker and bounded delivery bridge; no native capture/session operation"
 PROFILES = ("levels", "full")
 MODES = ("disabled", "sampled", "detailed")
@@ -148,10 +149,8 @@ def validate_trials(rows):
             "clockScope": "synthetic producer block-stamp to first result observation, not acoustic support or physical capture/display latency"}
 
 
-def parse_trials(log):
-    records = [line.removeprefix(MARKER) for line in log.splitlines() if line.startswith(MARKER)]
-    require(len(records) == 1, "Expected exactly one fresh delivery record")
-    rows = json.loads(records[0])
+def parse_trials(path):
+    rows = native_report.read(path)
     validate_trials(rows)
     return rows
 
@@ -180,15 +179,16 @@ def main():
         (output / "environment.json").write_text(ci.redact(json.dumps(environment, indent=2)) + "\n")
         command = ["swift", "test", "--configuration", "release", "--scratch-path", ".build/capture-delivery",
                    "--filter", "captureDeliveryEvidenceTrials", "--xunit-output", str(output / "tests.xml")]
+        path = native_report.destination(output)
         with (output / "commands.log").open("w") as log:
-            ci.run_command(command, log, result["commands"])
+            ci.run_command(["env", f"{REPORT}={path}", *command], log, result["commands"])
         reports = ci.test_reports(output)
         validate_test_reports(output, reports)
-        rows = parse_trials((output / "commands.log").read_text())
+        rows = parse_trials(path)
         summary = validate_trials(rows)
         (output / "trials.json").write_text(json.dumps(rows, indent=2, allow_nan=False) + "\n")
         (output / "distributions.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
-        sources = ["Package.swift", "Configuration/build.json", "Tools/Capture/delivery.py",
+        sources = ["Tools/Performance/native_report.py", "Package.swift", "Configuration/build.json", "Tools/Capture/delivery.py",
                    "Tools/Tests/test_capture_delivery.py", "Tests/HDXLVoiceProcessingAudioTests/CaptureDeliveryEvidenceTests.swift",
                    *[str(p.relative_to(ROOT)) for folder in ("HDXLVoiceProcessing", "HDXLVoiceProcessingAudio")
                      for p in sorted((ROOT / "Sources" / folder).rglob("*.swift"))]]

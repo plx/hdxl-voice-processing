@@ -73,7 +73,7 @@ applies gain 0.5 into a preallocated output buffer and sums its squares. Setup p
 measurement; explicit start/stop calls bracket 1,000 non-inlined kernel calls with
 `blackHole` consumption. Checksum traversal and teardown are untimed. Three warmups
 precede at most 100 measured iterations or one second. This is a short smoke
-configuration; controlled protocols and regression baselines belong to #20.
+configuration. [CI comparison and replay](../Documentation/BenchmarkComparisons.md)
 
 Independent Python IEEE-754/FNV computation gives checksum `b60cf45de1595748` and
 energy `86.15017700195312`. The vector uses exact dyadic arithmetic. Both optimized
@@ -105,15 +105,16 @@ writes cannot reuse old samples. Comparison reads that same stored capture and
 the selected baseline, so the retained JSON and reported deltas share one run.
 `captured-baseline.json` retains the current distributions with hostname redacted;
 `capturedResultSHA256` identifies their canonical results. Temporary captures are
-removed afterward. Raw baseline artifacts are excluded from default CI uploads.
+removed afterward. CI uploads the redacted copy and keeps the private store local.
 On `baseline-read`, environment metadata describes the reader, not the original
-measurement. Cross-machine/configuration comparability and threshold policies
-are #20 work; these smoke baselines are not release evidence.
+measurement. Named scratch baselines are local observations. Use the
+[paired controller](../Documentation/BenchmarkComparisons.md) to validate compatibility
+and evaluate the original measurements. It never promotes named scratch baselines.
 
 Discovery requires `Benchmarks/Benchmarks/VoiceDSPBenchmarks/`: the executable's
 immediate parent directory must be named `Benchmarks`. `WorkloadCheck` is under
-`Sources/` and is excluded. Runs exercise the filter
-`^(Smoke\.GainEnergy|Capability\.AllocationARC)$`; timing exposes only the first.
+`Sources/` and is excluded. Runs capture the entire target and require the exact case set.
+Timing exposes only the gain kernel. Allocation adds the capability control.
 Exact native invocations are recorded in `result.json`. For example:
 
 ```sh
