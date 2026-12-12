@@ -82,3 +82,57 @@ import Testing
     #expect(after.recording.waveform.count == 410)
     #expect(after.recording.waveform.allSatisfy { $0.minimum == 0.25 && $0.maximum == 0.25 })
 }
+
+@Test func replayImportValidatesEveryChannelIncludingTheOneOutsideTheEnvelope() throws {
+    let directory = try sessionFileTestDirectory()
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).wav")
+    defer {
+        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.removeItem(at: file)
+    }
+    // Independent stereo IEEE Float32 WAVE. Only the final right sample
+    // changes, so an envelope-only reader cannot distinguish these files.
+    func write(_ right: Float) throws {
+        var bytes = Data("RIFF".utf8)
+        func integer<T: FixedWidthInteger>(_ value: T) {
+            var little = value.littleEndian
+            withUnsafeBytes(of: &little) { bytes.append(contentsOf: $0) }
+        }
+        let frames = 33
+        integer(UInt32(48 + frames * 8))
+        bytes.append(contentsOf: "WAVEfmt ".utf8)
+        integer(UInt32(16))
+        integer(UInt16(3))
+        integer(UInt16(2))
+        integer(UInt32(16000))
+        integer(UInt32(128000))
+        integer(UInt16(8))
+        integer(UInt16(32))
+        bytes.append(contentsOf: "fact".utf8)
+        integer(UInt32(4))
+        integer(UInt32(frames))
+        bytes.append(contentsOf: "data".utf8)
+        integer(UInt32(frames * 8))
+        for index in 0..<frames {
+            integer(Float(0.25).bitPattern)
+            integer((index == frames - 1 ? right : Float(-0.5)).bitPattern)
+        }
+        try bytes.write(to: file)
+    }
+    func read() throws -> ReplayRecording {
+        try ReplayAudioAsset.importFile(
+            at: file, scratchDirectory: directory,
+            limits: SessionArchiveReplayLimits(decodedChunkCapacity: 16)
+        ).recording
+    }
+    try write(0.5)
+    let valid = try read()
+    #expect(valid.decoder.decodedPCM.channelCount == 2)
+    #expect(valid.waveform.count == 33)
+    #expect(valid.waveform.allSatisfy { $0.minimum == 0.25 && $0.maximum == 0.25 })
+    for invalid: Float in [.nan, .infinity, -.infinity] {
+        try write(invalid)
+        #expect(throws: ReplayError.unavailableMedia) { try read() }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+}

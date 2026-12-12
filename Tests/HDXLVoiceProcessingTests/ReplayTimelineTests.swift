@@ -122,3 +122,19 @@ private func replayClip(
     #expect(accept(sample: .max, sampleRate: 48000, hostTicks: .max))
     #expect(clock.position == clip.end)
 }
+
+@Test func replayFractionalRateAlignmentPreservesExactTerminalAnchors() throws {
+    let a = try replayClip(start: Int64.max - 7, length: 7, rate: 44_100.1)
+    let b = try replayClip(length: 7, rate: 48_000)
+    let link = try ReplayLink(
+        primary: a, secondary: b, alignment: .anchors(primary: a.end, secondary: b.end))
+    #expect(link.toSecondary(a.end) == b.end)
+    #expect(link.toPrimary(b.end) == a.end)
+    #expect(try link.toSecondary(a.interval(offset: 1, count: 6)) == b.source)
+    #expect(link.toSecondary(a.source) == nil)
+    #expect(try link.toPrimary(b.interval(offset: 6, count: 1)) == a.interval(offset: 6, count: 1))
+    let swapped = try ReplayLink(
+        primary: b, secondary: a, alignment: .anchors(primary: b.end, secondary: a.end))
+    #expect(swapped.toPrimary(a.end) == b.end)
+    #expect(swapped.toSecondary(b.end) == a.end)
+}

@@ -215,4 +215,85 @@
             try player.send(.stop)
         }
     }
+
+    @Test @MainActor func replayPlayerFinishesNaturallyAndReleasesTheLeaseOffline() async throws {
+        let directory = try sessionFileTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let asset = try impulseAsset(directory: directory)
+        let clip = asset.recording.clip
+        let owner = Owner()
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 1))
+        let output = NativeReplayOutput(offlineFormat: format)
+        let player = ReplayPlayer(asset: asset, owner: owner, output: output)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 480))
+        for rate in ReplayRate.allCases {
+            try player.send(.rate(rate))
+            try player.send(.seek(clip.cursor(atOffset: clip.source.sampleCount - 640)))
+            try player.send(.play)
+            let engine = try #require(output.engine)
+            for _ in 0..<24 {
+                let status = try engine.renderOffline(480, to: buffer)
+                try #require(status == .success)
+            }
+            // Let the completion callback reach the main actor. No display
+            // refresh or transport command is required to release output.
+            let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+            while player.playback.phase == .playing && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            #expect(player.playback.phase == .finished)
+            #expect(player.playback.position == clip.end)
+            #expect(owner.lease == nil && !output.isRunning)
+        }
+        #expect(owner.acquired == 3 && owner.released == 3)
+    }
+
+    @Test @MainActor func replayCancellationDoesNotStopOtherReadersOfTheSameAsset() async throws {
+        let directory = try sessionFileTestDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let asset = try impulseAsset(directory: directory)
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1))
+        let owner = Owner()
+        let output = NativeReplayOutput(offlineFormat: format)
+        let player = ReplayPlayer(asset: asset, owner: owner, output: output)
+        try player.send(.play)
+        let engine = try #require(output.engine)
+        let recipe = try ReplayRecipe(
+            profile: AnalysisScheduleProfile(
+                inputFormat: asset.recording.decoder.decodedPCM, channels: .arithmeticMean,
+                levels: LevelConfiguration(
+                    sampleRate: 16000, inputPrecision: .float32, windowLength: 160, hopLength: 160,
+                    accumulation: .direct, weighting: .none)),
+            metric: .peakAmplitude)
+        let uninterrupted = try asset.recording.request(recipe)
+        let cancelled = try asset.recording.request(recipe)
+        let whole = Task.detached { try asset.analyze(uninterrupted) }
+        let partial = Task.detached {
+            var allowed = 12
+            return try asset.analyze(cancelled) {
+                allowed -= 1
+                return allowed >= 0
+            }
+        }
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 400))
+        for _ in 0..<8 {
+            let status = try engine.renderOffline(400, to: buffer)
+            try #require(status == .success)
+        }
+        let result = try await whole.value
+        let failure = await partial.result
+        guard case .failure(let error) = failure else {
+            Issue.record("The cancelled analysis published a series")
+            return
+        }
+        #expect(error as? ReplayError == .cancelled)
+        #expect(result.request == uninterrupted)
+        try #require(result.frames.count == 300)
+        #expect(result.frames[10].result.outcome.estimate?.value == 0.75)
+        #expect(result.frames[20].result.outcome.estimate?.value == 0.5)
+        #expect(player.observe().phase == .playing && owner.lease != nil)
+        #expect(try asset.recording.clip.offset(of: player.playback.position) == 3200)
+        try player.send(.stop)
+        #expect(owner.lease == nil)
+    }
 #endif

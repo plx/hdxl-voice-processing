@@ -192,9 +192,12 @@
             stop()
             try prepare(asset, rate: rate)
             guard let player, let file else { throw ReplayError.outputUnavailable }
+            // Device playback includes downstream presentation latency.
+            // Manual rendering has no playback device and must use the
+            // rendered-data callback to observe natural completion.
             player.scheduleSegment(
                 file, startingFrame: frame, frameCount: count, at: nil,
-                completionCallbackType: .dataPlayedBack
+                completionCallbackType: offlineFormat == nil ? .dataPlayedBack : .dataRendered
             ) { _ in
                 // Never stop the node inside its completion callback.
                 Task { @MainActor in completion() }

@@ -152,11 +152,15 @@ public struct ReplayLink: Sendable, Hashable {
                 let offset = (target - to.source.startSample) + (sample - anchor)
                 return (0...to.source.sampleCount).contains(offset) ? offset : nil
             }
-            let position =
-                (Double(target - to.source.startSample) * from.source.sampleRate
-                    + Double(sample - anchor) * to.source.sampleRate) / from.source.sampleRate
-            guard (0...Double(to.source.sampleCount)).contains(position) else { return nil }
-            return Int64(position.rounded())
+            // Only the displacement changes timebase. In particular the
+            // exact anchor must survive fractional rates at either endpoint.
+            let base = target - to.source.startSample
+            let displacement =
+                Double(sample - anchor) * to.source.sampleRate / from.source.sampleRate
+            guard displacement >= -Double(base),
+                displacement <= Double(to.source.sampleCount - base)
+            else { return nil }
+            return Int64((Double(base) + displacement).rounded())
         }
         guard let start = offset(range.startSample), let end = offset(range.endSample),
             end > start || range.sampleCount == 0
