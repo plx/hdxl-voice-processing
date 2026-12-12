@@ -80,6 +80,16 @@ and in-place heapsort fallback. This bounds worst-case selection by O(p log p),
 where p is the number of slopes. Siegel performs bounded selection for each point.
 Prepared scalar workspace is reported separately from object overhead/process RSS.
 
+For both repeated-median estimators the worker forms each row of slopes in two
+contiguous runs, omitting only the anchor itself. During fitting, the background
+and residual buffers are free. The selector alternates between them, writing
+values below the pivot from the left and values above it from the right. Equal
+values occupy the implicit middle interval. When the two central ranks straddle
+a boundary, the adjacent minimum or maximum supplies the other value. A zero
+pivot or an exhausted partition budget sends the original row to the in-place
+selector, preserving signed-zero ties and the worst-case bound. The worker
+overwrites both output buffers in full before emitting an available result.
+
 Robust fits permit at most 2,048 fit points. Preparation rejects larger robust work
 with `.capacityExceeded`; it does not silently sample fewer points. Least squares
 supports the full bounded upstream cepstral grid. `slopeEvaluationCount` exposes the

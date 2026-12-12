@@ -82,8 +82,8 @@ and both review paths are retained on PR #113.
 
 ## Initial host performance evidence
 
-The [87-case protocol](../../Tools/CPPS/README.md#host-performance-matrix) measures
-complete six-second PCM-to-CPPS plus rolling queries. Thirteen CI groups retain all
+The [host protocol](../../Tools/CPPS/README.md#host-performance-matrix) originally
+measured 87 six-second PCM-to-CPPS workloads with rolling queries. Thirteen CI groups retain all
 required hop/smoothing combinations, bounded 1–5 second windows, source precisions,
 rates, whole/preview recipes, pretrend and optional diagnostic exports. Prepare and
 Run are separate; timing and allocation use separately inspected binaries.

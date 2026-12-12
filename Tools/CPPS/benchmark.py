@@ -53,6 +53,7 @@ def expected_cases(shard=None):
         for rate in (16000, 48000): add(kind='IntervalCPPS', precision=precision, rate=rate, hop=2)
     for window in (2, 4): add(time=20, window=window)
     add(pretrend=True)
+    for hop in (2, 5): add(hop=hop, window=1, pretrend=True)
     add(kind='OwnedDiagnostics')
     add(kind='OwnedDiagnostics', pretrend=True)
     if shard is not None:
