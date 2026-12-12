@@ -134,6 +134,10 @@ interposer/runtime and matching positive controls.
 
 ## Budgets and baseline changes
 
+[Reproduce CI decisions](BenchmarkComparisons.md) with the same-host controller, review
+the recorded environmental observations and replay the original histograms. Hosted timing
+signals are advisory. Approved device service limits have their own units and scope.
+
 The [current budget record](../Configuration/performance-budget-v1.json) defers device limits
 to [#74](https://github.com/plx/hdxl-voice-processing/issues/74). Select thresholds from
 sustained trials on the intended model, OS, profile and capture schedule. Retain warmup,

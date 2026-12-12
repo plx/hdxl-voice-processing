@@ -386,10 +386,10 @@
             }
         }
         #expect(trials.count == 36)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        print(
-            "CAPTURE_DELIVERY_TRIALS " + String(decoding: try encoder.encode(trials), as: UTF8.self)
-        )
+        if let path = ProcessInfo.processInfo.environment["HDXL_CAPTURE_DELIVERY_REPORT"] {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            try encoder.encode(trials).write(to: URL(filePath: path), options: .withoutOverwriting)
+        }
     }
 #endif

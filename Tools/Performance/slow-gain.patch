@@ -1,0 +1,18 @@
+diff --git a/Benchmarks/Sources/SmokeWorkload/GainEnergyWorkload.swift b/Benchmarks/Sources/SmokeWorkload/GainEnergyWorkload.swift
+index 9d69886..d9b448c 100644
+--- a/Benchmarks/Sources/SmokeWorkload/GainEnergyWorkload.swift
++++ b/Benchmarks/Sources/SmokeWorkload/GainEnergyWorkload.swift
+@@ -18,6 +18,13 @@ public final class GainEnergyWorkload {
+     /// Non-inlined, bounded work over preallocated buffers, including output writes.
+     @inline(never)
+     public func run() -> Double {
++        output = Array(repeating: 0, count: input.count)
++        for _ in 0..<4 { _ = compute() }
++        return compute()
++    }
++
++    @inline(never)
++    private func compute() -> Double {
+         var sum = 0.0
+         for index in input.indices {
+             let value = input[index] * 0.5

@@ -18,6 +18,7 @@ on:
       - 'Tools/Tests/test_jitter_performance.py'
       - 'Tools/benchmark.py'
       - 'Tools/Performance/records.py'
+      - 'Tools/Performance/availability.py'
       - 'Tools/ci.py'
       - 'Tests/HDXLVoiceProcessingTests/Fixtures/Pulses/**'
       - 'Configuration/build.json'

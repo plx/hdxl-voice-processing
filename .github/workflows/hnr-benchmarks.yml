@@ -19,6 +19,7 @@ on:
       - 'Tools/Tests/test_hnr_benchmark.py'
       - 'Tools/benchmark.py'
       - 'Tools/Performance/records.py'
+      - 'Tools/Performance/availability.py'
       - '.github/workflows/hnr-benchmarks.yml'
 
 permissions:

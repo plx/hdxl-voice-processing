@@ -18,6 +18,7 @@ from performance_receipts import (ROOT, SHARDS, benchmark_names, operation_costs
 
 sys.path.insert(0,str(ROOT/'Tools'))
 import ci
+from Performance.availability import annotate, observations
 SPEC=importlib.util.spec_from_file_location('jitter_smoke_benchmark',ROOT/'Tools/benchmark.py')
 smoke=importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(smoke)
@@ -95,7 +96,8 @@ def main():
             raw['machine']['hostname']='<host>'
             with gzip.open(output/'raw-baseline.json.gz','wt') as stream:
                 json.dump(raw,stream,separators=(',',':'),allow_nan=False)
-            distributions=validate_raw(raw,matrix,args.mode)
+            del raw
+            distributions=validate_raw(observations(output, result, name),matrix,args.mode)
             (output/'distributions.json').write_text(json.dumps(distributions,indent=2)+'\n')
             result['binary']=smoke.inspect_binary(binary_dir/'JitterBenchmarks',args.mode)
             run([*plugin,'baseline','read',name,'--format','jsonSmallerIsBetter','--path',str(output)])
@@ -112,6 +114,7 @@ def main():
     finally:
         if baseline.exists(): shutil.rmtree(baseline)
         if lock.read_bytes()!=before: result.update(status='failed',error='Package.resolved changed during locked measurement')
+        annotate(output, result, "Jitter")
         (output/'result.json').write_text(json.dumps(result,indent=2)+'\n')
     return 0 if result['status']=='passed' else 1
 

@@ -76,6 +76,9 @@ jobs:
         run: python3 Tools/benchmark.py timing
       - name: Allocation and ARC capability diagnostics
         run: python3 Tools/benchmark.py allocation
+      - name: Reconcile raw histograms, checksums and prepared-work limits
+        if: ${{ !cancelled() }}
+        run: python3 Tools/Performance/regression.py smoke
       - name: Measure synthetic worker instrumentation
         run: python3 Tools/instrumentation.py
       - name: Verify compiled-out instrumentation fallback
@@ -86,8 +89,15 @@ jobs:
         with:
           name: benchmark-smoke-${{ github.run_attempt }}
           path: |
-            Benchmarks/.build/artifacts/*/run/*.json
-            Benchmarks/.build/artifacts/*/run/*.log
+            Benchmarks/.build/artifacts/*/run/commands.log
+            Benchmarks/.build/artifacts/*/run/environment.json
+            Benchmarks/.build/artifacts/*/run/resolution.json
+            Benchmarks/.build/artifacts/*/run/result.json
+            Benchmarks/.build/artifacts/*/run/workload.json
+            Benchmarks/.build/artifacts/*/run/workload-manifest.json
+            Benchmarks/.build/artifacts/*/run/histograms.json
+            Benchmarks/.build/artifacts/*/run/Current_run.json
+            Benchmarks/.build/artifacts/*/run/comparison.json
             .build/instrumentation-artifacts/system/*.*
             .build/instrumentation-artifacts/compiled-out/*.*
           if-no-files-found: error

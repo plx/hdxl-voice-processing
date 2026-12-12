@@ -15,6 +15,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
+from Performance.availability import annotate, observations
 
 SPEC = importlib.util.spec_from_file_location("smoke_benchmark", ROOT / "Tools/benchmark.py")
 smoke = importlib.util.module_from_spec(SPEC)
@@ -155,7 +156,8 @@ def main():
             raw["machine"]["hostname"] = "<host>"
             with gzip.open(output / "raw-baseline.json.gz", "wt") as stream:
                 json.dump(raw, stream, separators=(",", ":"), allow_nan=False)
-            summary = validate_raw(raw, names, args.mode)
+            del raw
+            summary = validate_raw(observations(output, result, name), names, args.mode)
             (output / "distributions.json").write_text(json.dumps(summary, indent=2) + "\n")
             result["binary"] = smoke.inspect_binary(binary_dir / "TransportBenchmarks", args.mode)
             run([*plugin, "baseline", "read", name, "--format", "jsonSmallerIsBetter", "--path", str(output)])
@@ -176,6 +178,7 @@ def main():
             shutil.rmtree(baseline)
         if lock.read_bytes() != before:
             result.update(status="failed", error="Package.resolved changed during locked measurement")
+        annotate(output, result, "Transport")
         (output / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     return 0 if result["status"] == "passed" else 1
 

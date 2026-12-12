@@ -123,7 +123,7 @@ import Testing
 }
 
 @Test func corpusNativeLoadingAndDecodingPerformance() throws {
-    guard ProcessInfo.processInfo.environment["HDXL_CORPUS_PERFORMANCE"] == "1" else { return }
+    guard let path = ProcessInfo.processInfo.environment["HDXL_CORPUS_REPORT"] else { return }
     let corpus = try VoiceCorpus.load()
     let manifestHash = try VoiceCorpus.sha256(VoiceCorpus.bytes("manifest.json"))
     let diagnostics = WorkerDiagnostics(mode: .detailed)
@@ -131,6 +131,7 @@ import Testing
     func seconds(_ duration: Duration) -> Double {
         Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
     }
+    var reports: [[String: Any]] = []
     for (ordinal, name) in corpus.subsets.keys.sorted().enumerated() {
         let fixtures = try #require(corpus.subsets[name]).map { try corpus.fixture($0) }
         var urls = try fixtures.map { try VoiceCorpus.url($0.path) }
@@ -229,7 +230,8 @@ import Testing
             "frameLength": NSNull(), "hopLength": NSNull(), "algorithmPerformance": false,
             "longStreamNaturalContinuity": false,
         ]
-        let data = try JSONSerialization.data(withJSONObject: report, options: [.sortedKeys])
-        print("CORPUS_PERFORMANCE " + String(decoding: data, as: UTF8.self))
+        reports.append(report)
     }
+    let data = try JSONSerialization.data(withJSONObject: reports, options: [.sortedKeys])
+    try data.write(to: URL(filePath: path), options: .withoutOverwriting)
 }

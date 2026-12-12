@@ -66,12 +66,19 @@ class LifecycleEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             PROBE.validate_trials(changed)
 
-    def test_log_requires_one_fresh_record(self):
-        record = PROBE.MARKER + json.dumps(trials())
-        self.assertEqual(len(PROBE.parse_trials("ordinary compiler output\n" + record + "\n")), 80)
-        for log in ("", record + "\n" + record, PROBE.MARKER + "[]"):
-            with self.assertRaises(ValueError):
-                PROBE.parse_trials(log)
+    def test_requires_one_fresh_record(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = PROBE.native_report.destination(root)
+            record = json.dumps(trials())
+            path.write_text(record)
+            self.assertEqual(PROBE.parse_trials(path), trials())
+            with self.assertRaises(FileExistsError):
+                PROBE.native_report.destination(root)
+            for data in ("", record + "\n" + record, "[]"):
+                path.write_text(data)
+                with self.assertRaises(ValueError):
+                    PROBE.parse_trials(path)
 
     def test_wrong_test_skips_and_failures_cannot_certify_probe(self):
         with tempfile.TemporaryDirectory() as folder:

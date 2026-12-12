@@ -2,6 +2,7 @@
 """Run isolated, locked host benchmarks and validate their exported evidence."""
 import argparse
 from contextlib import contextmanager
+import datetime
 import hashlib
 import json
 import math
@@ -72,6 +73,20 @@ def swift_arguments(mode):
     return args
 
 
+def conditions():
+    state = system_state()
+    state.update(observation="single sample", atUTC=datetime.datetime.now(datetime.UTC).isoformat(),
+                 loadAverage=list(os.getloadavg()), logicalProcessors=os.cpu_count())
+    return state
+
+
+def catalog():
+    paths = ("Benchmarks/Package.swift", "Benchmarks/Package.resolved", "Configuration/benchmark.json",
+             "Configuration/portable-workloads-v1.json", "Benchmarks/Sources/WorkloadCheck/main.swift",
+             "Benchmarks/Benchmarks/VoiceDSPBenchmarks/VoiceDSPBenchmarks.swift")
+    return {name: sha(ROOT / name) for name in paths}
+
+
 def measurement_environment(mode, *, swift_pm_arguments=None):
     environment = ci.environment("release")
     flags = swift_arguments(mode) if swift_pm_arguments is None else swift_pm_arguments
@@ -107,7 +122,7 @@ def baseline_path(name):
 
 
 @contextmanager
-def capture_baseline(plugin, output, mode, run):
+def capture_baseline(plugin, output, mode, run, *, portable=False, paired=False):
     """Use a never-before-existing name so failed writes cannot reuse old samples."""
     name = f"{mode}-capture-{uuid.uuid4().hex}"
     path = baseline_path(name)
@@ -120,14 +135,16 @@ def capture_baseline(plugin, output, mode, run):
         raw = json.loads(path.read_text())
         if raw.get("baselineName") != name or not raw.get("results"):
             raise ValueError("Fresh baseline has the wrong identity or no results")
+        if portable:
+            from Performance import histograms
+            histograms.publish(raw, output, tree=ROOT if paired else None)
+        else:
+            # Only explicit local scratch operations keep a framework-readable copy.
+            public_raw = {**raw, "machine": {**raw["machine"], "hostname": "<host>"}}
+            (output / "captured-baseline.json").write_text(json.dumps(public_raw, indent=2) + "\n")
         run([*plugin, "baseline", "read", name, "--format", "jsonSmallerIsBetter", "--path", str(output)])
         export = output / f"{name}.json"
         capabilities = validate_results(json.loads(export.read_text()), mode)
-        # Retain the measured distributions used by the comparison, with host name
-        # removed from the shareable copy. Original local baselines keep their metadata.
-        public_raw = json.loads(json.dumps(raw))
-        public_raw["machine"]["hostname"] = "<host>"
-        (output / "captured-baseline.json").write_text(json.dumps(public_raw, indent=2) + "\n")
         yield name, raw, export, capabilities
     finally:
         if path.parent.exists():
@@ -155,16 +172,29 @@ def replace_baseline(raw, name):
 
 
 def main():
+    global ROOT, PACKAGE
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("timing", "allocation"))
     parser.add_argument("operation", nargs="?", default="run",
                         choices=("run", "list", "baseline-update", "baseline-read", "baseline-compare"))
     parser.add_argument("--baseline", default="smoke", help="Local baseline name; mode is prefixed automatically")
+    parser.add_argument("--development-toolchain", action="store_true", help="Local observations only (#163)")
+    parser.add_argument("--paired-source", action="store_true", help="Measure the controller's detached working directory")
     args = parser.parse_args()
+    if args.paired_source:
+        # A separate process per sample keeps the driver identical across revisions.
+        if args.operation != "run" or not (Path.cwd() / ".git").is_file():
+            parser.error("Paired samples require a linked worktree and the run operation")
+        ROOT = ci.ROOT = Path.cwd()
+        PACKAGE = ROOT / "Benchmarks"
+    if args.development_toolchain and ("CI" in os.environ or args.operation != "run"):
+        parser.error("Development evidence is local and cannot update baselines")
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.baseline):
         parser.error("Baseline name must be 1–64 ASCII letters, digits, underscores or hyphens")
     output = PACKAGE / ".build" / "artifacts" / args.mode / args.operation
     if output.exists():
+        if args.paired_source:
+            parser.error("Paired samples require fresh output")
         shutil.rmtree(output)
     output.mkdir(parents=True)
     result = {"schemaVersion": 1, "mode": args.mode, "operation": args.operation,
@@ -178,7 +208,9 @@ def main():
         if any(name in os.environ for name in overrides):
             raise ValueError("Remove allocator/backend environment overrides; modes are selected by explicit traits")
         environment = measurement_environment(args.mode)
-        ci.validate_environment(environment, json.loads((ROOT / "Configuration/build.json").read_text()))
+        if not args.development_toolchain:
+            ci.validate_environment(environment, json.loads((ROOT / "Configuration/build.json").read_text()))
+        environment["toolchainPolicy"] = "development" if args.development_toolchain else "pinned"
         environment.update({"purpose": "host benchmark smoke/capability check, not a performance baseline",
                             "mode": args.mode, "operation": args.operation,
                             "packageResolvedSHA256": hashlib.sha256(lock_before).hexdigest(),
@@ -228,27 +260,30 @@ def main():
                 result["binary"] = inspect_binary(binary_dir / "VoiceDSPBenchmarks", args.mode)
             baseline = f"{args.mode}-{args.baseline}"
             export = ["--format", "jsonSmallerIsBetter", "--path", str(output)]
-            pattern = f"^({re.escape(SMOKE)}|{re.escape(PROBE)})$"
-            if args.operation == "run":
-                run([*plugin, "run", "--filter", pattern, *export])
-            elif args.operation == "baseline-read":
+            if args.operation == "baseline-read":
                 run([*plugin, "baseline", "read", baseline, *export])
-            elif args.operation in ("baseline-update", "baseline-compare"):
+            elif args.operation in ("run", "baseline-update", "baseline-compare"):
                 if args.operation == "baseline-compare" and not baseline_path(baseline).is_file():
                     raise ValueError(f"Missing baseline: {baseline}")
-                with capture_baseline(plugin, output, args.mode, run) as (name, raw, _, capabilities):
+                result.update(catalog=catalog(), before=conditions())
+                with capture_baseline(plugin, output, args.mode, run, portable=args.operation == "run",
+                                      paired=args.paired_source) as (name, raw, path, capabilities):
+                    result["after"] = conditions()
                     result["capturedResultSHA256"] = hashlib.sha256(
                         json.dumps(raw["results"], sort_keys=True).encode()).hexdigest()
                     result["capturedBaseline"] = name
-                    if args.operation == "baseline-update":
+                    if args.operation == "run":
+                        result["histogramsSHA256"] = sha(output / "histograms.json")
+                        path.rename(output / "Current_run.json")
+                    elif args.operation == "baseline-update":
                         replace_baseline(raw, baseline)
-                    else:
+                    elif args.operation == "baseline-compare":
                         # Two names compare stored samples: no second measurement run.
                         run([*plugin, "baseline", "compare", baseline, name])
                     result["capabilities"] = capabilities
             if args.operation in ("run", "baseline-update", "baseline-read", "baseline-compare"):
                 exports = [p for p in output.glob("*.json") if p.name not in {
-                    "environment.json", "resolution.json", "workload.json", "result.json", "captured-baseline.json"}]
+                    "environment.json", "resolution.json", "workload.json", "result.json", "captured-baseline.json", "histograms.json"}]
                 if len(exports) != 1:
                     raise ValueError(f"Expected one fresh benchmark export; found {len(exports)}")
                 result["capabilities"] = validate_results(json.loads(exports[0].read_text()), args.mode)

@@ -71,16 +71,20 @@ with `python3 Tools/ci.py extended`. The current suite contains contracts, diagn
 and analytic primitive checks. Native voice algorithms and audio stress coverage
 arrive in their later issues. They should extend this lane when their
 runtime warrants separation while retaining representative checks on every PR.
-Controlled benchmark/baseline work belongs to #17/#20 and performance epics.
-There is no elapsed-time pass threshold here; recorded job/command durations are
-for CI cost and suite partition decisions, not performance claims.
+Recorded command durations inform CI cost and suite partition decisions.
 
-Issue #17 adds a separate `benchmark-smoke` job using the same pinned host setup.
-It runs `Tools/benchmark.py timing` and `allocation` from the isolated nested
-package, verifies exported metric coverage and a positive allocator/ARC control,
-and checks the optimized workload checksum. It enforces no timing threshold.
-Its JSON/log artifacts come only from `Benchmarks/.build/artifacts/*/run/` and
-are retained for 14 days; raw baseline storage and binaries are excluded.
+The separate `benchmark-smoke` job checks a release workload, positive controls,
+per-batch count maxima, export agreement and optimized checksums. Hosted timing
+is informational. It uploads JSON and logs under `Benchmarks/.build/artifacts/`,
+including the redacted distributions, comparison summary and environment, for
+14 days. Private framework storage and executables stay local. The scheduled and
+manual paired workflow builds both revisions in one read-only job.
+[Benchmark comparisons, eligibility and local replay](BenchmarkComparisons.md)
+
+Capture lifecycle, delivery, reference, synthetic and voice corpus tests write
+one exclusive `native-report/samples-<run>.json` in a fresh directory per invocation.
+The original console log remains diagnostic. A missing, stale, duplicate or invalid
+report fails acquisition even if the Swift test process exited successfully.
 
 No build output or test result cache is restored. The initial package has no
 external Swift dependencies, so a cache adds little value and could obscure
