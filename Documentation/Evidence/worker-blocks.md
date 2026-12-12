@@ -160,7 +160,7 @@ for hop in 2 5; do
 done
 
 python3 - "$out" <<'SUMMARY'
-import json, math, statistics, sys
+import json, math, statistics, struct, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 for hop in (2, 5):
@@ -169,11 +169,19 @@ for hop in (2, 5):
     for index, side in enumerate(("baseline", "fit", "fit", "baseline")):
         path = root / f"fit-hop{hop}-{index}-{side}.jsonl"
         row = json.loads(path.read_bytes())
-        assert row["evidence"]["name"] == f"PreviewCPPS.float64.16000Hz.6s.h{hop}.t10.q1.w1.pre0"
-        records.append((row["evidence"], row["checksumBits"]))
-        assert len(row["timesNS"]) == 5 and min(row["timesNS"]) > 0
-        times[side].extend(row["timesNS"])
-    assert all(record == records[0] for record in records)
+        if row["evidence"]["name"] != f"PreviewCPPS.float64.16000Hz.6s.h{hop}.t10.q1.w1.pre0":
+            raise ValueError(f"Unexpected workload in {path}")
+        checksum = row["evidence"]["checksum"]
+        if (type(checksum) not in (int, float) or not math.isfinite(checksum) or checksum == 0
+                or row["checksumBits"] != struct.pack(">d", checksum).hex().lstrip("0")):
+            raise ValueError(f"Invalid verification checksum in {path.name}")
+        records.append(json.dumps(row["evidence"], sort_keys=True, allow_nan=False))
+        samples = row["timesNS"]
+        if type(samples) is not list or len(samples) != 5 or any(type(t) is not int or t <= 0 for t in samples):
+            raise ValueError(f"Expected five positive integer times in {path}")
+        times[side].extend(samples)
+    if any(record != records[0] for record in records):
+        raise ValueError(f"Verification record or checksum differs at {hop} ms")
     for side, ns in times.items():
         seconds = sorted(t * 1e-9 for t in ns)
         median = statistics.median(seconds)

@@ -21,6 +21,15 @@ and budget fractions. `baseline` and `fit` refer to the fitting pair below,
 hosted runs and their available artifacts. Local timing is informational.
 These observations carry no controlled timing approval.
 
+In each release build receipt, `sourceSHA256` is the original probe
+builder's digest of all files under the input directories. On this Mac
+the last three builds included an ignored `Sources/.DS_Store` in that
+inventory. Finder metadata does not enter the Swift build. For a fresh
+checkout compare `trackedSourceSHA256`. Those four digests were reproduced
+from clean detached checkouts and independently from the Git archives.
+Adding only the local Finder file to the latter inventories recovered
+each original digest. Compiler, SDK, revision and driver source agreed.
+
 ## What drove the work
 
 | Target | Evidence before editing | Implementation decision |
@@ -289,7 +298,10 @@ was off. Warm measurement starts at the first resource sample after 30 s.
 
 The p95 age increase and RSS variation remain visible. One run per
 revision cannot establish a stable device budget. The separate four-second
-Logging traces had identical stage counts and 35,319 records each.
+Logging traces used a uniquely named copy of the standalone build for
+synthetic replay. They had identical stage counts and 35,319 records each.
+These copies lack the signed bundle's embedded source identity. The trace
+receipts bind the recorded target and binary digest to the checkout separately.
 The 781 pitch intervals totaled 708.63 then 506.22 ms, while 301 HNR
 period searches took 48.78 then 50.50 ms. The dominant stage depends
 on the input.
@@ -469,10 +481,34 @@ bash Tools/build-macos-capture-host.sh
 probe=.build/macos-capture-host/MacOSCaptureHost.app/Contents/MacOS/MacOSCaptureHost
 "$probe" --sustained replay full 900 48000 disabled .build/full.json
 python3 Tools/Performance/sustained.py inspect .build/full.json
-python3 Tools/Performance/sustained.py run .build/worker-trace --development-toolchain \
-    --rate 48000 --seconds 4 --diagnostics detailed
 ```
 
-Keep raw traces and machine-specific paths local. Re-run the affected physical cases under
+For the four-second traces follow the [target checks](../SustainedPerformance.md#verifying-the-intended-trace-target).
+Run this in the same Bash session after building the signed host. Use
+only generated input and verify the exported process path and digest.
+Pair that process's signposts inside the single outer interval and check
+its start and duration against the numerical receipt.
+
+```bash
+bin=Examples/MacOSCaptureHost/.build/out/Products/Release/MacOSCaptureHost
+out=$(mktemp -d "$PWD/.build/worker-trace.XXXXXXXX")
+rev=$(git rev-parse HEAD)
+target="$out/B08-${rev:0:9}"
+cp "$bin" "$target"
+cmp "$bin" "$target"
+echo "$rev" > "$out/revision"
+shasum -a 256 "$bin" "$target" > "$out/binaries.sha256"
+xcrun xctrace record --target-stdout - --template Logging --no-prompt --time-limit 25s \
+    --output "$out/sustained.trace" --launch -- "$target" \
+    --sustained replay full 4 48000 detailed "$out/numeric.json"
+xcrun xctrace export --input "$out/sustained.trace" --toc > "$out/contents.xml"
+grep -F "$target" "$out/contents.xml"
+xcrun xctrace export --input "$out/sustained.trace" \
+    --xpath '/trace-toc/run[@number="1"]/data/table[@schema="os-signpost"]' > "$out/signposts.xml"
+python3 Tools/Performance/sustained.py inspect "$out/numeric.json"
+```
+
+Keep raw traces and machine-specific paths local. Re-run the affected
+physical cases under
 [#74](https://github.com/plx/hdxl-voice-processing/issues/74) before making
 route, energy or thermal claims.

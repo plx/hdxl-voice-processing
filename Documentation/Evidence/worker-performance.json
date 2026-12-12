@@ -16,6 +16,7 @@
     "baseline": {
       "revision": "9bb3047ea979de08bae1a6d4a738680c168b310b",
       "sourceSHA256": "28ff31a62c02e7c07d60b5437e54204fc4f4330039c2031bafb333829cdb727d",
+      "trackedSourceSHA256": "28ff31a62c02e7c07d60b5437e54204fc4f4330039c2031bafb333829cdb727d",
       "probeSHA256": "08536c79ed4a42a9d1ede27f8b26dde70d9dc17985a2996d0ace73b388b48dac",
       "driverSourceSHA256": "09f1a28c4954cfb563eb303aaa9cbb0578f392f176790ae583ebd932b6766213",
       "driverExecutableSHA256": "b5063f529342995cdc3eb8e139e6c297107544165f2b69ab11fe0399f6dc5827"
@@ -23,6 +24,7 @@
     "fit": {
       "revision": "348e5961e7894a6d27489644c42c4fb22f7c38f9",
       "sourceSHA256": "f6981ee54fb84b24c308af458f308f2f5e020314a2fa7cf89baec243b8ec8bdb",
+      "trackedSourceSHA256": "ad354dcb86cb78dedcee386f5bfaf9798b4a032bf7600d1958164a817ae606d3",
       "probeSHA256": "85588466341f088cb28a4eea0f83e7236b41f8e6b95dc77269df195c6bd47170",
       "driverSourceSHA256": "09f1a28c4954cfb563eb303aaa9cbb0578f392f176790ae583ebd932b6766213",
       "driverExecutableSHA256": "0acbc267a7e256489a76c25d9c15f112393812c117a0a4fdfef82c190f1239d5"
@@ -30,6 +32,7 @@
     "live": {
       "revision": "f02112f68665c990f434af47770e4c62d79cdec7",
       "sourceSHA256": "0b9a3015fa1d204ce84e378dda6a9eb3ef3756340acaf38f4d889526a69ec502",
+      "trackedSourceSHA256": "f47f9a735da85550214a688c31a63a86972c1358af7419f0f7db27b46f117e41",
       "probeSHA256": "2fe7e18c2ba669daf00bf4e8fd18b4ceb6abe23514b3acc1c5d8fbcd9ebf5465",
       "driverSourceSHA256": "08a071c4c4d11e9e12e38cc3b11e5cd87f2cbe4cda9065008da26d0d2c09b33c",
       "driverExecutableSHA256": "3430a9971546a252eac1270c7a818fb42f95f28367ed8f7dcc03ee8f6fb4724b"
@@ -37,6 +40,7 @@
     "final": {
       "revision": "9a00ac8ed6cbf217d4161a71826c7e30bd9450dd",
       "sourceSHA256": "33df9c346a90366faae2e2b9adaa30f8eab874394a6ebddafb9c83a6d2683bbd",
+      "trackedSourceSHA256": "fe82f2280e3d3547a4fc9b5a2b5535dd51ebce09f6481821a8dd6885dad98612",
       "probeSHA256": "47a3c30505e719813b9ba77395701ba30432a112247ea3f0beaa7fd972ef0900",
       "driverSourceSHA256": "08a071c4c4d11e9e12e38cc3b11e5cd87f2cbe4cda9065008da26d0d2c09b33c",
       "driverExecutableSHA256": "c8b4edf6cfdc7b35763858674fb5a537192852826cd7a0f648eff4a90909beb5"
@@ -454,6 +458,22 @@
         "capacity": {"receipt": "da6172f94150c46e51a8750bc682b57ad0c68856e4978b31982c4d15b34111a3", "runs": 8},
         "soak": {"receipt": "4d557d124c4fa30534246184f87fc06772d6266a717e2e4ab64c0776648b6f89", "runs": 2}
       },
+      "standaloneReplay4": {
+        "commit": "f02112f68665c990f434af47770e4c62d79cdec7",
+        "template": "Logging",
+        "scope": "generated foreground replay only",
+        "binarySHA256": "16c30694b8a363fa3dc91adeb8b921eee7bc4f39055c9fabfea2d10f1b875f0e",
+        "totalRows": 35319,
+        "numericStartMatches": true,
+        "xmlSHA256": "2c40aae3ff7bbc27634d21845de6bececa4d5b24382c1af65c902fdba43703a5",
+        "outerIntervalNS": 4007830250,
+        "stagesNS": {
+          "Pitch": {"count": 781, "max": 2653458, "p50": 873083, "p95": 1380459, "p99": 1990250, "total": 708629841},
+          "HNRPeriodSearch": {"count": 301, "max": 197292, "p50": 161750, "p95": 171500, "p99": 179750, "total": 48777749},
+          "CPPSFitting": {"count": 327, "max": 18625, "p50": 10208, "p95": 11833, "p99": 17917, "total": 3362670}
+        },
+        "blocks": 400
+      },
       "fullKernelProfileNS": {
         "HNRPeriodSearch/39": {"count": 61, "min": 152250, "max": 49766291, "p50": 159500, "p95": 49529542, "p99": 49766291, "totalNS": 319055499},
         "HNRCorrelation/39": {"count": 61, "min": 49000, "max": 71125, "p50": 55417, "p95": 68833, "p99": 71125, "totalNS": 3438789},
@@ -510,6 +530,7 @@
         }
       ],
       "sustained900": {
+        "receiptSHA256": "70d4934ee62587c085e6e97f350c459cd54ac4f9971143808e960abc49c8423c",
         "peakRSS": 22216704,
         "cpu": 0.3321790842863655,
         "highWater": 1,
@@ -548,6 +569,22 @@
         "capacity": {"receipt": "d3c666cb4790c5e1b4dade546ae844319600aeb0f0d2ca8efd026a08fcb21420", "runs": 8},
         "soak": {"receipt": "226b69627bd5b66bb34ed904c63ce293369c99a99a9af1a6c9c0f8667bcd8cdc", "runs": 2},
         "stress": {"receipt": "c65853c47ee7a287636db57c651461cc69f295e4a0fdffb0d2141022bd12a5d9", "runs": 11}
+      },
+      "standaloneReplay4": {
+        "commit": "9a00ac8ed6cbf217d4161a71826c7e30bd9450dd",
+        "template": "Logging",
+        "scope": "generated foreground replay only",
+        "binarySHA256": "c62e62e28bacd527ff38d46858a4d96acfa67265fe4a0f4b1be8dda37a719827",
+        "totalRows": 35319,
+        "numericStartMatches": true,
+        "xmlSHA256": "11864bcd9e91313cde108d1548bd0948614890650a14ac539b1e4035cfb1ba8b",
+        "outerIntervalNS": 4006190375,
+        "stagesNS": {
+          "Pitch": {"count": 781, "max": 1988000, "p50": 624208, "p95": 925209, "p99": 1249958, "total": 506223236},
+          "HNRPeriodSearch": {"count": 301, "max": 218083, "p50": 168500, "p95": 184333, "p99": 195542, "total": 50503079},
+          "CPPSFitting": {"count": 327, "max": 27750, "p50": 10542, "p95": 13167, "p99": 17625, "total": 3499498}
+        },
+        "blocks": 400
       },
       "fullKernelProfileNS": {
         "HNRPeriodSearch/39": {"count": 61, "min": 151458, "max": 28762542, "p50": 158958, "p95": 28435875, "p99": 28762542, "totalNS": 186714754},
@@ -605,6 +642,7 @@
         }
       ],
       "sustained900": {
+        "receiptSHA256": "62d6552d720465e672faa9356ac677537cd0e33bb52a32eae61dfe8bad86151a",
         "peakRSS": 22331392,
         "cpu": 0.2853649084224572,
         "highWater": 1,

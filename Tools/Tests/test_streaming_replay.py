@@ -155,6 +155,7 @@ class StreamingReplayTests(unittest.TestCase):
             # Change or omit one acquisition setting while preserving the
             # scientific fingerprint. This includes duplicating a 64-sample row.
             for key, value in (("pattern", [64]), ("pattern", None), ("profile", "full"),
+                               ("pattern", [64, 128, 256, 512, 1024, 93.0, 711]),
                                ("sampleRate", 48000), ("load", "paced"), ("mode", "detailed"),
                                ("seconds", 3), ("seconds", 2.0), ("seed", 8), ("operation", "soak"),
                                ("queueSlots", 512), ("offeredFrames", 88199)):
@@ -168,6 +169,24 @@ class StreamingReplayTests(unittest.TestCase):
             runs[0], runs[1] = runs[1], runs[0]
             with self.assertRaisesRegex(ValueError, "mismatched"):
                 benchmark.validate_group(profile, runs)
+
+    def test_replay_requires_integer_callback_sizes_and_bounded_integer_losses(self):
+        profile = "coreSWIPE"
+        for i in (0, 1):
+            runs = self.attribution_runs(profile)
+            trial = runs[i]["trials"][0]
+            trial["pattern"] = [64.0]
+            with self.subTest(load=trial["load"]), self.assertRaisesRegex(ValueError, "pattern"):
+                benchmark.validate_group(profile, runs)
+            trial["pattern"] = [64]
+            del trial["droppedFrames"]
+            with self.assertRaisesRegex(ValueError, "dropped frame count"):
+                benchmark.validate_group(profile, runs)
+            for loss in (False, True, 0.0, 1.0, -1, trial["offeredFrames"] + 1, None, "0"):
+                trial["droppedFrames"] = loss
+                with self.subTest(load=trial["load"], loss=loss):
+                    with self.assertRaisesRegex(ValueError, "dropped frame count"):
+                        benchmark.validate_group(profile, runs)
 
     def test_attribution_requires_a_lossless_baseline_and_valid_fingerprints(self):
         profile = "coreHNR"

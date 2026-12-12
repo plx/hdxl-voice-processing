@@ -88,7 +88,8 @@ def validate_workload(trial, case, slots):
                     queueSlots=slots, offeredFrames=rate * seconds)
     for key, value in expected.items():
         actual = trial.get(key)
-        if type(actual) is not type(value) or actual != value:
+        if (type(actual) is not type(value) or actual != value
+                or (key == "pattern" and any(type(size) is not int for size in actual))):
             raise ValueError(f"Missing or mismatched replay workload field {key}")
 
 
@@ -109,7 +110,10 @@ def validate_group(group, runs):
             digest = trial.get("scienceSHA256")
             if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
                 raise ValueError("Missing or invalid scientific fingerprint")
-            if trial["load"] == "throughput" and trial.get("droppedFrames") != 0:
+            dropped = trial.get("droppedFrames")
+            if type(dropped) is not int or not 0 <= dropped <= trial["offeredFrames"]:
+                raise ValueError("Missing or invalid dropped frame count")
+            if trial["load"] == "throughput" and dropped != 0:
                 raise ValueError("Backpressured replay must admit every frame")
         for rate in (44100, 48000):
             peers = [r["trials"][0] for r in runs if r["trials"][0]["sampleRate"] == rate
