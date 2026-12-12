@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import struct
+import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -49,6 +50,33 @@ class AlgorithmEquivalenceTests(unittest.TestCase):
             process.run.assert_called_once_with(["xcrun", "simctl", "bootstatus", "owned", "-b"],
                                                 timeout=300, check=True)
             self.assertEqual(process.Popen.call_count, 2)
+
+    def test_inventory_timeout_can_recover_once_before_first_launch_including_initial_shutdown(self):
+        info = dict(identifier="iOS-27")
+        timeout = subprocess.TimeoutExpired("simctl", 60)
+        with (patch("subprocess.check_output") as inventory, patch("subprocess.run") as boot,
+              patch("subprocess.Popen") as launch, TemporaryDirectory() as folder):
+            inventory.side_effect = [timeout, self.inventory("Shutdown"), self.inventory(), timeout]
+            worker = Worker("native", device="owned", simulator=info)
+            self.assertEqual(info["inventoryRetry"], dict(completedLaunches=0, status="located", timeoutSeconds=360))
+            self.assertEqual([c.kwargs["timeout"] for c in inventory.call_args_list], [60, 360, 60])
+            self.assertEqual(info["reboot"], dict(completedLaunches=0, status="booted"))
+            boot.assert_called_once()
+            with self.assertRaisesRegex(ValueError, "Repeated simulator inventory timeout"):
+                worker.run(["speech"], Path(folder) / "result.json")
+            self.assertEqual(inventory.call_count, 4)
+            launch.assert_not_called()
+
+    def test_inventory_recovery_fails_on_second_timeout_wrong_device_or_invalid_output(self):
+        timeout = subprocess.TimeoutExpired("simctl", 60)
+        for result, error in ((timeout, subprocess.TimeoutExpired), (self.inventory(device="other"), ValueError),
+                              (b"truncated", ValueError)):
+            with patch("subprocess.check_output", side_effect=[timeout, result]) as inventory:
+                info = dict(identifier="iOS-27")
+                with self.assertRaises(error):
+                    Worker("native", device="owned", simulator=info)
+                self.assertEqual(info["inventoryRetry"]["status"], "requested")
+                self.assertEqual(inventory.call_count, 2)
 
     def test_simulator_cannot_substitute_a_device_or_launch_on_an_unconfirmed_destination(self):
         booted, idle = self.inventory(), self.inventory("Shutdown")
