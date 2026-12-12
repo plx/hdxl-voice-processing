@@ -134,6 +134,10 @@ def check_series(r, failures, gaps):
                 and all(count(v, 1 if key == "sizes" else 0) for v in s[key]), "Invalid raw series")
     require(len(s["processingNS"]) == len(s["sizes"]) == min(MAX_SAMPLES, s["blocks"])
             and sum(s["processingNS"]) <= s["finishedNS"] - s["readyNS"], "Missing block timings")
+    if s["processingNS"]:
+        require(any(s["processingNS"]), "Processing clock never advanced")
+        if 0 in s["processingNS"]:
+            gaps.append("some drains below clock resolution")
     if s["blocks"] > MAX_SAMPLES or s["omittedAges"]:
         gaps.append("raw observation capacity reached")
     lanes = s["lanes"]
@@ -154,6 +158,9 @@ def check_series(r, failures, gaps):
                 "Replay result predates source")
     require(len(s["cppsAgeNS"]) + s["missingAges"] + s["omittedAges"] ==
             lanes.get("cpps", {}).get("available", 0), "Missing CPPS observations")
+    if plan["source"] == "replay" and s["cppsAgeNS"] and not s["missingAges"]:
+        require(s["cppsAgeNS"][0] <= lanes["cpps"]["firstValidNS"] - r["activeStartNS"],
+                "First CPPS result predates replay origin")
     if s["missingAges"]:
         gaps.append("unobservable result ages")
     if s["unknownGaps"] or s["knownGapFrames"] or s["resets"]:
@@ -272,6 +279,16 @@ def history(r, gaps):
         low = max(0, chunks-q.get("highWater", 0))
         require(min(low, MAX_SAMPLES) <= sample["processingCount"] <= min(chunks+1, MAX_SAMPLES),
                 "Worker progress inconsistent with queue occupancy")
+        if r["plan"]["source"] == "replay":
+            # The worker stamps this reading before requesting the transfer
+            # snapshot. Its own processed population is stable throughout.
+            due = max(0, sample["elapsedNS"]-r["activeStartNS"]) // 10_000_000
+            processed = sample["processingCount"]
+            require(processed <= due, "Replay progress ahead of source clock")
+            # A complete CPPS observation needs 100 ms, then one hop per
+            # result. The final partial frame cannot supply a valid age.
+            require(sample["ageCount"] <= max(0, processed-9),
+                    "Replay age count exceeds acquired support")
     require(samples[0]["elapsedNS"] <= s["readyNS"] and not any(samples[0][k] for k in counters)
             and samples[-1]["elapsedNS"] == s["finishedNS"]
             and samples[-1]["chunks"] == s["blocks"] and samples[-1]["drops"] == q.get("droppedFrames", 0)
@@ -286,6 +303,9 @@ def history(r, gaps):
     cadence = max(b["elapsedNS"]-a["elapsedNS"] for a,b in zip(samples,samples[1:]))
     if cadence > 3 * SECOND:
         gaps.append("resource observation interval exceeds three seconds")
+    if q and not any("depth" in x and r["activeStartNS"] <= x["elapsedNS"] <= r["activeEndNS"]
+                     for x in samples[1:-1]):
+        gaps.append("no active queue depth observations")
     if any(x["thermal"] == "unavailable" for x in samples):
         gaps.append("unavailable thermal state")
     if any("residentBytes" not in x or "cpuSeconds" not in x for x in samples) or "peakRSS" not in s:
@@ -319,6 +339,10 @@ def evaluate(r):
         window = dict(startNS=a["elapsedNS"], endNS=b["elapsedNS"],
                       processingNS=distribution(s["processingNS"][a["processingCount"]:b["processingCount"]]),
                       cppsAgeNS=distribution(s["cppsAgeNS"][a["ageCount"]:b["ageCount"]]))
+        if plan["source"] != "idle" and not window["processingNS"]:
+            gaps.append("no warm processing observations")
+        if plan["tier"] != "none" and not window["cppsAgeNS"]:
+            gaps.append("no warm CPPS age observations")
         if all("residentBytes" in x for x in warm):
             size = min(30, len(warm)//2)
             window["rssMedianDeltaBytes"] = (statistics.median(x["residentBytes"] for x in warm[-size:])
@@ -337,7 +361,7 @@ def evaluate(r):
                 softwareStatus="failed" if failures else "observed", failures=failures, gaps=gaps,
                 physicalStatus="pending physical validation (#74)",
                 cpuSeconds=cpu, cpuPerAudioSecond=cpu/audio if cpu is not None and audio else None,
-                cpuPerWallSecond=cpu * SECOND / s["finishedNS"] if cpu is not None else None,
+                cpuPerWallSecond=cpu * SECOND / (last["elapsedNS"]-first["elapsedNS"]) if cpu is not None else None,
                 audioPerWallSecond=audio * SECOND / s["finishedNS"] if audio else None,
                 peakRSS=s.get("peakRSS"), preparedBytes=r["preparedBytes"], queue=r.get("queue"),
                 processingNS=distribution(s["processingNS"]), cppsAgeNS=distribution(s["cppsAgeNS"]),

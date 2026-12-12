@@ -98,7 +98,9 @@ class SustainedTrialTests(unittest.TestCase):
         s["processingNS"].pop()
         s["sizes"].pop()
         s.update(blocks=99, frames=99*480, knownGapFrames=480)
-        s["readings"][-1].update(chunks=99, drops=480, processingCount=99)
+        s["lanes"]["cpps"].update(emitted=91, available=90)
+        s["cppsAgeNS"].pop()
+        s["readings"][-1].update(chunks=99, drops=480, processingCount=99, ageCount=90)
         raw["interrupted"] = True
         result = trial.evaluate(raw)
         self.assertEqual(result["softwareStatus"], "failed")
@@ -168,8 +170,44 @@ class SustainedTrialTests(unittest.TestCase):
             raw["series"]["readings"][30]["processingCount"] = count
             with self.assertRaisesRegex(ValueError, "progress"):
                 trial.evaluate(raw)
-        raw["series"]["readings"][30]["processingCount"] = 3001
-        self.assertEqual(trial.evaluate(raw)["warm"]["processingNS"]["count"], 5999)
+        raw["series"]["readings"][30].update(chunks=2999, processingCount=3000)
+        self.assertEqual(trial.evaluate(raw)["warm"]["processingNS"]["count"], 6000)
+
+    def test_replay_progress_cannot_precede_the_clock_or_support(self):
+        raw = replay(900)
+        raw["series"]["readings"][1].update(chunks=90000, processingCount=90000, ageCount=89991)
+        with self.assertRaisesRegex(ValueError, "source clock"):
+            trial.evaluate(raw)
+        raw = replay(2)
+        raw["series"]["readings"][1]["ageCount"] = 92
+        with self.assertRaisesRegex(ValueError, "acquired support"):
+            trial.evaluate(raw)
+        raw = replay()
+        raw["series"]["cppsAgeNS"][0] = 500000000
+        with self.assertRaisesRegex(ValueError, "predates replay origin"):
+            trial.evaluate(raw)
+
+    def test_stalled_processing_clock_and_missing_active_queue_observations(self):
+        raw = replay(900)
+        for sample in raw["series"]["readings"][:-1]:
+            del sample["depth"]
+        raw["series"]["processingNS"][1] = 0
+        gaps = trial.evaluate(raw)["gaps"]
+        self.assertIn("no active queue depth observations", gaps)
+        self.assertIn("some drains below clock resolution", gaps)
+        raw["series"]["processingNS"] = [0]*90000
+        with self.assertRaisesRegex(ValueError, "never advanced"):
+            trial.evaluate(raw)
+
+    def test_cpu_denominator_matches_the_actual_sampling_interval(self):
+        raw = replay()
+        raw.update(activeStartNS=100000000, activeEndNS=1100000000)
+        s = raw["series"]
+        s.update(readyNS=100000000, finishedNS=1100000000)
+        s["readings"][0]["elapsedNS"] = raw["activeStartNS"]
+        s["readings"][-1]["elapsedNS"] = raw["activeEndNS"]
+        s["lanes"]["cpps"]["firstValidNS"] += raw["activeStartNS"]
+        self.assertEqual(trial.evaluate(raw)["cpuPerWallSecond"], 0.5)
 
     def test_live_population_includes_one_unavailable_short_tail(self):
         for rate in (44100, 48000):
@@ -297,6 +335,14 @@ class SustainedTrialTests(unittest.TestCase):
         r = sustained.inspect(self.raw, path, self.context)
         self.assertEqual(r["budget"]["status"], "pass")
         self.assertIn("pending", r["physicalStatus"])
+        for key, value in (("thermal", "fair"), ("lowPower", True)):
+            sample = raw["series"]["readings"][30]
+            saved, sample[key] = sample[key], value
+            measured = dict(trial.evaluate(raw), runnerToolchain=None)
+            decision = sustained_budget.evaluate(raw, measured, c, path)
+            self.assertEqual(decision["status"], "gap")
+            self.assertIn("power transition or non-nominal thermal history", decision["exclusions"])
+            sample[key] = saved
         for section, field, value in [("host","configuration","debug"), ("host","sourceState","dirty"),
                                       ("host","platform","iOS Simulator"), ("plan","diagnostics","sampled"),
                                       ("plan","diagnostics","detailed")]:
@@ -399,6 +445,8 @@ class SustainedTrialTests(unittest.TestCase):
         environment = dict(commit="a"*40, workingTreeDirty=False, hostOSBuild="A", architecture="arm64",
                            configuration="release")
         calls = []
+        variant = None
+        duplicate = str(uuid.uuid4())
 
         def launch(argv, **kwargs):
             self.assertEqual(argv[:2], [str(executable), "--sustained"])
@@ -413,10 +461,12 @@ class SustainedTrialTests(unittest.TestCase):
                 for row in raw["series"]["readings"]:
                     del row["depth"]
                     row.update(ageCount=0, processingCount=0, chunks=0)
-            if len(calls) == 5:
+            if variant == "revision":
                 raw["host"]["revision"] = "b"*40
+            if variant == "duplicate":
+                raw["trialID"] = duplicate
             sustained.write(Path(argv[-1]), raw)
-            return SimpleNamespace(returncode=0)
+            return SimpleNamespace(returncode=int(variant == "exit"))
 
         with (patch.object(sustained, "HOST", executable), patch.object(sustained, "ROOT", self.folder.resolve()),
               patch.object(sustained.ci, "environment", return_value=environment),
@@ -433,10 +483,12 @@ class SustainedTrialTests(unittest.TestCase):
             self.assertEqual(output["variation"]["cpps"]["processingP95NS"]["sampleSD"], 0)
             with self.assertRaises(FileExistsError):
                 sustained.run(args)
-            args.output = Path(".build/again")
-            with self.assertRaisesRegex(ValueError, "Mismatched"):
-                sustained.run(args)
-            self.assertFalse((self.folder / args.output / "summary.json").exists())
+            for variant, message in [("revision", "Mismatched runner"), ("duplicate", "Mismatched executable"),
+                                     ("exit", "Unexpected exit status")]:
+                args.output = Path(".build") / variant
+                with self.assertRaisesRegex(ValueError, message):
+                    sustained.run(args)
+                self.assertFalse((self.folder / args.output / "summary.json").exists())
 
     def test_runner_rejects_wrong_output_before_writing(self):
         (self.folder / ".build").mkdir()
