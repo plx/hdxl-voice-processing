@@ -111,8 +111,8 @@ python3 Tools/CPPS/benchmark.py allocation --shard h2-w3
 ```
 
 The twelve `h{2,5,10,30}-w{1,3,5}` groups each contain six primary cases; `variants`
-contains seventeen. CI runs every group. Timing disables allocator interposition;
-allocation uses the pinned interposer plus a mandatory positive allocation/ARC
+contains seventeen. CI runs every group. Timing disables allocator interposition.
+Allocation uses the pinned interposer plus a mandatory positive allocation/ARC
 control. All prepared Run heap-count/byte/object maxima must be zero, except the
 explicit OwnedDiagnostics rows. ARC traffic remains reported, not claimed absent.
 
