@@ -208,3 +208,50 @@ class AcquisitionFailureTests(unittest.TestCase):
                 self.assertEqual(len(observed["rawBaselineSHA256"]), 64)
                 self.assertIn("unavailable", log.read_text())
                 self.assertIn("rejected", log.read_text())
+
+
+class VoicePairTests(unittest.TestCase):
+    def test_real_worker_case_set_and_prepared_counts(self):
+        session, samples = sequence(2)
+        session["suite"] = "voice"
+        policy = gate.limits(gate.read(gate.POLICY))
+        for sample in samples.values():
+            sample["identity"]["workload"] = "shared typed results"
+            mode = sample["identity"]["instrumentation"]
+            raw, export = fixture(mode)
+            production, p99 = [], {}
+            cases = sorted(gate.voice.CASES)
+            if mode == "allocation":
+                cases.append(gate.voice.CONTROL)
+            for case in cases:
+                original = raw["results"][3 if case == gate.voice.CONTROL else 1]
+                metrics = copy.deepcopy(original)
+                for m in metrics:
+                    m["warmupIterations"] = 1
+                    histogram = m["statistics"]["histogram"]
+                    histogram["_totalCount"] = 10
+                    value = histogram["maxValue"]
+                    histogram["counts"][value] = 10
+                    metric, = m["metric"]
+                    p99[f"{case} - {gate.METRICS[metric]}"] = value
+                production.extend([dict(name=case, target=gate.voice.TARGET), metrics])
+            raw = dict(results=production)
+            data = gate.distributions(raw, p99, mode, "voice")
+            sample["distributions"] = data
+            with self.assertRaises(ValueError):
+                gate.distributions(dict(results=production[:-2]), p99, mode, "voice")
+        table = samples["allocation-00-head"]["distributions"]
+        table["VoiceSuite.Run.pair.full.filtered-harmonics"]["mallocCountTotal"]["maximum"] = 5000
+        table["VoiceSuite.Run.phase.warmHop.filtered-harmonics"]["retainCount"]["maximum"] = 38
+        report = gate.decision(session, samples, policy)
+        self.assertEqual((report["status"], len(report["timingComparisons"])), ("passed", 66))
+        self.assertEqual(len(report["processCounters"]), 66)
+        table["VoiceSuite.Run.phase.warmHop.filtered-harmonics"]["mallocCountTotal"]["maximum"] = 1
+        report = gate.decision(session, samples, policy)
+        self.assertEqual(report["status"], "failed")
+        self.assertEqual(report["invariantViolations"][0]["case"], "VoiceSuite.Run.phase.warmHop.filtered-harmonics")
+        for name, sample in samples.items():
+            if name.startswith("timing"):
+                sample["identity"]["workload"] = "different"
+        with self.assertRaisesRegex(ValueError, "scientific results"):
+            gate.decision(session, samples, policy)

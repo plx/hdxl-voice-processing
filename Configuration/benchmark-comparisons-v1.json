@@ -1,6 +1,8 @@
 {
   "schemaVersion": 1,
   "case": "Smoke.GainEnergy",
+  "voiceFixture": "filtered-harmonics",
+  "preparedVoicePhases": ["firstOutput", "warmHop", "warmPowerCepstrogram", "warmFromPower", "warmAggregation"],
   "unit": "1000 frames of 1024 Float64 samples",
   "relativeIncreasePercent": {
     "wallClock": {"p50": 10, "p95": 15, "p99": 20},

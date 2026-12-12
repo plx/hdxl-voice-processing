@@ -59,6 +59,8 @@ base=$(git rev-parse HEAD^1)
 head=$(git rev-parse HEAD)
 python3 Tools/Performance/paired.py "$base" "$head" --output .build/paired
 python3 Tools/Performance/regression.py replay .build/paired
+python3 Tools/Performance/paired.py "$base" "$head" --suite voice --output .build/paired-voice
+python3 Tools/Performance/regression.py replay .build/paired-voice
 ```
 
 For a repeatability control use the same commit twice. For an unpinned local observation
@@ -68,6 +70,15 @@ The controller creates two detached worktrees, checks both before and after meas
 and uses the same driver, release arguments and locked dependencies. Each mode has a separate
 scratch directory. Every pair runs base then head or head then base, alternating across
 repetitions. The default is two pairs per mode. Choose an even `--repeats` from 2 through 20.
+
+The optional `voice` suite measures the governed filtered-harmonics PCM through CPPS, core,
+full, separate spectra, two concurrent workers, and six CPPS phases. It compares every
+scientific result and recipe across both modes and revisions. Changes to those records require
+an explicit new series. One warmup precedes ten measurements per case, so p95 and p99 describe
+short-run extremes and cannot gate timing. Each prepared phase must have zero heap activity.
+ARC counts, cold setup, whole utterance and concurrent process counters are descriptive.
+The scheduled and manual workflow runs both suites in independent jobs. Each job compares
+its own pair on one host.
 
 The controller stages only the two already captured distributions under fresh framework names
 for each `baseline compare` and `baseline check`. The check uses Benchmark 1.38.0's default
@@ -89,7 +100,7 @@ Look at `timing`, `timingSignals` and `timingExclusions` even on a passing hoste
 
 ### Noise and approvals
 
-The gain case has relative review signals at 10%, 15% and 20% for p50, p95 and p99 respectively,
+Each gain and production case has relative review signals at 10%, 15% and 20% for p50, p95 and p99 respectively,
 for both wall and total CPU time. These are provisional investigation thresholds. No approved
 controlled baseline exists. [Absolute service budgets](../Configuration/performance-budget-v1.json)
 remain deferred. Never compare timing under an attached debugger, profiler or diagnostic backend
@@ -118,14 +129,14 @@ Device budget replacements separately follow the evidence chain in the measureme
 
 ### Deliberate regressions
 
-The [control patch](../Tools/Performance/Fixtures/slow-gain.patch) changes only the benchmark
+The [control patch](../Tools/Performance/slow-gain.patch) changes only the benchmark
 implementation. It allocates a new buffer for each frame and repeats the computation five
 times while preserving the output. Use a disposable worktree, never push the control commit.
 
 ```sh
 good=$(git rev-parse HEAD)
 git worktree add --detach .build/gain-control "$good"
-git -C .build/gain-control apply Tools/Performance/Fixtures/slow-gain.patch
+git -C .build/gain-control apply Tools/Performance/slow-gain.patch
 git -C .build/gain-control commit -am 'Local benchmark regression control'
 slow=$(git -C .build/gain-control rev-parse HEAD)
 git worktree remove .build/gain-control

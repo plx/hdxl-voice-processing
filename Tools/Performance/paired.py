@@ -16,7 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 import ci
-from Performance import regression
+from Performance import regression, voice_captures
 from Performance.records import sha
 
 
@@ -41,30 +41,38 @@ def clean(tree, commit):
 def capture(tree, session, row, destination):
     mode, commit = row["mode"], session["commits"][row["revision"]]
     clean(tree, commit)
-    source = tree / "Benchmarks/.build/artifacts" / mode / "run"
-    if source.exists() or destination.exists():
+    development = session["execution"] == "development"
+    if destination.exists():
         raise ValueError("Refusing to reuse a previous sample")
-    command = [sys.executable, str(ROOT / "Tools/benchmark.py"), mode, "--paired-source"]
-    if session["execution"] == "development":
-        command.append("--development-toolchain")
-    try:
-        subprocess.run(command, cwd=tree, check=True)
-    finally:
+    if session["suite"] == "voice":
+        voice_captures.capture(tree, mode, development, destination)
+    else:
+        source = tree / "Benchmarks/.build/artifacts" / mode / "run"
         if source.exists():
-            shutil.move(source, destination)
+            raise ValueError("Expected a fresh smoke output directory")
+        command = [sys.executable, str(ROOT / "Tools/benchmark.py"), mode, "--paired-source"]
+        if development:
+            command.append("--development-toolchain")
+        try:
+            subprocess.run(command, cwd=tree, check=True)
+        finally:
+            if source.exists():
+                shutil.move(source, destination)
     clean(tree, commit)
-    return regression.sample(destination, mode, commit, session["execution"])
+    return regression.sample(destination, mode, commit, session["execution"], session["suite"])
 
 
-def compare(tree, mode, folders, output):
+def compare(tree, mode, folders, output, suite):
     """The plugin may translate threshold exit codes 2 and 4 into SwiftPM exit 1."""
+    target = voice_captures.TARGET if suite == "voice" else "VoiceDSPBenchmarks"
     names = []
     for folder in folders:
-        raw = folder / "captured-baseline.json"
-        name = json.loads(raw.read_bytes())["baselineName"]
-        directory = tree / "Benchmarks/.benchmarkBaselines/VoiceDSPBenchmarks" / name
+        raw = (voice_captures.raw_bytes(folder) if suite == "voice"
+               else (folder / "captured-baseline.json").read_bytes())
+        name = json.loads(raw)["baselineName"]
+        directory = tree / "Benchmarks/.benchmarkBaselines" / target / name
         directory.mkdir(parents=True)
-        shutil.copyfile(raw, directory / "results.json")
+        (directory / "results.json").write_bytes(raw)
         names.append(name)
     common = ["swift", "package", "--package-path", "Benchmarks", "--scratch-path", f".build/{mode}",
               "--force-resolved-versions", "-c", "release"]
@@ -73,7 +81,7 @@ def compare(tree, mode, folders, output):
     commands = []
     for operation in ("compare", "check"):
         command = [*common, "--allow-writing-to-package-directory", "benchmark",
-                   "--target", "VoiceDSPBenchmarks", "baseline", operation, *names]
+                   "--target", target, "baseline", operation, *names]
         proc = subprocess.run(command, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, errors="replace")
         log = output.with_suffix("." + operation + ".log")
@@ -97,7 +105,7 @@ def measure(args, directory):
     driver = git("rev-parse", "HEAD")
     clean(ROOT, driver)
     execution = "development" if args.development_toolchain else "controlled" if args.controlled else "informational"
-    session = dict(schemaVersion=1, session=uuid.uuid4().hex, commits=commits, execution=execution,
+    session = dict(schemaVersion=1, session=uuid.uuid4().hex, commits=commits, execution=execution, suite=args.suite,
                    startedAtUTC=datetime.datetime.now(datetime.UTC).isoformat(),
                    driverCommit=driver, driverSHA256=regression.driver_identity(), policySHA256=sha(regression.POLICY),
                    repeats=args.repeats, order=regression.plan(args.repeats))
@@ -113,7 +121,7 @@ def measure(args, directory):
             if len(samples) == 2:
                 regression.match(samples["base"], samples["head"])
                 folders = [directory / (row["pair"] + "-" + role) for role in ("base", "head")]
-                compare(trees["head"], row["mode"], folders, directory / (row["pair"] + ".json"))
+                compare(trees["head"], row["mode"], folders, directory / (row["pair"] + ".json"), args.suite)
                 clean(trees["head"], commits["head"])
                 samples.clear()
     clean(ROOT, driver)
@@ -128,6 +136,7 @@ def main():
     parser.add_argument("base")
     parser.add_argument("head")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--suite", choices=("smoke", "voice"), default="smoke")
     parser.add_argument("--repeats", type=int, default=2)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--development-toolchain", action="store_true", help="Local observations with actual tool versions")

@@ -2,12 +2,13 @@
 import json
 import math
 from pathlib import Path
+import uuid
 
 
 def destination(output: Path) -> Path:
     directory = output.resolve() / "native-report"
     directory.mkdir()  # No reuse, even after a failed run.
-    return directory / "samples.json"
+    return directory / f"samples-{uuid.uuid4().hex}.json"
 
 
 def unique(items):

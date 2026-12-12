@@ -82,7 +82,7 @@ manual paired workflow builds both revisions in one read-only job.
 [Benchmark comparisons, eligibility and local replay](BenchmarkComparisons.md)
 
 Capture lifecycle, delivery, reference, synthetic and voice corpus tests write
-one exclusive `native-report/samples.json` in a fresh directory per invocation.
+one exclusive `native-report/samples-<run>.json` in a fresh directory per invocation.
 The original console log remains diagnostic. A missing, stale, duplicate or invalid
 report fails acquisition even if the Swift test process exited successfully.
 
