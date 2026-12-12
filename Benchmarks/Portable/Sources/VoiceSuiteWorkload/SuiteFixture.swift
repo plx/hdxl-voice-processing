@@ -172,16 +172,19 @@ public struct SuiteResult: Encodable, Equatable, Sendable {
 
     mutating func record(
         _ lane: String, _ value: Double?, at sample: Int64, status: String? = nil,
-        reason: UnavailabilityReason? = nil
+        reason: UnavailabilityReason? = nil, estimate: ScalarEstimate? = nil
     ) {
         lanes[lane, default: SuiteLane()].record(value, at: sample, status: status, reason: reason)
         conformance?.values[lane, default: []].append(
-            SuitePoint(sample: sample, value: value, status: status, reason: reason))
+            SuitePoint(
+                sample: sample, value: value, status: status, reason: reason,
+                quality: estimate.map(SuitePoint.Quality.init)))
     }
 
     mutating func record(_ lane: String, outcome: MeasurementOutcome, at sample: Int64) {
         switch outcome {
-        case .available(let estimate): record(lane, estimate.value, at: sample)
+        case .available(let estimate):
+            record(lane, estimate.value, at: sample, estimate: estimate)
         case .unavailable(let reason): record(lane, nil, at: sample, reason: reason)
         }
     }

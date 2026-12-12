@@ -10,7 +10,7 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(TOOLS))
-from Equivalence import compare, inputs, platforms, regressions
+from Equivalence import compare, inputs, platforms, receipts, regressions
 from AlgorithmSuite.replay import lane_digest
 
 
@@ -48,10 +48,175 @@ class AlgorithmEquivalenceTests(unittest.TestCase):
             edited["values"]["rms"][0] = change
             with self.assertRaises(ValueError):
                 compare.distribution(reference, edited, 16000)
-        shifted = dict(values={"rms": [dict(sample=6, value=3)]})
-        delta = compare.distribution(reference, shifted, 16000, different_input=True)["rms"]
+
+    def test_rounding_preserves_fixed_positions_but_can_move_speech_and_harmonic_windows(self):
+        def compare_rows(key, left, right):
+            return compare.distribution(dict(values={key:left}), dict(values={key:right}),
+                                        16000, different_input=True)[key]
+        fixed = [dict(sample=5, value=0), dict(sample=10, reason="insufficientData")]
+        shifted = [dict(sample=6, value=3), fixed[1]]
+        for key in ("rms", "frame.centroid", "formant1", "ltsf", "pulses"):
+            for changed in (shifted, fixed[::-1], fixed[:1]):
+                with self.assertRaisesRegex(ValueError, "source index|Count differs"):
+                    compare_rows(key, fixed, changed)
+            changed = [dict(sample=5, reason="silence"), fixed[1]]
+            self.assertIn("available -> unavailable.silence", compare_rows(key, fixed, changed))
+        delta = compare_rows("speechInterval", fixed, shifted[:1])
         self.assertEqual(delta["absent -> available"]["count"], 1)
         self.assertEqual(delta["available -> absent"]["count"], 1)
+        for key in ("h1h2", "correctedH1H2"):
+            self.assertIn("available -> absent", compare_rows(key, fixed, shifted))
+            with self.assertRaisesRegex(ValueError, "frame count"):
+                compare_rows(key, fixed, shifted[:1])
+
+    def test_spectral_receipts_reject_joint_omissions_bad_rows_and_wrong_widths(self):
+        sequence = dict(rows=[dict(start=0, count=2, status="measured"),
+                              dict(start=8, count=0, status="unavailable.insufficientData")],
+                        values=base64.b64encode(struct.pack("<2d", 1, 0.5)).decode())
+        readings = [dict(sample=0, value=1, status="measured"), dict(sample=8, reason="insufficientData")]
+        digest = receipts.spectral_digest(sequence)
+        report = dict(spectralRows=2, spectralVerification=dict(
+            spectrogram=digest, accumulationInput=digest, longTermSpectrum=digest),
+            conformance=dict(completions=[dict(sourceOffset=0),dict(sourceOffset=8)],
+                             values={"spectrogram": readings, "ltas": readings},
+                             spectra={"spectrogram": sequence, "ltas": deepcopy(sequence)}))
+        receipts.validate_spectra(report, 2, False)
+        receipts.validate_spectra(dict(report, spectralRows=4), 2, True)
+        for key in ("spectrogram", "ltas"):
+            for replacement in (dict(rows=[], values=""),
+                                dict(sequence, rows=[dict(sequence["rows"][0], start=1), *sequence["rows"][1:]]),
+                                dict(sequence, rows=[dict(sequence["rows"][0], status="noEnergy"), *sequence["rows"][1:]]),
+                                dict(sequence, values=base64.b64encode(struct.pack("<2d", 1, 0.6)).decode())):
+                bad = deepcopy(report)
+                bad["conformance"]["spectra"][key] = replacement
+                with self.assertRaises(ValueError):
+                    receipts.validate_spectra(bad, 2, False)
+        empty = dict(rows=[], values="")
+        with self.assertRaisesRegex(ValueError, "spectral frame count"):
+            compare.spectral_difference(empty, deepcopy(empty), transform_length=2)
+        with self.assertRaisesRegex(ValueError, "width"):
+            receipts.validate_spectra(report, 4, False)
+        for field in ("rows", "bins"):
+            bad = deepcopy(report)
+            bad["spectralVerification"]["longTermSpectrum"] = dict(digest, **{field: 0})
+            with self.assertRaisesRegex(ValueError, "digest"):
+                receipts.validate_spectra(bad, 2, False)
+
+    def test_quality_is_retained_even_when_a_scalar_does_not_move(self):
+        original = dict(sample=20, value=430, quality=dict(warnings=[], confidence=0.75))
+        def observed(row):
+            return dict(values={"formant1":[row]}, support={}, descriptors={}, nativeUnits={},
+                        candidates={}, landmarks=[], spectra={}, cycleAmplitudes=[], completions=[])
+        def report(row):
+            return dict(reference=dict(conformance=observed(row), perturbationCoverage=[]),
+                        fixture=dict(sampleRate=16000))
+        receipts.validate_quality("formant1", original)
+        for quality in (dict(warnings=["lowConfidence"],confidence=0.75), dict(warnings=[]),
+                        dict(warnings=[],confidence=0.7500000000000001)):
+            altered = dict(original, quality=quality)
+            with self.assertRaisesRegex(ValueError, "quality differs"):
+                compare.precision(report(original), report(altered))
+            group = compare.distribution(observed(original), observed(altered), 16000,
+                                         different_input=True)["formant1"]["available"]
+            self.assertEqual(group["maxAbsoluteError"], 0)
+            self.assertEqual(group["qualityChanges"], [dict(sample=20,native=original["quality"],rounded=quality)])
+        for invalid in (dict(value=1), dict(value=1, quality=dict(warnings=[], confidence=True)),
+                        dict(value=1, quality=dict(warnings=[], confidence=1.01)),
+                        dict(value=1, quality=dict(warnings=["unknown"])), dict(reason="silence", quality=dict(warnings=[]))):
+            with self.assertRaises(ValueError):
+                receipts.validate_quality("correctedH1H2", invalid)
+
+    def test_rounding_retains_cycle_coverage_by_region_even_when_it_does_not_change(self):
+        def report(accepted):
+            def counts(stage, names):
+                rejections = receipts.COMMON_REJECTIONS | receipts.REJECTION_FIELDS[stage]
+                return dict({name+"Count": 0 for name in names}, rejections=dict.fromkeys(rejections, 0))
+
+            jitter = counts("jitter", ["inputPeriod", "selectedPeriod", "acceptedPeriod", "meanPeriod",
+                                        "acceptedPair", "candidatePair", "acceptedRAPNeighborhood",
+                                        "candidateRAPNeighborhood", "acceptedPPQ5Neighborhood", "candidatePPQ5Neighborhood"])
+            shimmer = counts("shimmer", ["inputAmplitude", "selectedAmplitude", "acceptedAmplitude",
+                                         "positiveAmplitude", "zeroAmplitude", "normalizationAmplitude",
+                                         "acceptedPair", "candidatePair", "acceptedAPQ3Neighborhood",
+                                         "candidateAPQ3Neighborhood", "acceptedAPQ5Neighborhood", "candidateAPQ5Neighborhood",
+                                         "acceptedAPQ11Neighborhood", "candidateAPQ11Neighborhood"])
+            jitter.update(inputPeriodCount=21, selectedPeriodCount=21, candidatePairCount=20,
+                          acceptedPeriodCount=accepted, acceptedPairCount=max(0, accepted-1))
+            rows = [dict(sourceOffset=start, source={}, framing=dict(yin=dict(completeFrames=count)))
+                    for start, count in ((0, 1), (2222, 0))]
+            observed = dict(completions=rows, values={}, support={}, spectra={}, candidates={},
+                            landmarks=[], cycleAmplitudes=[])
+            coverage = [dict(startSample=0, jitter=jitter, shimmer=shimmer)]
+            return dict(reference=dict(conformance=observed, perturbationCoverage=coverage, omittedPulseRegions=1),
+                        fixture=dict(sampleRate=16000, pcmSHA256=str(accepted)),
+                        recipe=dict(extensions=dict(pulses=dict(maximumPeriodSeconds=0.02))))
+
+        original, rounded = report(0), report(19)
+        for other in (deepcopy(original), rounded):
+            assigned, omitted = compare.quantization(original, other)["perturbationCoverage"]
+            self.assertEqual(assigned, dict(epoch=0, sourceStart=0,
+                                            native=original["reference"]["perturbationCoverage"][0],
+                                            rounded=other["reference"]["perturbationCoverage"][0]))
+            self.assertEqual(omitted, dict(epoch=1, sourceStart=2222, native=None, rounded=None))
+        record, = rounded["reference"]["perturbationCoverage"]
+        for replacement in ([], [record, record], [dict(record, startSample=2222)]):
+            bad = deepcopy(rounded)
+            bad["reference"]["perturbationCoverage"] = replacement
+            with self.assertRaisesRegex(ValueError, "cycle coverage"):
+                compare.quantization(original, bad)
+        for stage, field in (("jitter","acceptedPairCount"), ("shimmer","acceptedAPQ11NeighborhoodCount"),
+                             ("shimmer","positiveAmplitudeCount"), ("jitter","rejections")):
+            bad = deepcopy(rounded)
+            del bad["reference"]["perturbationCoverage"][0][stage][field]
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                compare.quantization(original, bad)
+
+    def test_emitted_frames_count_once_per_algorithm_and_epoch_including_partial_tails(self):
+        def row(epoch, status):
+            outcome = dict(status=status, estimate=dict(value=0)) if status == "available" else dict(status=status)
+            return dict(epoch=epoch, dependencyStart=0, outcome=outcome)
+        measured, tail = row(0,"available"), row(0,"unavailable")
+        value, unavailable = dict(sample=0, value=0), dict(sample=0)
+        frames = [measured, tail, row(1,"unavailable")]
+        records = [dict(emittedFrames=n, cpps=dict(frames=n, available=n-1), framing={}) for n in (2,1)]
+        observations = dict(support={"cpps.cpp": frames, "cpps.cpps": frames}, completions=records,
+                            values=dict(cpps=[value, unavailable, unavailable]))
+        receipts.validate_completions(observations, "cpps")
+        with self.assertRaisesRegex(ValueError, "CPPS scalar"):
+            receipts.validate_completions(dict(observations, values=dict(cpps=[unavailable]*3)), "cpps")
+        for updates in (dict(emittedFrames=1), dict(emittedFrames=True), dict(framing={"yin": {}}),
+                        dict(cpps=dict(frames=1, available=1)), dict(cpps=dict(frames=2, available=2))):
+            changed = deepcopy(observations)
+            changed["completions"][0].update(updates)
+            with self.assertRaises(ValueError):
+                receipts.validate_completions(changed, "cpps")
+        counts = {"levels.rms":11, "yin.fundamentalFrequency":9, "swipePrime.fundamentalFrequency":1,
+                  "hnr.harmonicToNoiseRatio":2, "cpps.cpps":4}
+        support = {key:[measured]*(n-1)+[tail] for key,n in counts.items()}
+        framing = {k.split(".")[0]:dict(source={},completeFrames=n-1,disposition="unavailablePartial",cancelled=False)
+                   for k,n in counts.items() if not k.startswith("cpps.")}
+        record = dict(source={}, framing=framing, emittedFrames=27, cpps=dict(frames=4, available=3),
+                      hnrAvailableFrames=1, hnrUnavailableFrames=1)
+        values = dict(cpps=[value]*3+[unavailable])
+        receipts.validate_completions(dict(support=support, values=values, completions=[record]), "full")
+        for updates in (dict(emittedFrames=1), dict(hnrUnavailableFrames=0)):
+            with self.assertRaises(ValueError):
+                receipts.validate_completions(dict(support=support, values=values, completions=[dict(record, **updates)]), "full")
+        framing["swipePrime"]["disposition"] = "discardedPartial"
+        with self.assertRaisesRegex(ValueError, "Framing completion"):
+            receipts.validate_completions(dict(support=support, values=values, completions=[record]), "full")
+
+    def test_continuity_cannot_reuse_a_gap_epoch_for_the_new_acquisition(self):
+        prior = [dict(streamID="stream",sequence=i) for i in range(3)]
+        source = dict(epoch=prior[1], startSample=0, sampleCount=0, sampleRate=44100)
+        origin = dict(source=source, continuityEpoch=dict(streamID="stream",sequence=3))
+        report = dict(gaps=[1,1600], priorContinuityEpochs=prior, routeOrigin=origin, routeSampleRate=44100)
+        receipts.validate_route(report)
+        for epoch in prior:
+            with self.assertRaisesRegex(ValueError, "continuity epoch"):
+                receipts.validate_route(dict(report, routeOrigin=dict(origin, continuityEpoch=epoch)))
+        with self.assertRaisesRegex(ValueError, "acquisition origin"):
+            receipts.validate_route(dict(report, routeOrigin=dict(origin, source=dict(source,epoch=prior[2]))))
 
     def test_platform_fft_roundoff_retains_native_summaries_and_exact_grid(self):
         # Swift's one-sample fixture emits an unavailable final row with no bins.

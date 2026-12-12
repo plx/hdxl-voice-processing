@@ -10,6 +10,8 @@ public struct ContinuityReceipt: Encodable, Sendable {
     public let heapSamples: [HeapSample]
     public let allowedWarmHeapRangeBytes: Int
     public let gaps: [Int]
+    public let priorContinuityEpochs: [StreamEpoch]
+    public let routeOrigin: AnalysisScheduleOrigin
     public let rejectedInputs: [String]
     public let routeSampleRate: Int
     public let routeSchedule: ProfileIdentity
@@ -138,6 +140,7 @@ private func verify<S: BinaryFloatingPoint & Sendable>(
     let gaps = [1, rate / 10]
     var start = received
     var continuity = stream
+    var priorEpochs = [first.continuityEpoch]
     for missing in gaps {
         let end = start + Int64(missing)
         continuity = try continuity.successor()
@@ -159,17 +162,21 @@ private func verify<S: BinaryFloatingPoint & Sendable>(
         let independent = try fresh.finish { expected.append($0) }
         let repeated = try worker.finish { _ in invalidEmissions += 1 }
         guard !actual.isEmpty, actual == expected, complete == independent, repeated == complete,
+            complete.origin == after, !priorEpochs.contains(continuity),
             invalidEmissions == 0,
             actual.allSatisfy({
                 $0.origin.continuityEpoch == continuity && $0.timing.source.startSample >= end
             }),
             worker.preparedBufferBytes == bytes
         else { throw SuiteError.mismatch("History or final edge crossed a gap") }
+        priorEpochs.append(complete.origin.continuityEpoch)
         start = end + Int64(silence.count)
     }
     let hz = Int(route.inputFormat.sampleRate)
+    // Gaps advanced the analysis clock independently of the acquisition token.
+    let routeOrigin = try origin(nextRoute, continuity.successor(), 0, hz)
     let switched = try PreparedAnalysisSchedule<S>(
-        profile: route, origin: origin(nextRoute, nextRoute, 0, hz),
+        profile: route, origin: routeOrigin,
         mode: .finite, expectedSampleCount: Int64(hz / 8))
     var routeFrames: [ScheduledFrame] = []
     try append([S](repeating: 0, count: hz / 8), to: switched, at: 0, epoch: nextRoute, rate: hz) {
@@ -177,15 +184,21 @@ private func verify<S: BinaryFloatingPoint & Sendable>(
     }
     let routeEnd = try switched.finish { routeFrames.append($0) }
     let routeID = try route.identity()
-    guard routeEnd.observedSource.sampleRate == Double(hz),
-        routeEnd.observedSource.epoch == nextRoute,
-        !routeFrames.isEmpty,
-        routeFrames.allSatisfy({ $0.schedule == routeID && $0.origin.continuityEpoch == nextRoute })
+    guard !priorEpochs.contains(routeOrigin.continuityEpoch), switched.origin == routeOrigin,
+        routeEnd.origin == routeOrigin, routeEnd.schedule == routeID,
+        routeEnd.observedSource.sampleRate == Double(hz),
+        routeEnd.observedSource.epoch == nextRoute, routeEnd.observedSource.startSample == 0,
+        routeEnd.observedSource.sampleCount == Int64(hz / 8),
+        !routeFrames.isEmpty, routeEnd.emittedFrames == UInt64(routeFrames.count),
+        routeFrames.allSatisfy({
+            $0.schedule == routeID && $0.origin == routeOrigin
+                && $0.timing.source.epoch == nextRoute && $0.timing.source.sampleRate == Double(hz)
+        })
     else { throw SuiteError.mismatch("Route or profile identity was lost") }
     return try ContinuityReceipt(
         schedule: profile.identity(), observedSamples: Int(received), observedFrames: observed,
         preparedBufferBytes: bytes, heapSamples: heapSamples, allowedWarmHeapRangeBytes: heapSlack,
-        gaps: gaps,
+        gaps: gaps, priorContinuityEpochs: priorEpochs, routeOrigin: routeEnd.origin,
         rejectedInputs: [
             "nan", "infinity", "unannounced-gap", "unannounced-sample-rate", "unannounced-epoch",
         ],

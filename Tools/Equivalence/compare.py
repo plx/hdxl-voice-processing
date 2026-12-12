@@ -1,18 +1,12 @@
 """Compare per-observation contracts before applying any numerical precision budget."""
-from array import array
-import base64
 from bisect import bisect_left
 from collections import Counter
 import hashlib
 import math
-import sys
 
+from Equivalence.receipts import (coverage_by_region, require, status, unpack_bins, validate_completions,
+                                  validate_quality, validate_spectra)
 from Reference.common import canonical
-
-
-def require(condition, message):
-    if not condition:
-        raise ValueError(message)
 
 
 def lanes(composition, ranks):
@@ -29,11 +23,6 @@ def lanes(composition, ranks):
         expected.update(f"{source}.{metric}" for source in ("frame", "ltas") for metric in
                         ("centroid", "spread", "flatness", "rollOff", "slope", "bandEnergyRatio"))
     return expected
-
-
-def status(row):
-    tag = row.get("status", "available" if "value" in row else "unavailable")
-    return tag + ("." + row["reason"] if "reason" in row else "")
 
 
 def sample_is_acquired(lane, sample, spans):
@@ -81,6 +70,8 @@ def validate(report, item, composition, platform, architecture):
     require(hashlib.sha256(canonical(recipe["schedule"])).hexdigest() == recipe["scheduleIdentity"]["sha256"],
             "Schedule provenance differs")
     ext = recipe.get("extensions")
+    require(composition in ("cpps", "core", "full", "separateSpectra")
+            and bool(ext) == (composition in ("full", "separateSpectra")), "Unexpected enabled composition")
     expected = lanes(composition, ext["harmonics"]["formants"]["order"] // 2 if ext else 0)
     observed = r["conformance"]
     require(expected == r["lanes"].keys() == observed["values"].keys(), "Incomplete numerical metric coverage")
@@ -108,6 +99,8 @@ def validate(report, item, composition, platform, architecture):
         require(all(sample_is_acquired(key, row["sample"], spans) and
                     ("value" not in row or math.isfinite(row["value"])) for row in rows),
                 f"Nonfinite value or timestamp outside acquisition: {key}")
+        for row in rows:
+            validate_quality(key, row)
     units = {"cpps.cpp": "decibelsRatio", "cpps.cpps": "decibelsRatio"}
     if composition != "cpps":
         units.update({"levels.meanSquare":"normalizedSquaredAmplitude", "levels.rms":"normalizedAmplitude",
@@ -133,6 +126,7 @@ def validate(report, item, composition, platform, architecture):
                     and 0 <= source["startSample"] <= source["startSample"] + source["sampleCount"] <= n
                     and 0 <= metric["includedSampleCount"] <= source["sampleCount"] and metric["effectiveDelaySeconds"] >= 0,
                     f"Invalid exported measurement timing: {key}")
+    validate_completions(observed, composition)
     validate_candidates(observed["candidates"], observed["support"], composition, bool(ext))
     if ext:
         typed_keys = {k for k in expected if k.startswith(("frame.", "ltas."))}
@@ -152,11 +146,23 @@ def validate(report, item, composition, platform, architecture):
                 require(key in ("h1h2", "correctedH1H2"), "Unknown native unit lane")
                 expected_unit = "decibelsRatio"
             require(unit == expected_unit, f"Unexpected unit {unit} for {key}")
-        require(observed["spectra"].keys() == {"spectrogram", "ltas"} and r["spectralVerification"]["spectrogram"]
-                == r["spectralVerification"]["accumulationInput"], "Incomplete shared-transform verification")
-        require(len(r["perturbationCoverage"]) + r["omittedPulseRegions"] == len(spans), "Missing cycle coverage")
+        validate_spectra(r, ext["layout"]["spectrum"]["transform"]["length"], composition == "separateSpectra")
+        coverage_by_region(r)
+        # A pitch-dependent fit can move within its YIN observation, even for an
+        # unavailable result. The corrected result keeps the original placement.
+        harmonic = observed["values"]["h1h2"]
+        pitch = observed["support"]["yin.fundamentalFrequency"]
+        require(len(harmonic) == len(pitch) and all(
+            w["windowStart"] <= v["sample"] < w["windowStart"] + w["windowCount"]
+            for v, w in zip(harmonic, pitch)) and
+            [v["sample"] for v in harmonic] == [v["sample"] for v in observed["values"]["correctedH1H2"]],
+            "Harmonic estimates do not belong to their pitch windows")
         require([(a["sourceStart"], a["pulse"]) for a in observed["cycleAmplitudes"]] ==
                 [(p["sourceStart"], p["index"]) for p in observed["landmarks"]], "Missing cycle amplitude outcome")
+    else:
+        require(not observed["spectra"] and not r["spectralRows"] and "spectralVerification" not in r
+                and not r["perturbationCoverage"] and not r["omittedPulseRegions"],
+                "Disabled extensions emitted results")
     return dict(epochs=r["epochs"], acquiredSamples=r["analyzedSamples"], metrics=len(expected),
                 profile=recipe["scheduleIdentity"]["sha256"], validities={k: v["statusCounts"] for k,v in r["lanes"].items()})
 
@@ -175,11 +181,12 @@ def scalar_budget(metric, nyquist):
 def distribution(left, right, rate, *, different_input=False):
     """Accumulate worst differences by metric and status; positions and status tags never use a tolerance."""
     differences = {}
+    require(left["values"].keys() == right["values"].keys(), "Scalar metric set differs")
     for key, aa in left["values"].items():
         bb = right["values"][key]
-        if different_input:
-            # Signal-dependent interval edges can move. Align by sample and occurrence
-            # within that sample (e.g. multiple intervals); never zip shifted observations.
+        if different_input and key == "speechInterval":
+            # Only LTSF speech segmentation can move its interval boundaries.
+            # Pulse landmarks have their own epoch-local matcher below.
             def indexed(rows):
                 visits = Counter()
                 result = {}
@@ -190,18 +197,30 @@ def distribution(left, right, rate, *, different_input=False):
                 return result
             a, b = indexed(aa), indexed(bb)
             aligned = [(a.get(k), b.get(k)) for k in sorted(a.keys() | b.keys())]
+        elif different_input and key in ("h1h2", "correctedH1H2"):
+            # Associate by parent YIN frame. Never pair one frame's shifted
+            # fit with another frame that happens to have the same start.
+            require(len(aa) == len(bb), f"Harmonic frame count differs: {key}")
+            aligned = (pair for a, b in zip(aa, bb)
+                       for pair in ([(a, b)] if a["sample"] == b["sample"] else [(a, None), (None, b)]))
         else:
             require(len(aa) == len(bb), f"Count differs: {key}")
+            require(all(a["sample"] == b["sample"] for a, b in zip(aa, bb)),
+                    f"Fixed source index differs: {key}")
             aligned = zip(aa, bb)
         groups = {}
         for x, y in aligned:
             first, second = status(x) if x else "absent", status(y) if y else "absent"
             if not different_input:
-                require(x["sample"] == y["sample"] and first == second and ("value" in x) == ("value" in y),
+                require(first == second and ("value" in x) == ("value" in y),
                         f"Status or source index differs: {key} at {x['sample']}")
+                require(x.get("quality") == y.get("quality"), f"Estimate quality differs: {key} at {x['sample']}")
             group = first if first == second else first + " -> " + second
             row = groups.setdefault(group, dict(count=0, maxAbsoluteError=0, worstSourceSample=None))
             row["count"] += 1
+            if x and y and x.get("quality") != y.get("quality"):
+                row.setdefault("qualityChanges", []).append(
+                    dict(sample=x["sample"], native=x.get("quality"), rounded=y.get("quality")))
             if x and y and "value" in x and "value" in y:
                 delta = abs(x["value"] - y["value"])
                 if delta > row["maxAbsoluteError"]:
@@ -213,22 +232,11 @@ def distribution(left, right, rate, *, different_input=False):
     return differences
 
 
-def unpack_bins(sequence):
-    values = array("d")
-    values.frombytes(base64.b64decode(sequence["values"], validate=True))
-    if sys.byteorder != "little":
-        values.byteswap()
-    require(all(type(r["count"]) is int and r["count"] >= 0 for r in sequence["rows"]), "Invalid spectral row size")
-    require(all(math.isfinite(v) and v >= 0 for v in values), "Nonfinite or negative spectral power")
-    require(sum(r["count"] for r in sequence["rows"]) == len(values), "Spectral row lengths differ")
-    return values
-
-
 def spectral_difference(a, b, *, transform_length=None):
     """Compare matching frequency bins. A transform length enables the identical-PCM budget."""
     x, y = unpack_bins(a), unpack_bins(b)
     left_rows, right_rows = a["rows"], b["rows"]
-    require(len(left_rows) == len(right_rows), "Spectral frame count changed")
+    require(left_rows and len(left_rows) == len(right_rows), "Missing or changed spectral frame count")
     left_offset = right_offset = compared = 0
     maximum = 0
     worst_sample = worst_bin = None
@@ -382,9 +390,18 @@ def quantization(native, widened):
     """These representations encode different input samples. Preserve the measured differences."""
     x, y = (item["reference"]["conformance"] for item in (native, widened))
     extensions = native["recipe"].get("extensions")
+    coverage = []
+    if extensions:
+        a, b = (coverage_by_region(item["reference"]) for item in (native, widened))
+        for epoch, (original, rounded) in enumerate(zip(x["completions"], y["completions"], strict=True)):
+            start = original["sourceOffset"]
+            require(start == rounded["sourceOffset"] and original["source"] == rounded["source"]
+                    and (start in a) == (start in b), "Input rounding changed the acquired perturbation region")
+            coverage.append(dict(epoch=epoch, sourceStart=start, native=a.get(start), rounded=b.get(start)))
     return dict(nativePCMSHA256=native["fixture"]["pcmSHA256"], widenedPCMSHA256=widened["fixture"]["pcmSHA256"],
                 scalars=distribution(x, y, native["fixture"]["sampleRate"], different_input=True),
                 changedSupport=quantized_support(x, y),
+                perturbationCoverage=coverage,
                 spectra={k: spectral_difference(v, y["spectra"][k]) for k,v in x["spectra"].items()},
                 differingCandidateCounts={k: sum(a["count"] != b["count"] for a, b in zip(v, y["candidates"][k], strict=True))
                                           for k,v in x["candidates"].items()},

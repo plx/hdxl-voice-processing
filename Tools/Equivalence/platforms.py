@@ -1,9 +1,6 @@
 """Compare native results on the two arm64 targets, including each target's own fingerprints."""
-import base64
-from itertools import islice
-import struct
-
-from AlgorithmSuite.replay import MASK, lane_digest
+from AlgorithmSuite.replay import lane_digest
+from Equivalence.receipts import spectral_digest
 from Equivalence.compare import distribution, require, scalar_budget, spectral_difference
 
 
@@ -22,29 +19,6 @@ def exact(left, right, path):
         for index, (first, second) in enumerate(zip(left, right)):
             exact(first, second, f"{path}[{index}]")
     raise ValueError(f"Platform mismatch at {path}")
-
-
-def spectral_digest(sequence):
-    """Reconstruct the Swift worker's ordered digest from its published little-endian bins."""
-    words = (word for word, in struct.iter_unpack("<Q", base64.b64decode(sequence["values"], validate=True)))
-    fingerprint = 14695981039346656037
-    count = 0
-    for row in sequence["rows"]:
-        label = row["status"]
-        if label in ("measured", "noEnergy"):
-            status = [1 if label == "measured" else 2]
-        else:
-            require(label.startswith("unavailable."), "Unknown native spectral status")
-            reason = label.removeprefix("unavailable.").encode()
-            status = [3, len(reason), *reason]
-        for word in (row["start"], *status, row["count"]):
-            fingerprint = (fingerprint ^ word) * 1099511628211 & MASK
-        for word in islice(words, row["count"]):
-            fingerprint = (fingerprint ^ word) * 1099511628211 & MASK
-            count += 1
-    require(next(words, None) is None and count == sum(row["count"] for row in sequence["rows"]),
-            "Native spectral digest has the wrong number of bins")
-    return dict(rows=len(sequence["rows"]), bins=count, fingerprint=fingerprint)
 
 
 def compare_platforms(mac, ios):

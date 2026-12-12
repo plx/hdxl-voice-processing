@@ -4,8 +4,10 @@ import argparse
 from contextlib import ExitStack
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import platform
+import signal
 import subprocess
 import struct
 import sys
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from Equivalence.inputs import ROOT, prepare, read
 from Equivalence.compare import check_compositions, composition_signature, precision, quantization, require, validate
 from Equivalence.platforms import compare_platforms
+from Equivalence.receipts import validate_route
 import ci
 from Capture.ios_host import ensure_runtime
 sys.path.append(str(ROOT / "Tools/Performance"))
@@ -44,12 +47,28 @@ def build(target, scratch):
     return Path(binary_dir) / "AlgorithmConformance"
 
 
-def exercise(prefix, inputs, item, composition, temporary, target):
-    path = temporary / (target + ".json")
+def worker(command, path):
+    """Allow a full minute of source audio, with per-invocation bounds inside the two-hour shard."""
     path.unlink(missing_ok=True)
-    subprocess.run([*prefix, inputs, item["name"], composition, path], check=True, cwd=ROOT)
+    with subprocess.Popen([*command, path], cwd=ROOT, start_new_session=True) as child:
+        try:
+            code = child.wait(timeout=25 * 60)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(child.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            raise
+        if code:
+            raise subprocess.CalledProcessError(code, child.args)
+    require(0 < path.stat().st_size <= 512 * 1024**2, "Missing or oversized native report")
     result = read(path)
     path.unlink()
+    return result
+
+
+def exercise(prefix, inputs, item, composition, temporary, target):
+    result = worker([*prefix, inputs, item["name"], composition], temporary / (target + ".json"))
     validate(result, item, composition, "macOS" if target == "mac" else "iOS Simulator", platform.machine())
     return result
 
@@ -79,6 +98,8 @@ def compare_case(targets, inputs, items, composition, temporary):
                       pcmSHA256=v["pcmSHA256"], precision=v["precision"], profile=host[v["representation"]]["recipe"]["scheduleIdentity"],
                       recipe=host[v["representation"]]["recipe"],
                       completions=host[v["representation"]]["reference"]["conformance"]["completions"],
+                      perturbationCoverage=host[v["representation"]]["reference"]["perturbationCoverage"],
+                      omittedPulseRegions=host[v["representation"]]["reference"]["omittedPulseRegions"],
                       cycleAmplitudes=len(host[v["representation"]]["reference"]["conformance"]["cycleAmplitudes"]),
                       epochs=host[v["representation"]]["reference"]["epochs"],
                       analyzedSamples=host[v["representation"]]["reference"]["analyzedSamples"]) for v in items},
@@ -95,6 +116,10 @@ def compare_case(targets, inputs, items, composition, temporary):
                 and native["support"][key][1]["windowStart"] == rounded["support"][key][1]["windowStart"]
                 and native["support"][key][1]["dependencyCount"] < rounded["support"][key][1]["dependencyCount"],
                 "The silence-boundary fixture did not exercise a rounding-dependent change in tracker memory")
+        region, = result["sourceQuantization"]["perturbationCoverage"]
+        require([(region[k]["jitter"]["acceptedPeriodCount"], region[k]["jitter"]["acceptedPairCount"])
+                 for k in ("native", "rounded")] == [(0, 0), (19, 18)],
+                "The silence-boundary fixture did not retain the expected jitter denominator change")
     if items[0]["pair"] in COMPOSITION_CONTROLS:
         result["compositionSignatures"] = {key: composition_signature(run["reference"]) for key, run in host.items()}
     return result
@@ -105,20 +130,19 @@ def continuity_targets(targets, inputs, temporary):
     for precision_name in ("float32", "float64"):
         pair = {}
         for target, prefix in targets.items():
-            path = temporary / "continuity.json"
-            path.unlink(missing_ok=True)
-            subprocess.run([*prefix, "continuity", inputs, "harmonic-low." + precision_name,
-                            "corpus-bl01-vowel-a." + precision_name, path], check=True)
-            evidence = read(path)
+            evidence = worker([*prefix, "continuity", inputs, "harmonic-low." + precision_name,
+                               "corpus-bl01-vowel-a." + precision_name], temporary / "continuity.json")
             r = evidence["result"]
             require(evidence["execution"]["platform"] == ("macOS" if target == "mac" else "iOS Simulator")
                     and r["observedSamples"] == 960000 and r["observedFrames"] > 0 and r["gaps"] == [1, 1600]
                     and r["routeSampleRate"] == 44100 and r["routeSchedule"] != r["schedule"]
                     and r["rejectedInputs"] == ["nan", "infinity", "unannounced-gap", "unannounced-sample-rate", "unannounced-epoch"]
                     and len(r["heapSamples"]) == 6 and r["preparedBufferBytes"] > 0, "Incomplete continuity evidence")
+            validate_route(r)
             pair[target] = evidence
         if "ios" in targets:
-            for key in ("schedule", "routeSchedule", "observedFrames", "observedSamples"):
+            for key in ("schedule", "routeSchedule", "observedFrames", "observedSamples",
+                        "priorContinuityEpochs", "routeOrigin"):
                 require(pair["mac"]["result"][key] == pair["ios"]["result"][key],
                         f"Platform continuity mismatch: {key}")
         results[precision_name] = pair

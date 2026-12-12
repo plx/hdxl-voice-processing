@@ -22,10 +22,23 @@ public struct SuitePartition: Sendable {
 }
 
 public struct SuitePoint: Encodable, Equatable, Sendable {
+    /// Only MeasurementOutcome lanes supply this metadata. An empty warning list
+    /// is an observed result, distinct from a lane with no scalar estimate.
+    public struct Quality: Encodable, Equatable, Sendable {
+        public let warnings: [MeasurementWarning]
+        public let confidence: Double?
+
+        init(_ estimate: ScalarEstimate) {
+            warnings = estimate.warnings
+            confidence = estimate.confidence
+        }
+    }
+
     public let sample: Int64
     public let value: Double?
     public let status: String?
     public let reason: UnavailabilityReason?
+    public let quality: Quality?
 }
 
 /// Preserve the support of the reported measurement separately from its complete
