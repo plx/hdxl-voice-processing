@@ -16,17 +16,39 @@
         }
 
         public var body: some View {
+            ReplayContent(workspace: workspace, command: command)
+                .id(ObjectIdentifier(workspace))
+        }
+    }
+
+    private struct ReplayContent: View {
+        let workspace: ReplayWorkspace
+        let command: ReplayComparisonView.Command
+        @State private var draft: Double?
+
+        private func cursor(_ side: ReplaySide) -> SourceInterval? {
+            guard let draft,
+                let preview = try? workspace.playback.clip.cursor(
+                    atOffset: Int64(draft.rounded()))
+            else { return workspace.cursor(on: side) }
+            if side == workspace.active { return preview }
+            return side == .primary
+                ? workspace.link?.toPrimary(preview) : workspace.link?.toSecondary(preview)
+        }
+
+        var body: some View {
             VStack(alignment: .leading, spacing: 16) {
-                ReplayControls(workspace: workspace, command: command)
-                    .id(ObjectIdentifier(workspace))
+                ReplayControls(workspace: workspace, command: command, draft: $draft)
                 ReplayLaneView(
                     lane: workspace.primary, side: .primary,
-                    cursor: workspace.cursor(on: .primary), link: workspace.link)
+                    cursor: cursor(.primary), link: workspace.link,
+                    waveformScale: workspace.waveformScale)
                 if let secondary = workspace.secondary {
                     Divider()
                     ReplayLaneView(
                         lane: secondary, side: .secondary,
-                        cursor: workspace.cursor(on: .secondary), link: workspace.link)
+                        cursor: cursor(.secondary), link: workspace.link,
+                        waveformScale: workspace.waveformScale)
                     comparison(secondary)
                 }
             }
@@ -82,7 +104,7 @@
         @State private var start: SourceInterval?
         @State private var first: SourceInterval?
         @State private var second: SourceInterval?
-        @State private var draft: Double?
+        @Binding var draft: Double?
         @State private var editing = false
         @State private var problem: String?
 
@@ -97,11 +119,17 @@
                     .font(.headline).accessibilityAddTraits(.isHeader)
                 transport
                 seek
-                selection
-                if let link = workspace.link { alignment(link) }
+                Group {
+                    selection
+                    if let link = workspace.link { alignment(link) }
+                }
+                .disabled(draft != nil)
                 if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
             }
             .buttonBorderShape(.capsule)
+            #if os(iOS)
+                .buttonStyle(.bordered)
+            #endif
         }
 
         private var transport: some View {
@@ -119,37 +147,44 @@
             .keyboardShortcut(.space, modifiers: .option)
             Button("Restart", systemImage: "backward.end.fill") { send(.restart) }
             Button("Stop", systemImage: "stop.fill") { send(.stop) }
-            Picker(
-                "Speed", selection: Binding(get: { playback.rate }, set: { send(.rate($0)) })
-            ) {
-                ForEach(ReplayRate.allCases, id: \.self) { rate in
-                    Text("\(rate.rawValue.formatted())×").tag(rate)
+            #if os(macOS)
+                Picker(
+                    "Speed", selection: Binding(get: { playback.rate }, set: { send(.rate($0)) })
+                ) {
+                    ForEach(ReplayRate.allCases, id: \.self) { rate in
+                        Text("\(rate.rawValue.formatted())×").tag(rate)
+                    }
                 }
-            }
-            .fixedSize()
+                .fixedSize()
+            #endif
         }
 
         @ViewBuilder private var seek: some View {
             let value = draft ?? Double(offset)
             let total = clip.source.sampleCount
-            Slider(
-                value: Binding(
-                    get: { value },
-                    set: { next in
-                        if editing { draft = next } else { seek(to: Int64(next.rounded())) }
-                    }),
-                in: 0...Double(total)
-            ) {
-                Text("Seek by source frame")
-            } onEditingChanged: { changing in
-                editing = changing
-                if !changing, let draft {
-                    self.draft = nil
-                    seek(to: Int64(draft.rounded()))
+            #if os(iOS)
+                ReplaySpeedButtons(rate: playback.rate) { send(.rate($0)) }
+                ReplayScrubber(offset: offset, total: total, draft: $draft) { seek(to: $0) }
+            #else
+                Slider(
+                    value: Binding(
+                        get: { value },
+                        set: { next in
+                            if editing { draft = next } else { seek(to: Int64(next.rounded())) }
+                        }),
+                    in: 0...Double(total)
+                ) {
+                    Text("Seek by source frame")
+                } onEditingChanged: { changing in
+                    editing = changing
+                    if !changing, let draft {
+                        self.draft = nil
+                        seek(to: Int64(draft.rounded()))
+                    }
                 }
-            }
-            .accessibilityValue("Frame \(Int64(value.rounded())) of \(total)")
-            .labelsHidden()
+                .accessibilityValue("Frame \(Int64(value.rounded())) of \(total)")
+                .labelsHidden()
+            #endif
             HStack {
                 Button("Previous frame", systemImage: "chevron.backward") {
                     seek(to: max(offset - 1, 0))
@@ -168,6 +203,8 @@
                 .disabled(offset == total)
                 .keyboardShortcut(.rightArrow, modifiers: .option)
             }
+            .disabled(draft != nil)
+            if draft != nil { Text("Seek preview · release to move playback").font(.caption) }
         }
 
         @ViewBuilder private var selection: some View {
@@ -275,6 +312,90 @@
             }
         }
     }
+
+    #if os(iOS)
+        // Keep rate and frame controls available in rendered SwiftUI snapshots
+        // as well as on screen. A drag updates the inspection cursor only.
+        private struct ReplaySpeedButtons: View {
+            let rate: ReplayRate
+            let change: (ReplayRate) -> Void
+
+            var body: some View {
+                ViewThatFits(in: .horizontal) {
+                    HStack { choices }
+                    VStack(alignment: .leading) { choices }
+                }
+            }
+
+            @ViewBuilder private var choices: some View {
+                Text("Speed")
+                ForEach(ReplayRate.allCases, id: \.self) { value in
+                    Button {
+                        change(value)
+                    } label: {
+                        HStack {
+                            if rate == value { Image(systemName: "checkmark") }
+                            Text("\(value.rawValue.formatted())×")
+                        }
+                    }
+                    .accessibilityLabel("Playback speed \(value.rawValue.formatted()) times")
+                    .accessibilityAddTraits(rate == value ? [.isSelected] : [])
+                }
+            }
+        }
+
+        private struct ReplayScrubber: View {
+            let offset: Int64
+            let total: Int64
+            @Binding var draft: Double?
+            let commit: (Int64) -> Void
+            @GestureState private var dragging = false
+
+            private var value: Double { draft ?? Double(offset) }
+
+            var body: some View {
+                GeometryReader { proxy in
+                    let width = max(1, proxy.size.width - 24)
+                    let filled = width * (value / Double(total))
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(.secondary.opacity(0.25))
+                            .frame(width: width, height: 6).offset(x: 12)
+                        Capsule().fill(.tint)
+                            .frame(width: filled, height: 6).offset(x: 12)
+                        Circle().fill(.tint)
+                            .frame(width: 24, height: 24).offset(x: filled)
+                    }
+                    .frame(width: proxy.size.width, height: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .updating($dragging) { _, active, _ in active = true }
+                            .onChanged { draft = target($0.location.x, width: width) }
+                            .onEnded { event in
+                                draft = nil
+                                commit(Int64(target(event.location.x, width: width)))
+                            })
+                }
+                .frame(height: 44)
+                .environment(\.layoutDirection, .leftToRight)
+                .onChange(of: dragging) { _, active in if !active { draft = nil } }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Seek by source frame")
+                .accessibilityValue("Frame \(Int64(value)) of \(total)")
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: commit(min(total, offset + 1))
+                    case .decrement: commit(max(0, offset - 1))
+                    @unknown default: break
+                    }
+                }
+            }
+
+            private func target(_ x: CGFloat, width: CGFloat) -> Double {
+                (min(1, max(0, (x - 12) / width)) * Double(total)).rounded()
+            }
+        }
+    #endif
 
     extension ReplayDifference {
         fileprivate var explanation: String {

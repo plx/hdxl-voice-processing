@@ -6,6 +6,13 @@ import HDXLVoiceProcessing
 /// One transient private copy, explicitly requested by the file-analysis API.
 /// Decoding never reopens the mutable original. Only this copy's verified bytes
 /// are used, even if the original is edited/replaced during or after copying.
+///
+/// Synchronization audit. Initialization finishes hashing and closes the only
+/// writer before publication. All stored properties are immutable. Every
+/// reader opens its own decoder at the private URL and must retain this owner
+/// through decoder teardown. There are no shared seek cursors or file handles.
+/// Hosts must reserve private scratch space and never modify or remove a live
+/// copy. Only final release removes the directory.
 final class CalibrationMediaSnapshot: Sendable {
     let url: URL
     let directory: URL

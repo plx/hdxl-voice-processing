@@ -11,10 +11,14 @@ Neither importing nor inspecting a recording starts a microphone.
 
 Call the file APIs on a worker. Supply a private, writable scratch directory.
 Keep the asset while its player or analysis needs the original audio. Releasing
-the last owner removes its temporary copy. A recording snapshot contains
-measurements' **source metadata** and a channel-one peak envelope. Treat it as
-private even though it contains no URL or raw PCM. Hosts own file selection,
-access to external documents, storage, retention and deletion.
+the last owner removes its temporary copy. Each analysis and player has an
+independent file reader. Never modify or delete the private copy during use.
+A recording snapshot retains source metadata and a channel-one peak envelope.
+**Treat snapshots and results as private audio.** When there is one sample
+per bucket, the exact decoded first-channel PCM can be recovered from the
+extrema, even after the asset is released. Discard all dependent snapshots
+and results as part of deletion. Hosts own file selection, access to external
+documents, storage, retention and deletion.
 
 ```swift
 import Foundation
@@ -177,7 +181,9 @@ aligned cursor. The host may set `lane.annotation` to `.preferred` or
 | Elapsed | Different takes begin together at their trim starts. This implies no matching content. |
 | User anchors | Mark a cursor in A and a cursor in B, then align them. Both cursors represent the same display time. Return to trim starts to undo. |
 
-The plots use the union of the aligned domains. Blank space outside a
+The plots use the union of the aligned domains. Waveforms share a labeled
+symmetric amplitude scale of at least ±1 full scale, expanded together for
+over-range signals. Each metric range has its own unit. Blank space outside a
 clip carries no samples. Projection rounds each boundary to the nearest
 destination sample. An out-of-range or collapsed interval has no comparison.
 Changing the alignment reprojects the original selection, never an already

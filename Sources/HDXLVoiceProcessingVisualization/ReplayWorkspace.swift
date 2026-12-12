@@ -85,6 +85,16 @@ public enum ReplayDifference: String, Sendable, Hashable {
         playback = ReplayPlayback(stoppedAtStartOf: a)
     }
 
+    /// Common symmetric full-scale amplitude domain. Preserve over-range
+    /// input by expanding both lanes together when either peak exceeds one.
+    public var waveformScale: Double {
+        let a = primary.overview.waveform.range
+        let b = secondary?.overview.waveform.range
+        return max(
+            1, abs(a?.lowerBound ?? 0), abs(a?.upperBound ?? 0),
+            abs(b?.lowerBound ?? 0), abs(b?.upperBound ?? 0))
+    }
+
     public func lane(_ side: ReplaySide) -> ReplayLane? {
         side == .primary ? primary : secondary
     }

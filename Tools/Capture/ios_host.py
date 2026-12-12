@@ -51,6 +51,14 @@ def ensure_runtime(install, log, commands):
     return runtime
 
 
+def launch_denied_replay(simulator, log, commands):
+    # Change only this disposable app on this invocation's own simulator.
+    ci.run_command(["xcrun", "simctl", "privacy", simulator, "revoke", "microphone", BUNDLE],
+                   log, commands)
+    ci.run_command(["xcrun", "simctl", "launch", simulator, BUNDLE, "--self-test", "--denied-replay"],
+                   log, commands)
+
+
 def validate_probe(probe):
     expected = {"schemaVersion": 1, "status": "passed", "checks": CHECKS, "evidence": EVIDENCE}
     if probe != expected:
@@ -162,11 +170,7 @@ def main():
             receipt = container / "Documents/synthetic-self-test.json"
             if receipt.exists():
                 raise ValueError("Unexpected preexisting app probe receipt")
-            # Change only this disposable app on this invocation's own simulator.
-            ci.run_command(["xcrun", "simctl", "privacy", simulator, "revoke", "microphone", BUNDLE],
-                           log, result["commands"])
-            ci.run_command(["xcrun", "simctl", "launch", simulator, BUNDLE, "--self-test", "--denied-replay"],
-                           log, result["commands"])
+            launch_denied_replay(simulator, log, result["commands"])
             deadline = time.monotonic() + 60
             while not receipt.exists() and time.monotonic() < deadline:
                 time.sleep(0.2)

@@ -7,6 +7,7 @@ struct ReplayLaneView: View {
     let side: ReplaySide
     let cursor: SourceInterval?
     let link: ReplayLink?
+    let waveformScale: Double
 
     @Environment(\.locale) private var locale
     private var clip: ReplayClip { lane.clip }
@@ -18,7 +19,9 @@ struct ReplayLaneView: View {
             if let annotation = lane.annotation {
                 Text("User annotation · \(annotation.rawValue)").font(.subheadline)
             }
-            Text("Waveform · channel 1 · \(clip.source.durationSeconds.formatted()) s")
+            Text(
+                "Waveform · channel 1 · ±\(waveformScale.formatted()) FS · \(clip.source.durationSeconds.formatted()) s"
+            )
             plot(lane.overview.waveform, waveform: true)
             if let cursor {
                 let seconds =
@@ -64,7 +67,8 @@ struct ReplayLaneView: View {
     private func plot(_ plot: ReplayPlot, waveform: Bool) -> some View {
         ReplayPlotView(
             placement: ReplayPlotPlacement(side: side, link: link), plot: plot, clip: clip,
-            cursor: cursor, selection: lane.selection, waveform: waveform)
+            cursor: cursor, selection: lane.selection, waveform: waveform,
+            waveformScale: waveformScale)
     }
 
     @ViewBuilder private func metric(_ track: ReplayTrack) -> some View {

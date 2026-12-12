@@ -131,6 +131,11 @@ private func levels(
         let second = try ReplayOverview(b.recording)
         let workspace = try ReplayWorkspace(primary: first, secondary: second, alignment: .elapsed)
         let secondary = try #require(workspace.secondary)
+        #expect(workspace.waveformScale == 1)
+        let left = try #require(workspace.primary.overview.recording.waveform.first)
+        let right = try #require(secondary.overview.recording.waveform.first)
+        #expect(Double(left.maximum) / workspace.waveformScale == 0.25)
+        #expect(Double(right.maximum) / workspace.waveformScale == 0.5)
         workspace.primary.annotation = .preferred
         secondary.annotation = .ordinary
         try publish(a, recipe, to: workspace.primary)
@@ -352,6 +357,23 @@ private func levels(
         #expect(!frame.centerIsWindowMidpoint)
         #expect(track.frame(at: cursor) == frame)
         #expect(try track.summary(in: source).frameCount == analysis.frames.count)
+        // Compare each half-open partition against the original scheduler
+        // seconds. Include exact 145 ms and both neighboring sample boundaries.
+        for boundary in [6959, 6960, 6961]
+            + analysis.frames.map({
+                Int(($0.frameCenterSecondsFromOrigin * Double(rate)).rounded())
+            }) where boundary > 0 && boundary < samples.count
+        {
+            let split = Int64(boundary)
+            let before = try asset.recording.clip.interval(offset: 0, count: split)
+            let after = try asset.recording.clip.interval(
+                offset: split, count: source.sampleCount - split)
+            let expected = analysis.frames.filter {
+                $0.frameCenterSecondsFromOrigin < Double(boundary) / Double(rate)
+            }.count
+            #expect(try track.summary(in: before).frameCount == expected)
+            #expect(try track.summary(in: after).frameCount == analysis.frames.count - expected)
+        }
         if whole {
             #expect(frame.dependencyTiming.source == source)
             #expect(frame.observationWindow != source)

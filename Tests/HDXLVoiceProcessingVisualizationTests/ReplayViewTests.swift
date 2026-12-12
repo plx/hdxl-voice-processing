@@ -1,5 +1,5 @@
 #if os(macOS) || os(iOS)
-    import HDXLVoiceProcessing
+    @testable import HDXLVoiceProcessing
     import SwiftUI
     import Testing
 
@@ -49,5 +49,35 @@
         let left = ReplayPlotPlacement(side: .primary, link: workspace.link)
         let right = ReplayPlotPlacement(side: .secondary, link: workspace.link)
         #expect(left.start == right.start && left.width == right.width)
+    }
+
+    @Test @MainActor func replaySelectionDoesNotRoundFractionalCentersAcrossAnIntegerBoundary()
+        throws
+    {
+        let workspace = try ReplayPreview.make()
+        let lane = try #require(workspace.secondary)
+        let original = try #require(lane.track)
+        let clip = lane.clip
+        let split = try clip.cursor(atOffset: 2002)
+        let frame = try #require(original.frame(at: split))
+        let time = 2002.0 / 16_000
+        #expect(time * clip.source.sampleRate < 2002)
+        func place(_ center: Double) -> ScheduledMeasurementExport {
+            ScheduledMeasurementExport(
+                result: frame.result, origin: frame.origin,
+                observationWindow: frame.observationWindow,
+                centerIsWindowMidpoint: false, dependencyTiming: frame.dependencyTiming,
+                dependencyCoverage: frame.dependencyCoverage, mask: frame.mask,
+                frameCenterSecondsFromOrigin: center,
+                workerBatchingUpperBoundSeconds: frame.workerBatchingUpperBoundSeconds)
+        }
+        let stamps = [place(time - 0.25 / 16_000), place(time), place(time + 0.25 / 16_000)]
+        let synthetic = ReplayAnalysis(
+            request: original.analysis.request, recording: original.analysis.recording,
+            decoder: original.analysis.decoder, frames: stamps)
+        let track = try ReplayTrack(synthetic, overview: lane.overview)
+        #expect(try track.summary(in: clip.interval(offset: 2001, count: 1)).frameCount == 1)
+        #expect(try track.summary(in: clip.interval(offset: 2002, count: 1)).frameCount == 2)
+        #expect(track.frame(at: split) == stamps[1])
     }
 #endif

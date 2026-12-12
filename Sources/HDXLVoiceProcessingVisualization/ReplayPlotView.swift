@@ -30,6 +30,7 @@ struct ReplayPlotView: View {
     let cursor: SourceInterval?
     let selection: SourceInterval?
     let waveform: Bool
+    let waveformScale: Double
 
     var body: some View {
         Canvas { context, size in
@@ -40,7 +41,7 @@ struct ReplayPlotView: View {
             let columns = plot.columns(width: width)
             let range = plot.range ?? 0...0
             let scale = max(abs(range.lowerBound), abs(range.upperBound))
-            let divisor = scale > 0 ? scale : 1
+            let divisor = waveform ? waveformScale : (scale > 0 ? scale : 1)
             func y(_ value: Double) -> CGFloat {
                 let low = waveform ? -1 : range.lowerBound / divisor
                 let high = waveform ? 1 : range.upperBound / divisor

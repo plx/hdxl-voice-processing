@@ -32,6 +32,8 @@ extension ReplayAudioAsset {
     ) throws -> ReplayAnalysis {
         let clip = recording.clip
         let recipe = request.recipe
+        // Retain the snapshot until the independent reader has torn down.
+        defer { withExtendedLifetime(snapshot) {} }
         let worker = try PreparedAudioFileSchedule<Sample>(
             url: snapshot.url, profile: recipe.profile, origin: clip.recording.origin,
             fileStartSample: clip.mapping.fileStartSample, sampleCount: clip.source.sampleCount,

@@ -90,7 +90,9 @@ public struct ReplayEnvelope: Sendable, Hashable {
     }
 }
 
-/// A portable inspection snapshot. Contains no file locations or raw PCM.
+/// A private inspection snapshot without file locations. Extrema can
+/// reconstruct the first decoded channel exactly for single-sample buckets.
+/// Releasing the audio asset does not erase retained snapshots or results.
 public struct ReplayRecording: Sendable, Identifiable {
     public let id: UUID
     public let clip: ReplayClip

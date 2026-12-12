@@ -48,7 +48,7 @@ public struct ReplayTrack: Sendable {
         }
         var centers: [Double] = []
         centers.reserveCapacity(analysis.frames.count)
-        let length = Double(clip.source.sampleCount)
+        let length = clip.source.durationSeconds
         let descriptor = analysis.frames.first?.result.measurement
         for frame in analysis.frames {
             guard frame.origin == clip.recording.origin, frame.result.profile == profile.identity,
@@ -58,11 +58,15 @@ public struct ReplayTrack: Sendable {
             try metadata.charge(frame.result)
             if let mask = frame.mask { try metadata.charge(mask) }
             let window = frame.observationWindow
+            // Compare in the scheduler's relative seconds. Multiplying a
+            // fractional timestamp by the source rate can move a center just
+            // below an exact half-open boundary (e.g. 0.145 s at 48 kHz).
             let center =
                 frame.centerIsWindowMidpoint
-                ? Double(window.startSample - clip.source.startSample) + Double(window.sampleCount)
-                    / 2
-                : frame.frameCenterSecondsFromOrigin * clip.source.sampleRate
+                ? (Double(window.startSample - clip.source.startSample) + Double(window.sampleCount)
+                    / 2)
+                    / clip.source.sampleRate
+                : frame.frameCenterSecondsFromOrigin
             guard center.isFinite, (0...length).contains(center) else {
                 throw VisualizationError.incompatibleSource
             }
@@ -90,8 +94,8 @@ public struct ReplayTrack: Sendable {
     public func frame(at cursor: SourceInterval) -> ScheduledMeasurementExport? {
         let clip = analysis.recording.clip
         guard let offset = try? clip.offset(of: cursor), cursor != clip.end else { return nil }
-        let sample = Double(offset)
-        let next = lowerBound(sample)
+        let time = Double(offset) / clip.source.sampleRate
+        let next = lowerBound(time)
         let candidates = [next - 1, next].filter { index in
             analysis.frames.indices.contains(index)
                 && VisualizationSelection(source: cursor).intersects(
@@ -99,7 +103,7 @@ public struct ReplayTrack: Sendable {
         }
         guard
             let index = candidates.min(by: {
-                abs(centers[$0] - sample) < abs(centers[$1] - sample)
+                abs(centers[$0] - time) < abs(centers[$1] - time)
             })
         else { return nil }
         return analysis.frames[index]
@@ -113,8 +117,10 @@ public struct ReplayTrack: Sendable {
         guard clip.contains(range), range.sampleCount > 0 else {
             throw VisualizationError.invalidSelection
         }
-        let lower = lowerBound(Double(range.startSample - clip.source.startSample))
-        let upper = lowerBound(Double(range.endSample - clip.source.startSample))
+        let lower = lowerBound(
+            Double(range.startSample - clip.source.startSample) / clip.source.sampleRate)
+        let upper = lowerBound(
+            Double(range.endSample - clip.source.startSample) / clip.source.sampleRate)
         let coverage = try recording.mask?.coverage(of: range) ?? .acquired(range.sampleCount)
         var unavailable: [UnavailabilityReason: Int] = [:]
         var warnings: [MeasurementWarning: Int] = [:]

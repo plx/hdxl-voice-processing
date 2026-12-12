@@ -5,6 +5,12 @@ import HDXLVoiceProcessing
 /// Worker-side immutable source for replay and independent finite analyses.
 /// The host supplies private scratch space. The last owner releases the copy.
 /// No original filename or decoder error escapes to the inspection snapshot.
+///
+/// Synchronization audit. The immutable snapshot is published after writer
+/// closure. Analysis creates an independent decoder and scheduler per call.
+/// ReplayPlayer retains the asset and closes its own file on the main actor
+/// before releasing the asset. Readers share neither buffers nor file offsets.
+/// The host must keep the private scratch directory immutable for this lifetime.
 public final class ReplayAudioAsset: Sendable {
     public let recording: ReplayRecording
     let snapshot: CalibrationMediaSnapshot
