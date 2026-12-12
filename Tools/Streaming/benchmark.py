@@ -24,6 +24,10 @@ MODES = ("disabled", "sampled", "detailed")
 SEED = 7
 
 
+def callback_pattern(label):
+    return [64, 128, 256, 512, 1024, 93, 711] if label == "mixed" else [int(label)]
+
+
 def cases(group):
     if group in REPLAY_GROUPS:
         for rate in (44100, 48000):
@@ -77,8 +81,18 @@ def check_overhead(runs):
 
 def validate_group(group, runs):
     if group in REPLAY_GROUPS:
-        if len(runs) != 24 or any(len(r["trials"]) != 1 or r["trials"][0]["profile"] != group for r in runs):
-            raise ValueError("Incomplete or mismatched replay profile")
+        # The pacing comparison below pairs adjacent rows. Bind each position
+        # to its planned geometry even when every fingerprint is identical.
+        planned = list(cases(group))
+        if len(runs) != len(planned):
+            raise ValueError("Incomplete replay group")
+        for run, (profile, rate, pattern, load, *_) in zip(runs, planned, strict=True):
+            if len(run["trials"]) != 1:
+                raise ValueError("Expected one trial per replay run")
+            trial = run["trials"][0]
+            actual = tuple(trial.get(k) for k in ("profile", "sampleRate", "pattern", "load"))
+            if actual != (profile, rate, callback_pattern(pattern), load):
+                raise ValueError("Missing or mismatched replay profile or callback geometry")
         for rate in (44100, 48000):
             peers = [r["trials"][0] for r in runs if r["trials"][0]["sampleRate"] == rate
                      and r["trials"][0]["load"] == "throughput"]

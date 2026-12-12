@@ -131,13 +131,30 @@ class StreamingReplayTests(unittest.TestCase):
         self.assertEqual(benchmark.PROFILES, ("cpps", "core", "full"))
         for profile, lane in (("coreHNR", "hnr"), ("coreSWIPE", "swipePrime")):
             self.assertEqual(report.PROFILE_LANES[profile], {"cpps", "levels", "yin", lane})
-            runs = [dict(trials=[dict(profile=profile, sampleRate=rate, load=load,
+
+    def test_attribution_receipts_require_each_geometry_and_one_trial_per_run(self):
+        patterns = ([64], [128], [256], [512], [1024], [64, 128, 256, 512, 1024, 93, 711])
+        for profile in ("coreHNR", "coreSWIPE"):
+            runs = [dict(trials=[dict(profile=profile, sampleRate=rate, pattern=pattern, load=load,
                                       droppedFrames=0, scienceSHA256=profile)])
-                    for _, rate, _, load, *_ in benchmark.cases(profile)]
+                    for rate in (44100, 48000) for pattern in patterns for load in ("throughput", "paced")]
             benchmark.validate_group(profile, runs)
             with self.assertRaisesRegex(ValueError, "Incomplete"):
                 benchmark.validate_group(profile, runs[:-1])
-            runs[0]["trials"][0]["profile"] = "full"
+            for count in (0, 2):
+                changed = copy.deepcopy(runs)
+                changed[0]["trials"] *= count
+                with self.subTest(count=count), self.assertRaisesRegex(ValueError, "one trial"):
+                    benchmark.validate_group(profile, changed)
+            # Replace the 44.1 kHz mixed throughput row with a duplicate 64.
+            # Rate, load, count, profile and scientific fingerprint all agree.
+            for key, value in (("pattern", [64]), ("pattern", None), ("profile", "full"),
+                               ("sampleRate", 48000), ("load", "paced")):
+                changed = copy.deepcopy(runs)
+                changed[10]["trials"][0][key] = value
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "mismatched"):
+                    benchmark.validate_group(profile, changed)
+            runs[0], runs[1] = runs[1], runs[0]
             with self.assertRaisesRegex(ValueError, "mismatched"):
                 benchmark.validate_group(profile, runs)
 
