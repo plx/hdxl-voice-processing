@@ -14,9 +14,6 @@ MIN_SUSTAINED = 900
 WARMUP = 30 * SECOND
 LANES = {"none": set(), "cpps": {"cpps"}, "core": {"cpps", "levels", "yin"},
          "full": {"cpps", "levels", "yin", "hnr", "swipePrime"}}
-# Complete windows at the 100 Hz cadence. SWIPE′ uses rate-dependent
-# power-of-two FFT support. Partial windows are not padded at the end.
-WARMUP_HOPS = {"cpps": 8, "levels": 0, "yin": 3, "hnr": 10}
 # Actual mono interleaved Float32 schedule identities, independently checked
 # against the B05 streaming profile implementation. Input geometry is in the ID.
 REPLAY = {
@@ -90,13 +87,16 @@ def check_header(r):
             and count(r["activeStartNS"]) and count(r["activeEndNS"], r["activeStartNS"] + 1)
             and count(r["preparedBytes"]), "Invalid clocks or prepared bytes")
     host = r["host"]
-    fields(host, "revision sourceState system osBuild deviceModel architecture platform configuration")
+    fields(host, "revision sourceState system osBuild deviceModel architecture platform configuration",
+           "runnerEnvironmentSHA256")
     require(all(map(text, host.values())) and host["configuration"] in ("debug", "release")
             and host["platform"] in ("macOS", "iOS", "iOS Simulator")
             and host["sourceState"] in ("clean", "dirty", "unavailable")
             and (re.fullmatch("[0-9a-f]{40}", host["revision"]) or
                  (host["revision"] == "unavailable" and host["sourceState"] != "clean")),
             "Invalid developer host")
+    if "runnerEnvironmentSHA256" in host:
+        require(re.fullmatch("[0-9a-f]{64}", host["runnerEnvironmentSHA256"]), "Bad runner binding")
     plan = r["plan"]
     fields(plan, "source tier seconds rate diagnostics")
     source, tier = plan["source"], plan["tier"]
@@ -119,7 +119,9 @@ def check_header(r):
 def check_series(r, failures, gaps):
     s, plan = r["series"], r["plan"]
     fields(s, "readings lanes blocks frames processingNS sizes cppsAgeNS missingAges omittedAges "
-           "knownGapFrames unknownGaps resets readyNS finishedNS", "peakRSS")
+           "knownGapFrames unknownGaps resets readyNS finishedNS", "peakRSS liveProfileJSON")
+    if "liveProfileJSON" in s:
+        require(plan["source"] == "live", "Unexpected native profile")
     require(all(count(s[k]) for k in ("blocks", "frames", "missingAges", "omittedAges",
                                       "knownGapFrames", "unknownGaps", "resets", "readyNS", "finishedNS")),
             "Invalid series counters")
@@ -158,6 +160,51 @@ def check_series(r, failures, gaps):
         failures.append("discontinuous input")
 
 
+def verify_live_profile(r):
+    """Substitute mono geometry in the canonical profile and require the pinned replay digest."""
+    q, plan = r["queue"], r["plan"]
+    profile = r["series"].get("liveProfileJSON")
+    expected = REPLAY[plan["rate"]][plan["tier"]]
+    if profile is None and (q["channels"], q["layout"]) == (1, "interleaved"):
+        require(r["profileID"] == expected, "Wrong mono live profile")
+        return
+    require(isinstance(profile, str) and len(profile) <= 65536 and sha(profile.encode()) == r["profileID"],
+            "Missing or mismatched live profile")
+
+    def geometry(channels, layout):
+        fmt = dict(sampleRate=plan["rate"], channelCount=channels, encoding="float32", layout=layout)
+        return '"inputFormat":' + json.dumps(fmt, separators=(",", ":"), sort_keys=True)
+
+    original = geometry(q["channels"], q["layout"])
+    require(profile.count(original) == 1 and
+            sha(profile.replace(original, geometry(1, "interleaved")).encode()) == expected,
+            "Wrong live recipe, tier or input geometry")
+
+
+def populations(tier, rate, frames):
+    """One left-aligned hop grid per continuous region, including at most one unavailable tail."""
+    hop = rate // 100
+    supports = {"levels": 2*hop, "yin": 4*hop+1, "hnr": 12*hop, "swipePrime": 8192, "cpps": 1000}
+    result = {}
+    for key in LANES[tier]:
+        # The streaming conditioner produces floor(N * 10000 / sourceRate) samples.
+        length, stride = (frames*10000//rate, 100) if key == "cpps" else (frames, hop)
+        complete = max(0, 1+(length-supports[key])//stride)
+        tail = int(complete*stride < length)
+        result[key] = (complete, tail)
+    return result
+
+
+def check_population(r):
+    plan, s = r["plan"], r["series"]
+    for key, (complete, tail) in populations(plan["tier"], plan["rate"], s["frames"]).items():
+        lane = s["lanes"].get(key, {})
+        require(lane.get("emitted", 0) == complete+tail and lane.get("available", 0) <= complete,
+                f"Unexpected continuous population for {key}")
+        if plan["source"] == "replay":
+            require(lane["available"] > 0, f"No eligible replay results for {key}")
+
+
 def check_queue(r, failures):
     plan, s = r["plan"], r["series"]
     if plan["source"] == "idle":
@@ -179,7 +226,7 @@ def check_queue(r, failures):
     require(unretained <= s["frames"]-sum(s["sizes"]) <= unretained*q["maximumFrames"],
             "Block sizes do not reconcile")
     if q["droppedFrames"] or q["overflow"] or q["oversized"] or q["invalid"]:
-        failures.append("capture loss")
+        failures.append("replay queue loss" if plan["source"] == "replay" else "capture loss")
     if not s["frames"]:
         failures.append("empty source")
     if plan["source"] == "replay":
@@ -191,17 +238,15 @@ def check_queue(r, failures):
                 and not q["invalid"] and not q["oversized"]
                 and all(x == size for x in s["sizes"]) and s["frames"] == q["accepted"]*size,
                 "Replay geometry or coverage mismatch")
-        if not failures:
-            deductions = dict(WARMUP_HOPS, swipePrime=17 if plan["rate"] == 44100 else 16)
-            for key in LANES[plan["tier"]]:
-                lane = s["lanes"].get(key)
-                require(lane and lane["emitted"] == planned - deductions[key] and lane["available"] > 0,
-                        f"Unexpected continuous replay population for {key}")
     else:
         require(q["maximumFrames"] == 32768, "Invalid native transfer capacity")
+        if plan["source"] == "live":
+            verify_live_profile(r)
         active = (r["activeEndNS"] - r["activeStartNS"]) / SECOND
         if abs((s["frames"]+q["droppedFrames"])/plan["rate"]-active) > 0.25:
             failures.append("native delivery duration differs by over 250 ms")
+    if not failures:
+        check_population(r)
 
 
 def history(r, gaps):
@@ -221,6 +266,12 @@ def history(r, gaps):
                 # The producer publishes occupancy just before its accepted counter.
                 and ("depth" not in sample or (q and count(sample["depth"], 0, q["highWater"]))),
                 "Invalid resource observation")
+        # There is a single consumer and this sample is taken between drains.
+        # Publication can precede the producer's accepted count by one block.
+        chunks = sample["chunks"]
+        low = max(0, chunks-q.get("highWater", 0))
+        require(min(low, MAX_SAMPLES) <= sample["processingCount"] <= min(chunks+1, MAX_SAMPLES),
+                "Worker progress inconsistent with queue occupancy")
     require(samples[0]["elapsedNS"] <= s["readyNS"] and not any(samples[0][k] for k in counters)
             and samples[-1]["elapsedNS"] == s["finishedNS"]
             and samples[-1]["chunks"] == s["blocks"] and samples[-1]["drops"] == q.get("droppedFrames", 0)

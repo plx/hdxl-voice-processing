@@ -123,6 +123,8 @@ def evaluate(raw, result, context, path):
     identity = scope(raw, context)
     host, plan = raw["host"], raw["plan"]
     excluded = list(result["gaps"]) + result["failures"]
+    if result["runnerToolchain"] == "development":
+        excluded.append("unpinned runner environment")
     if budget["status"] != "approved":
         excluded.append("limits deferred")
     elif any(identity[k] != budget[k] for k in budgets.SCOPE):

@@ -24,7 +24,7 @@ def replay(seconds=1):
     for i in range(seconds+1):
         readings.append(dict(elapsedNS=start+i*trial.SECOND, cpuSeconds=i*0.5, residentBytes=100000+i*32,
                              thermal="nominal", lowPower=False, chunks=i*100, depth=0, drops=0,
-                             processingCount=i*100, ageCount=max(i*100-8, 0)))
+                             processingCount=i*100, ageCount=max(i*100-9, 0)))
     return dict(schemaVersion=1, trialID=str(uuid.uuid4()),
                 plan=dict(source="replay", tier="cpps", seconds=seconds, rate=48000, diagnostics="disabled"),
                 host=dict(revision="a"*40, sourceState="clean", system="Version 27.0", osBuild="A",
@@ -35,8 +35,8 @@ def replay(seconds=1):
                 queue=dict(channels=1, layout="interleaved", slots=16, maximumFrames=480, storageBytes=16*480*4,
                            admitted=n, accepted=n, overflow=0, oversized=0, invalid=0, droppedFrames=0, highWater=1),
                 series=dict(readings=readings, processingNS=list(range(1,101))*seconds, sizes=[480]*n,
-                            lanes=dict(cpps=dict(emitted=n-8, available=n-8, firstValidNS=105000000)),
-                            frames=n*480, blocks=n, cppsAgeNS=[30000000]*(n-8), missingAges=0, omittedAges=0,
+                            lanes=dict(cpps=dict(emitted=n-8, available=n-9, firstValidNS=105000000)),
+                            frames=n*480, blocks=n, cppsAgeNS=[30000000]*(n-9), missingAges=0, omittedAges=0,
                             knownGapFrames=0, unknownGaps=0, resets=0, readyNS=2000,
                             finishedNS=readings[-1]["elapsedNS"], peakRSS=200000))
 
@@ -82,7 +82,7 @@ class SustainedTrialTests(unittest.TestCase):
         raw = replay()
         s = raw["series"]
         s["cppsAgeNS"].clear()
-        s["missingAges"] = 92
+        s["missingAges"] = 91
         s["readings"][-1]["ageCount"] = 0
         del s["readings"][0]["cpuSeconds"]
         result = trial.evaluate(raw)
@@ -102,7 +102,7 @@ class SustainedTrialTests(unittest.TestCase):
         raw["interrupted"] = True
         result = trial.evaluate(raw)
         self.assertEqual(result["softwareStatus"], "failed")
-        self.assertEqual(result["failures"], ["interrupted trial", "discontinuous input", "capture loss"])
+        self.assertEqual(result["failures"], ["interrupted trial", "discontinuous input", "replay queue loss"])
         idle = dict(result, plan={"tier": "none"}, softwareStatus="observed")
         self.assertEqual(sustained.variance([idle, result, trial.evaluate(replay())])["cpps"],
                          dict(status="incomplete", repetitions=2))
@@ -113,7 +113,7 @@ class SustainedTrialTests(unittest.TestCase):
                 ("host", "revision", "dirty"), ("plan", "source", "idle"), ("queue", "highWater", 17),
                 ("queue", "storageBytes", 1), ("queue", "admitted", 99), ("queue", "overflow", 1),
                 ("series", "processingNS", [1]), ("series", "frames", 4), ("series", "peakRSS", 10),
-                ("series", "sizes", [479]*100), ("series", "cppsAgeNS", [10**14]*92),
+                ("series", "sizes", [479]*100), ("series", "cppsAgeNS", [10**14]*91),
                 ("series", "audio", []), ("series", "omittedAges", 1), ("series", "readyNS", 1),
                 ("series.lanes.cpps", "emitted", 94), ("series.lanes.cpps", "firstValidNS", None)]:
             with self.subTest(field=key):
@@ -161,6 +161,61 @@ class SustainedTrialTests(unittest.TestCase):
                 del broken["series"]["lanes"][name]
                 with self.assertRaises(ValueError):
                     trial.evaluate(broken)
+
+    def test_progress_between_endpoints_must_fit_the_queue(self):
+        for count in (2900, 3002):
+            raw = replay(90)
+            raw["series"]["readings"][30]["processingCount"] = count
+            with self.assertRaisesRegex(ValueError, "progress"):
+                trial.evaluate(raw)
+        raw["series"]["readings"][30]["processingCount"] = 3001
+        self.assertEqual(trial.evaluate(raw)["warm"]["processingNS"]["count"], 5999)
+
+    def test_live_population_includes_one_unavailable_short_tail(self):
+        for rate in (44100, 48000):
+            hop = rate//100
+            for key, support in (("levels", 2*hop), ("yin", 4*hop+1), ("cpps", 10*hop),
+                                 ("hnr", 12*hop), ("swipePrime", 8192)):
+                for delta, complete in ((-1, 0), (0, 1), (hop-1, 1), (hop, 2)):
+                    self.assertEqual(trial.populations("full", rate, support+delta)[key], (complete, 1))
+        raw = replay()
+        raw["plan"]["source"] = "live"
+        raw["queue"].update(maximumFrames=32768, storageBytes=32768*16*4)
+        series = raw["series"]
+        series["lanes"]["cpps"].update(emitted=1, available=1)
+        series["cppsAgeNS"] = [300]
+        series["readings"][-1]["ageCount"] = 1
+        with self.assertRaisesRegex(ValueError, "population"):
+            trial.evaluate(raw)
+        series["lanes"]["cpps"]["emitted"] = 92
+        self.assertEqual(trial.evaluate(raw)["softwareStatus"], "observed")
+        series["sizes"][-1] -= 1
+        series["frames"] -= 1
+        with self.assertRaisesRegex(ValueError, "population"):
+            trial.evaluate(raw)
+        series["lanes"]["cpps"]["emitted"] = 91
+        self.assertEqual(trial.evaluate(raw)["softwareStatus"], "observed")
+        raw["profileID"] = trial.REPLAY[48000]["full"]
+        with self.assertRaisesRegex(ValueError, "mono live"):
+            trial.evaluate(raw)
+
+    def test_other_live_geometries_must_prove_the_same_known_recipe(self):
+        raw = replay()
+        raw["plan"]["source"] = "live"
+        raw["queue"].update(maximumFrames=32768, channels=2, layout="planar", storageBytes=32768*16*8)
+        with self.assertRaisesRegex(ValueError, "live profile"):
+            trial.evaluate(raw)
+        mono = '{"inputFormat":{"channelCount":1,"encoding":"float32","layout":"interleaved","sampleRate":48000}}'
+        stereo = mono.replace("Count\":1", "Count\":2").replace("interleaved", "planar")
+        raw["series"]["liveProfileJSON"] = stereo
+        raw["profileID"] = trial.sha(stereo.encode())
+        with self.assertRaisesRegex(ValueError, "recipe"):
+            trial.evaluate(raw)
+        with patch.dict(trial.REPLAY[48000], cpps=trial.sha(mono.encode())):
+            self.assertEqual(trial.evaluate(raw)["softwareStatus"], "observed")
+            raw["queue"]["layout"] = "interleaved"
+            with self.assertRaisesRegex(ValueError, "geometry"):
+                trial.evaluate(raw)
 
     def test_interrupted_replay_preserves_partial_acquisition(self):
         raw = replay()
@@ -242,6 +297,13 @@ class SustainedTrialTests(unittest.TestCase):
         r = sustained.inspect(self.raw, path, self.context)
         self.assertEqual(r["budget"]["status"], "pass")
         self.assertIn("pending", r["physicalStatus"])
+        for section, field, value in [("host","configuration","debug"), ("host","sourceState","dirty"),
+                                      ("host","platform","iOS Simulator"), ("plan","diagnostics","sampled"),
+                                      ("plan","diagnostics","detailed")]:
+            modified = dict(raw, **{section:dict(raw[section], **{field:value})})
+            comparison = sustained_budget.evaluate(modified, r, c, path)
+            self.assertEqual(comparison["status"], "gap")
+            self.assertIn("control, traced, simulated or unverified build", comparison["exclusions"])
         record["limits"]["processingP50"]["value"] = 49
         record["limits"]["throughput"]["value"] = 1.1
         path.write_text(json.dumps(record))
@@ -262,6 +324,28 @@ class SustainedTrialTests(unittest.TestCase):
         (self.folder / "baseline").write_bytes(b"different")
         with self.assertRaises(ValueError):
             sustained.inspect(self.raw, path, self.context)
+
+    def test_development_runner_is_still_excluded_with_pinned_operator_strings(self):
+        raw = replay(900)
+        path = self.folder / "environment.json"
+        data = dict(lane="sustained-replay", commit="a"*40, architecture="arm64", configuration="release",
+                    workingTreeDirty=False, hostOSBuild="A", pinnedToolchain=False)
+        sustained.write(path, data)
+        raw["host"]["runnerEnvironmentSHA256"] = trial.sha(path.read_bytes())
+        sustained.write(self.raw, raw)
+        c = observed(raw, trial.sha(self.raw.read_bytes()))
+        sustained.write(self.context, c)
+        approval_path = self.folder / "approval.json"
+        sustained.write(approval_path, approval(raw, c, self.folder))
+        decision = sustained.inspect(self.raw, approval_path, self.context)["budget"]
+        self.assertIn("unpinned runner environment", decision["exclusions"])
+        self.assertEqual(decision["status"], "gap")
+        path.write_text(json.dumps(dict(data, pinnedToolchain=True)))
+        with self.assertRaisesRegex(ValueError, "Mismatched runner"):
+            sustained.inspect(self.raw, approval_path, self.context)
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            sustained.inspect(self.raw, approval_path, self.context)
 
     def test_native_geometry_keeps_frame_backlog_and_input_evidence_separate(self):
         raw = replay()
@@ -312,13 +396,15 @@ class SustainedTrialTests(unittest.TestCase):
                                   repeats=2, cooldown=0, diagnostics="disabled", development_toolchain=False)
         executable = self.folder / "fixture"
         executable.write_bytes(b"fixture only")
-        environment = dict(commit="a"*40, workingTreeDirty=False, hostOSBuild="A", architecture="arm64")
+        environment = dict(commit="a"*40, workingTreeDirty=False, hostOSBuild="A", architecture="arm64",
+                           configuration="release")
         calls = []
 
         def launch(argv, **kwargs):
             self.assertEqual(argv[:2], [str(executable), "--sustained"])
             calls.append(argv[2])
             raw = replay()
+            raw["host"]["runnerEnvironmentSHA256"] = kwargs["env"]["HDXL_SUSTAINED_ENVIRONMENT_SHA256"]
             if argv[2] == "idle":
                 raw["plan"].update(source="idle", tier="none")
                 del raw["queue"], raw["profileID"]
@@ -362,13 +448,26 @@ class SustainedTrialTests(unittest.TestCase):
         self.assertFalse((self.folder / "out").exists())
 
     def test_signed_host_demands_every_xctest(self):
-        log = "".join(f"Test Case '-[MacOSCaptureHostTests.SustainedProbeTests {name}]' passed (0.2 seconds).\n"
+        log = "".join(f"Test Case '-[MacOSCaptureHostTests.SustainedProbeTests {name}]' {status}\n"
                       for name in ("testPacedReplayAndCancellationWithoutMicrophone", "testSustainedMetricRegion",
-                                   "testSustainedProfilesAndOverflow"))
+                                   "testSustainedProfilesAndOverflow")
+                      for status in ("started.", "passed (0.2 seconds)."))
         self.assertEqual(len(host.sustained_tests(log)), 3)
-        for bad in ("", log+log, log.replace("passed", "skipped", 1)):
+        extra = "Test Case '-[MacOSCaptureHostTests.SustainedProbeTests other]' skipped (0.01 seconds).\n"
+        for bad in ("", log+log, log.replace("passed", "skipped", 1), log+extra, log+extra.replace("skipped","failed")):
             with self.assertRaises(ValueError):
                 host.sustained_tests(bad)
+
+    def test_prepare_cannot_place_context_in_a_source_tree(self):
+        sustained.write(self.raw, replay())
+        (self.folder / ".build").mkdir()
+        with (patch.object(sustained, "ROOT", self.folder.resolve()),
+              patch.object(sys, "argv", ["sustained", "prepare", str(self.raw), "Sources/injected.json"])):
+            with self.assertRaisesRegex(ValueError, ".build"):
+                sustained.main()
+            sys.argv[-1] = ".build/context.json"
+            self.assertEqual(sustained.main(), 0)
+        self.assertTrue((self.folder / ".build/context.json").is_file())
 
 
 if __name__ == "__main__":

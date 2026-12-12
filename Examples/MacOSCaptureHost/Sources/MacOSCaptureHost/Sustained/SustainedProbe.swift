@@ -78,10 +78,14 @@ struct SustainedReport: Encodable, Sendable {
         return abs(Double(series.frames) / Double(plan.rate) - Double(activeNS) / 1e9) > 0.25
     }
 
-    func write(to url: URL) throws {
+    func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        try encoder.encode(self).write(to: url, options: .withoutOverwriting)
+        return try encoder.encode(self)
+    }
+
+    func write(to url: URL) throws {
+        try encoded().write(to: url, options: .withoutOverwriting)
     }
 }
 

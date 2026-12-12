@@ -17,11 +17,20 @@ import ci
 
 def sustained_tests(log):
     # This SwiftPM toolchain emits XML for Swift Testing and text for XCTest.
-    found = re.findall(r"^Test Case '-\[MacOSCaptureHostTests\.SustainedProbeTests (\w+)\]' passed ", log, re.M)
-    if sorted(found) != ["testPacedReplayAndCancellationWithoutMicrophone", "testSustainedMetricRegion",
-                         "testSustainedProfilesAndOverflow"]:
+    prefix = "Test Case '-[MacOSCaptureHostTests.SustainedProbeTests "
+    found = []
+    for line in log.splitlines():
+        if not line.startswith(prefix):
+            continue
+        outcome = re.fullmatch(r"(\w+)\]' (\w+).*", line[len(prefix):])
+        if not outcome or outcome[2] not in ("started", "passed"):
+            raise ValueError("Unexpected or unsuccessful sustained workload XCTest")
+        found.append(outcome.groups())
+    names = ["testPacedReplayAndCancellationWithoutMicrophone", "testSustainedMetricRegion",
+             "testSustainedProfilesAndOverflow"]
+    if sorted(found) != [(name, status) for name in names for status in ("passed", "started")]:
         raise ValueError("Incomplete sustained workload XCTest results")
-    return sorted(found)
+    return names
 
 
 def main():

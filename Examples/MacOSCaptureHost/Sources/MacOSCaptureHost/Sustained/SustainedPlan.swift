@@ -120,6 +120,8 @@ struct SustainedReading: Encodable, Sendable {
 struct SustainedHost: Encodable, Sendable {
     let revision: String
     let sourceState: String
+    let runnerEnvironmentSHA256 = ProcessInfo.processInfo.environment[
+        "HDXL_SUSTAINED_ENVIRONMENT_SHA256"]
     let system = ProcessInfo.processInfo.operatingSystemVersionString
     let osBuild = systemString("kern.osversion")
     #if arch(arm64)

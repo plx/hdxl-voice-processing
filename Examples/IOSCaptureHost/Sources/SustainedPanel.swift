@@ -1,4 +1,15 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Keep only the latest export. The share operation retains its own immutable
+/// value without accumulating reports in the host's temporary directory.
+struct SustainedExport: Transferable, Sendable {
+    let data: Data
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .json) { $0.data }
+            .suggestedFileName("sustained-trial.json")
+    }
+}
 
 /// A launch-time alternative to the #59 screen so that two owners can never
 /// request the microphone simultaneously. Launching alone never starts a trial.
@@ -6,7 +17,7 @@ import SwiftUI
     let plan: SustainedPlan?
     private(set) var status = "Ready"
     private(set) var busy = false
-    private(set) var report: URL?
+    private(set) var report: SustainedExport?
     private(set) var needsRelaunch = false
     private var control: SustainedControl?
     private var task: Task<Void, Never>?
@@ -35,14 +46,9 @@ import SwiftUI
             do {
                 let result = try await SustainedProbe.run(plan, control: control)
                 try Task.checkCancellation()
-                let url = FileManager.default.temporaryDirectory
-                    .appendingPathComponent("trial-\(result.trialID).json")
-                try await write(result, to: url)
-                if Task.isCancelled {
-                    try? FileManager.default.removeItem(at: url)
-                    throw CancellationError()
-                }
-                report = url
+                let export = try await encode(result)
+                try Task.checkCancellation()
+                report = export
                 if result.interrupted {
                     status = "Interrupted. Keep this record for review."
                 } else if result.failed {
@@ -62,8 +68,8 @@ import SwiftUI
         }
     }
 
-    @concurrent private func write(_ result: SustainedReport, to url: URL) async throws {
-        try result.write(to: url)
+    @concurrent private func encode(_ report: SustainedReport) async throws -> SustainedExport {
+        SustainedExport(data: try report.encoded())
     }
 
     func stop(background: Bool = false) {
@@ -103,7 +109,13 @@ struct SustainedPanel: View {
                     if let report = model.report {
                         Section("Local evidence") {
                             Text("Contains device and timing information. Keep the file private.")
-                            ShareLink("Export trial", item: report)
+                            ShareLink(
+                                item: report,
+                                preview: SharePreview(
+                                    "Trial report", image: Image(systemName: "doc.text"))
+                            ) {
+                                Label("Export trial", systemImage: "square.and.arrow.up")
+                            }
                         }
                     }
                 } else {

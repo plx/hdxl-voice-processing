@@ -14,6 +14,7 @@ struct SustainedSeries: Encodable, Sendable {
     // population and flagging the distribution as incomplete for evaluation.
     static let capacity = 262144
     var readings: [SustainedReading] = []
+    var liveProfileJSON: String?
     var lanes: [String: SustainedLane] = [:]
     var blocks = 0
     var frames: Int64 = 0
@@ -136,6 +137,14 @@ final class SustainedWorker {
             let config = transfer.configuration
             let profile = try plan.profile(config.format)
             profileID = try profile.identity().sha256
+            if plan.source == .live {
+                // Rebind the known mono recipe to the actual layout and channel
+                // count during independent inspection, without any input samples.
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+                self.series.liveProfileJSON = String(
+                    decoding: try encoder.encode(profile), as: UTF8.self)
+            }
             schedule = try PreparedPCMTransferSchedule(
                 transfer: transfer, profile: profile,
                 origin: AnalysisScheduleOrigin(

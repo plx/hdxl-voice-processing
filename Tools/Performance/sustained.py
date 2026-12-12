@@ -2,6 +2,7 @@
 """Run synthetic B08 controls or inspect a private development-host trial."""
 import argparse
 import json
+import os
 from pathlib import Path
 import statistics
 import subprocess
@@ -24,11 +25,31 @@ def write(path, data):
         output.write("\n")
 
 
+def runner_toolchain(raw, directory):
+    host = raw["host"]
+    digest = host.get("runnerEnvironmentSHA256")
+    if not digest:
+        return None
+    evidence = directory / "environment.json"
+    trial.require(not evidence.is_symlink(), "Expected adjacent runner environment")
+    environment, actual = trial.load(evidence, 1 << 20)
+    trial.require(actual == digest and host["platform"] == "macOS" and environment["lane"] == "sustained-replay"
+                  and host["revision"] == environment["commit"] and environment["workingTreeDirty"] is False
+                  and host["sourceState"] == "clean" and host["osBuild"] == environment["hostOSBuild"]
+                  and host["architecture"] == environment["architecture"]
+                  and environment["configuration"] == host["configuration"] == "release"
+                  and type(environment["pinnedToolchain"]) is bool, "Mismatched runner environment")
+    if not environment["pinnedToolchain"]:
+        return "development"
+    ci.validate_environment(environment, sustained_budget.BUILD)
+    return "pinned"
+
+
 def inspect(path, budget=BUDGET, operator=None):
     raw, digest = trial.load(path)
     result = trial.evaluate(raw)
     result.update(rawSHA256=digest, host=raw["host"], startedUTC=raw["startedUTC"],
-                  startUptimeNS=raw["startUptimeNS"])
+                  startUptimeNS=raw["startUptimeNS"], runnerToolchain=runner_toolchain(raw, path.parent))
     context = None
     if operator:
         context, result["contextSHA256"] = sustained_budget.observations(raw, digest, operator)
@@ -83,6 +104,8 @@ def run(args):
     folder = ROOT / args.output
     folder.mkdir(mode=0o700, parents=True, exist_ok=False)
     write(folder / "environment.json", environment)
+    _, binding = trial.load(folder / "environment.json")
+    env = dict(os.environ, HDXL_SUSTAINED_ENVIRONMENT_SHA256=binding)
     executable = trial.sha(HOST.read_bytes())
     results, records = [], []
     seen = set()
@@ -97,7 +120,7 @@ def run(args):
             print(f"{source} {tier} {repetition}/{args.repeats}", file=sys.stderr, flush=True)
             process = command.run([str(HOST), "--sustained", source, tier, str(args.seconds), str(args.rate),
                                    mode, str(path)], check=False, cwd=ROOT, timeout=args.seconds+90,
-                                  budget=1 << 20, records=records)
+                                  budget=1 << 20, records=records, env=env)
             result = inspect(path)
             trial.require(process.returncode == int(result["softwareStatus"] == "failed"),
                           "Unexpected exit status for the retained trial")
@@ -106,6 +129,7 @@ def run(args):
                                                  diagnostics=mode) and result["trialID"] not in seen
                           and host["configuration"] == "release" and host["platform"] == "macOS"
                           and host["revision"] == environment["commit"] and host["sourceState"] == "clean"
+                          and host.get("runnerEnvironmentSHA256") == binding
                           and host["osBuild"] == environment["hostOSBuild"]
                           and host["architecture"] == environment["architecture"]
                           and (not results or results[0]["host"] == host) and trial.sha(HOST.read_bytes()) == executable,
@@ -158,7 +182,8 @@ def main():
     if args.action == "prepare":
         raw, digest = trial.load(args.raw)
         trial.evaluate(raw)
-        write(args.output, sustained_budget.template(raw, digest))
+        require_output(args.output)
+        write(ROOT / args.output, sustained_budget.template(raw, digest))
         return 0
     result = inspect(args.raw, args.budget, args.context)
     print(json.dumps(result, indent=2, sort_keys=True, allow_nan=False))

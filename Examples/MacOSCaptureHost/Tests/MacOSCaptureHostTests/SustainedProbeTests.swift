@@ -76,6 +76,39 @@ final class SustainedProbeTests: XCTestCase {
             XCTAssertTrue(report.cppsAgeNS.isEmpty)
             XCTAssertEqual(report.missingAges, report.lanes["cpps"]?.available)
         }
+        // A synthetic native-sized stereo block ends one frame before a hop
+        // boundary. Check the emitted unavailable tails at both rates.
+        for rate in [44100, 48000] {
+            let live = try SustainedPlan(["live", "full", "1", String(rate), "disabled"])
+            let format = try PCMFormat(sampleRate: Double(rate), channelCount: 2)
+            let transfer = try PCMTransfer(
+                configuration: PCMTransferConfiguration(
+                    format: format, epoch: StreamEpoch(streamID: UUID()),
+                    maximumFramesPerChunk: 32768, slotCount: 16))
+            let worker = try SustainedWorker(
+                plan: live, transfer: transfer, start: uptimeNS(), series: SustainedSeries())
+            let encoded = try XCTUnwrap(worker.series.liveProfileJSON)
+            let profile = try JSONDecoder().decode(
+                AnalysisScheduleProfile.self, from: Data(encoded.utf8))
+            XCTAssertEqual(try profile.identity().sha256, worker.profileID)
+            XCTAssertEqual(profile.inputFormat, format)
+            let frames = rate / 5 - 1
+            let stereo = live.signal().prefix(frames).flatMap { [$0, $0] }
+            let offer = stereo.withUnsafeBytes {
+                transfer.offerInterleaved(
+                    $0, frameCount: UInt32(frames), sourceStartSample: 0,
+                    configurationToken: transfer.configuration.captureToken)
+            }
+            guard case .accepted = offer else { throw SustainedError.transfer }
+            transfer.close()
+            while try worker.next() == .delivered {}
+            XCTAssertEqual(
+                worker.series.lanes.mapValues { $0.emitted },
+                [
+                    "levels": 19, "yin": 17, "cpps": 11, "hnr": 9,
+                    "swipePrime": rate == 44100 ? 3 : 4,
+                ])
+        }
         let gap = try replay("cpps", overflow: true)
         XCTAssertEqual(gap.knownGapFrames, 1920)
         XCTAssertEqual(gap.blocks, 16)
