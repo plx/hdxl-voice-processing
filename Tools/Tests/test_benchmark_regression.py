@@ -488,6 +488,30 @@ class AcquisitionFailureTests(unittest.TestCase):
                     command.run([sys.executable, "-c", "import time; time.sleep(5)"], cwd=folder, timeout=0.1)
                 terminate.assert_called_once()
 
+    def test_limit_failure_survives_a_group_cleanup_error_after_producer_exit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            original = command.subprocess.Popen.wait
+
+            def after_exit(process, *args, **kwargs):
+                original(process, timeout=10)
+                return original(process, *args, **kwargs)
+
+            with (patch.object(command.os, "killpg", side_effect=PermissionError("already exited")),
+                  patch.object(command.subprocess.Popen, "wait", after_exit)):
+                with self.assertRaisesRegex(ValueError, "16 bytes") as error:
+                    command.run([sys.executable, "-c", "print('a'*100)"], cwd=folder, timeout=10,
+                                budget=16, log=folder / "limited.log")
+            self.assertIn("already exited", error.exception.__notes__[0])
+            self.assertEqual((folder / "limited.log").read_text(), "a" * 16)
+
+    def test_unfinished_command_keeps_cleanup_failure_visible(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(command.os, "killpg", side_effect=PermissionError("still running")):
+                with self.assertRaisesRegex(PermissionError, "still running"):
+                    command.run([sys.executable, "-c", "import time; time.sleep(10)"],
+                                cwd=directory, timeout=0.1)
+
     def test_unmeasured_build_cannot_masquerade_as_a_zero_or_a_regression(self):
         from Performance.availability import annotate
 

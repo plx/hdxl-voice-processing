@@ -23,6 +23,9 @@ CHECKS = ["late-start-intent-rejected", "late-lifecycle-intent-rejected", "idemp
           "closed-transfer-drained", "worker-rejects-gap", "stored-replay-with-microphone-denied"]
 EVIDENCE = "synthetic iOS host execution; no permission request, session activation or microphone capture"
 TEST_CASES = {"IOSCaptureHostTests/testSyntheticHostWithoutMicrophoneAccess()",
+              "SustainedProbeTests/testSustainedProfilesAndOverflow()",
+              "SustainedProbeTests/testPacedReplayAndCancellationWithoutMicrophone()",
+              "SustainedProbeTests/testSustainedMetricRegion()",
               "IOSCaptureHostTests/testSessionStorageRemainsSerializedAcrossDestinations()",
               "SessionInterchangeTests/testSessionArchiveFixturesOnIOS27()",
               "SessionStorageTests/testImportReplacementRefusesCorruptionAndPreservesPriorSession()",

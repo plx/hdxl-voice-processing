@@ -20,6 +20,11 @@ recorder; such a host must arbitrate its features. Cleanup failure disables Star
 until this development app is restarted. Route IDs and arbitrary system error
 descriptions are not rendered. [Adapter contract](../../Documentation/IOSCapture.md).
 
+Launch with the five arguments after `--sustained` in the
+[foreground performance protocol](../../Documentation/SustainedPerformance.md)
+to use a separate developer screen for idle, replay, capture or integrated measurements.
+Native trials require prior permission and exclusive use of an inactive session.
+
 ## Automated software checks
 
 ```sh
@@ -49,7 +54,9 @@ only in the test bundle. Two additional shared storage lifecycle tests exercise
 real synthetic analysis, audio opt-in, verified import/replacement, sharing copies,
 delete and replay. A host regression holds a storage operation across destination
 replacement and verifies that publication and deletion remain serialized by the
-app-owned model. The evidence driver checks all five exact
+app-owned model. Three sustained workload tests cover the prepared worker, pacing,
+cancellation, queue loss and the XCTest measurement operation using synthetic input.
+The evidence driver checks all eight exact
 test names, successful execution, exact counts, no skips and the iOS 27.0 runtime;
 compilation alone cannot satisfy this gate.
 

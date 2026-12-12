@@ -73,7 +73,7 @@ struct CaptureResourceHistory {
         return samples + [final]
     }
 
-    private static func cpuSeconds() -> Double? {
+    static func cpuSeconds() -> Double? {
         var usage = rusage()
         guard getrusage(RUSAGE_SELF, &usage) == 0 else { return nil }
         let user = usage.ru_utime
@@ -81,7 +81,7 @@ struct CaptureResourceHistory {
         return Double(user.tv_sec + system.tv_sec) + Double(user.tv_usec + system.tv_usec) / 1e6
     }
 
-    private static func residentBytes() -> UInt64? {
+    static func residentBytes() -> UInt64? {
         var info = mach_task_basic_info()
         var count = mach_msg_type_number_t(
             MemoryLayout.size(ofValue: info) / MemoryLayout<integer_t>.stride)
@@ -93,7 +93,7 @@ struct CaptureResourceHistory {
         return status == KERN_SUCCESS ? info.resident_size : nil
     }
 
-    private static func thermalState() -> String {
+    static func thermalState() -> String {
         switch ProcessInfo.processInfo.thermalState {
         case .nominal: "nominal"
         case .fair: "fair"

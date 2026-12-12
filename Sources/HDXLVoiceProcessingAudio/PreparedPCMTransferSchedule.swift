@@ -72,6 +72,20 @@ public final class PreparedPCMTransferSchedule<Sample: BinaryFloatingPoint & Sen
             sourceTileCapacity: sourceTileCapacity, measureBlockTimes: false, inspect: inspect)
     }
 
+    /// Opt in to the same worker diagnostics used by the capture lifecycle.
+    /// An active mode records the first block's dequeue clock in each drain
+    /// and enables the selected signpost policy. Nothing runs in the tap.
+    public convenience init(
+        transfer: PCMTransfer, profile: AnalysisScheduleProfile,
+        origin: AnalysisScheduleOrigin, diagnosticMode: RuntimeDiagnosticMode,
+        sourceTileCapacity: Int = 256, inspect: ((BorrowedScheduledInspection) -> Void)? = nil
+    ) throws {
+        try self.init(
+            transfer: transfer, profile: profile, origin: origin,
+            sourceTileCapacity: sourceTileCapacity, measureBlockTimes: diagnosticMode != .disabled,
+            diagnosticMode: diagnosticMode, inspect: inspect)
+    }
+
     package init(
         transfer: PCMTransfer, profile: AnalysisScheduleProfile,
         origin: AnalysisScheduleOrigin, sourceTileCapacity: Int,
