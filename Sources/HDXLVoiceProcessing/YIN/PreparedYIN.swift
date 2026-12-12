@@ -204,7 +204,27 @@ public final class PreparedYIN<Sample: BinaryFloatingPoint & Sendable> {
     }
     private func computeDirect() {
         difference[0] = 0
-        for lag in 1..<difference.count { difference[lag] = directDifference(lag) }
+        var lag = 1
+        // Each lane accumulates a complete lag in sample order. Squares and
+        // partial sums are nonnegative, so the magnitude comparison is exact.
+        while lag + 3 < difference.count {
+            var sum = SIMD4<Double>.zero
+            var correction = SIMD4<Double>.zero
+            for j in 0..<configuration.integrationLength {
+                let i = j + lag
+                let delta =
+                    samples[j] - SIMD4(samples[i], samples[i + 1], samples[i + 2], samples[i + 3])
+                let term = delta * delta
+                let next = sum + term
+                correction += ((term - next) + sum).replacing(
+                    with: (sum - next) + term, where: sum .>= term)
+                sum = next
+            }
+            let result = sum + correction
+            for k in 0..<4 { difference[lag + k] = result[k] }
+            lag += 4
+        }
+        for k in lag..<difference.count { difference[k] = directDifference(k) }
     }
     private func computeFFT(_ transform: PreparedFourierTransform<Double>) throws {
         let w = configuration.integrationLength

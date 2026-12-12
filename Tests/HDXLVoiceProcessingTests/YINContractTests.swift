@@ -3,6 +3,54 @@ import Testing
 
 @testable import HDXLVoiceProcessing
 
+@Test func yinDirectLagsKeepEachCompensatedSumAndEveryRemainder() throws {
+    // The repeating contour also forces the FFT path to resolve tied minima
+    // with a full direct recomputation, including partial groups of lags.
+    let rate = 8_000
+    for last in 17...20 {
+        for backend in [YINDifferenceBackend.scalar, .fft] {
+            let c = try YINConfiguration(
+                sampleRate: rate, pitchFloorHz: Double(rate) / (Double(last) - 0.25),
+                pitchCeilingHz: 2_000, integrationLength: 37, hopLength: 8,
+                differenceBackend: backend)
+            let worker = try PreparedYIN<Double>(c)
+            let n = c.requiredSampleCount
+            let timing = try AnalysisTiming(
+                source: SourceInterval(
+                    epoch: StreamEpoch(streamID: UUID()), startSample: 0,
+                    sampleCount: Int64(n), sampleRate: Double(rate)),
+                includedSampleCount: Int64(n))
+            let cycle = [1.0, -0.375, 5e-10, -0.25, 0.125, 1e-14, -0.75]
+            let pcm = (0..<n).map { cycle[$0 % cycle.count] }
+            // Unit peak makes the normalized input identical to pcm. Use
+            // one scalar reduction per lag as an independent ordering check.
+            var expected = [0.0]
+            for lag in 1...c.maximumEvaluatedLag {
+                var sum = 0.0
+                var error = 0.0
+                for j in 0..<c.integrationLength {
+                    let delta = pcm[j] - pcm[j + lag]
+                    let term = delta * delta
+                    let next = sum + term
+                    error += (max(sum, term) - next) + min(sum, term)
+                    sum = next
+                }
+                expected.append(sum + error)
+            }
+            var actual: [Double] = []
+            try pcm.withUnsafeBufferPointer { samples in
+                try worker.analyze(samples, timing: timing) { output in
+                    actual = Array(output.values(.scaledSquaredDifference))
+                }
+            }
+            #expect(actual.map(\.bitPattern) == expected.map(\.bitPattern))
+            #expect(c.maximumEvaluatedLag == last + 1)
+            #expect(
+                worker.executionStatistics.scalarFallbackFrameCount == (backend == .fft ? 1 : 0))
+        }
+    }
+}
+
 @Test func yinProfilesRoundTripAndSeparateTrackerIdentity() throws {
     let c = try YINConfiguration(sampleRate: 16000, hopLength: 160)
     #expect(c.requiredSampleCount == 641)
