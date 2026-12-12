@@ -294,23 +294,45 @@ public final class PreparedHNR<Sample: BinaryFloatingPoint & Sendable> {
                 candidateCount += 1
             }
         }
-        for i in 0..<candidateCount where candidates[i].disposition == .retained {
-            guard
-                let maximum = HNRNumerics.maximum(
-                    curve, valid: valid, integerLag: candidates[i].integerLag)
-            else {
+        func record(_ i: Int, _ maximum: (lag: Double, correlation: Double)?) throws {
+            guard let maximum else {
                 candidates[i].disposition = .invalidInterpolation
-                continue
+                return
             }
             guard maximum.correlation > 0 else {
                 candidates[i].disposition = .nonpositiveRefinement
-                continue
+                return
             }
             candidates[i].periodSamples = maximum.lag
             candidates[i].frequencyHz = Double(configuration.sampleRate) / maximum.lag
             candidates[i].estimate = try HNRPeriodicityEstimate(
                 unreflectedCorrelation: maximum.correlation)
         }
+        func refineSingle(_ i: Int) throws {
+            try record(
+                i,
+                HNRNumerics.maximum(
+                    curve, valid: valid, integerLag: candidates[i].integerLag))
+        }
+        // Visit retained candidates in the original lag order, independently
+        // of any replacements in the capacity-limited retention list.
+        var pending: Int?
+        for i in 0..<candidateCount where candidates[i].disposition == .retained {
+            guard let first = pending else {
+                pending = i
+                continue
+            }
+            pending = nil
+            let lags = SIMD2(candidates[first].integerLag, candidates[i].integerLag)
+            if let pair = HNRPairedSearch.maxima(curve, valid: valid, integerLags: lags) {
+                try record(first, (pair.lag[0], pair.correlation[0]))
+                try record(i, (pair.lag[1], pair.correlation[1]))
+            } else {
+                try refineSingle(first)
+                try refineSingle(i)
+            }
+        }
+        if let pending { try refineSingle(pending) }
     }
 
     private func frameTiming(layout: HNRFrameLayout, reference: AnalysisTiming) throws
