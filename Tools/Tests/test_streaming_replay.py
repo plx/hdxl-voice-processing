@@ -132,12 +132,18 @@ class StreamingReplayTests(unittest.TestCase):
         for profile, lane in (("coreHNR", "hnr"), ("coreSWIPE", "swipePrime")):
             self.assertEqual(report.PROFILE_LANES[profile], {"cpps", "levels", "yin", lane})
 
-    def test_attribution_receipts_require_each_geometry_and_one_trial_per_run(self):
+    @staticmethod
+    def attribution_runs(profile):
         patterns = ([64], [128], [256], [512], [1024], [64, 128, 256, 512, 1024, 93, 711])
+        return [dict(trials=[dict(profile=profile, sampleRate=rate, pattern=pattern, load=load,
+                                  mode="disabled", seconds=2, seed=7, operation="single",
+                                  queueSlots=32, offeredFrames=rate * 2,
+                                  droppedFrames=0, scienceSHA256="a" * 64)])
+                for rate in (44100, 48000) for pattern in patterns for load in ("throughput", "paced")]
+
+    def test_attribution_receipts_require_each_geometry_and_one_trial_per_run(self):
         for profile in ("coreHNR", "coreSWIPE"):
-            runs = [dict(trials=[dict(profile=profile, sampleRate=rate, pattern=pattern, load=load,
-                                      droppedFrames=0, scienceSHA256=profile)])
-                    for rate in (44100, 48000) for pattern in patterns for load in ("throughput", "paced")]
+            runs = self.attribution_runs(profile)
             benchmark.validate_group(profile, runs)
             with self.assertRaisesRegex(ValueError, "Incomplete"):
                 benchmark.validate_group(profile, runs[:-1])
@@ -146,16 +152,39 @@ class StreamingReplayTests(unittest.TestCase):
                 changed[0]["trials"] *= count
                 with self.subTest(count=count), self.assertRaisesRegex(ValueError, "one trial"):
                     benchmark.validate_group(profile, changed)
-            # Replace the 44.1 kHz mixed throughput row with a duplicate 64.
-            # Rate, load, count, profile and scientific fingerprint all agree.
+            # Change or omit one acquisition setting while preserving the
+            # scientific fingerprint. This includes duplicating a 64-sample row.
             for key, value in (("pattern", [64]), ("pattern", None), ("profile", "full"),
-                               ("sampleRate", 48000), ("load", "paced")):
+                               ("sampleRate", 48000), ("load", "paced"), ("mode", "detailed"),
+                               ("seconds", 3), ("seconds", 2.0), ("seed", 8), ("operation", "soak"),
+                               ("queueSlots", 512), ("offeredFrames", 88199)):
                 changed = copy.deepcopy(runs)
                 changed[10]["trials"][0][key] = value
                 with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "mismatched"):
                     benchmark.validate_group(profile, changed)
+                del changed[10]["trials"][0][key]
+                with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "mismatched"):
+                    benchmark.validate_group(profile, changed)
             runs[0], runs[1] = runs[1], runs[0]
             with self.assertRaisesRegex(ValueError, "mismatched"):
+                benchmark.validate_group(profile, runs)
+
+    def test_attribution_requires_a_lossless_baseline_and_valid_fingerprints(self):
+        profile = "coreHNR"
+        runs = self.attribution_runs(profile)
+        baseline, paced = (row["trials"][0] for row in runs[:2])
+        baseline["droppedFrames"] = 1
+        with self.assertRaisesRegex(ValueError, "admit every frame"):
+            benchmark.validate_group(profile, runs)
+        baseline["droppedFrames"] = 0
+        paced["scienceSHA256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "Pacing changed"):
+            benchmark.validate_group(profile, runs)
+        paced["droppedFrames"] = 1
+        benchmark.validate_group(profile, runs)
+        for bad in ("", None, "g" * 64):
+            paced["scienceSHA256"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fingerprint"):
                 benchmark.validate_group(profile, runs)
 
     def test_native_callback_audit_rejects_indirect_calls_and_blocking_edges(self):

@@ -8,11 +8,18 @@ After the worker changes, full-profile CPPS age p99 fell from **285 to
 181 hop deadlines.
 
 These [#65](https://github.com/plx/hdxl-voice-processing/issues/65)
-observations used an Apple M1 Max (Mac13,1), arm64 macOS 27.0.1 (26A434),
-Xcode 27.2 (27B52), Swift 6.4.2 and release optimization under [#163](https://github.com/plx/hdxl-voice-processing/issues/163).
+observations were recorded on 2026-12-12 UTC using an Apple M1 Max (Mac13,1), arm64 macOS 27.0.1 (26A434),
+Xcode 27.2 (27B52), Swift 6.4.2, Python 3.14.8 and release optimization under [#163](https://github.com/plx/hdxl-voice-processing/issues/163).
 The hosted pins, #62 baselines and #64 evidence are unchanged. Route,
 thermal and energy qualification is **pending physical validation**
 under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
+
+The [development receipt](worker-performance.json) includes the individual
+preview times, driver and probe hashes, replay statistics, reference digests
+and budget fractions. `baseline` and `fit` refer to the fitting pair below,
+`live` and `final` to the worker pair. The pull request for #65 links the
+hosted runs and their available artifacts. Local timing is informational.
+These observations carry no controlled timing approval.
 
 ## What drove the work
 
@@ -104,9 +111,11 @@ unchanged.
 Four reference reports matched byte for byte. CPP covered 216 cases,
 1,414 comparisons, 14 upstream unavailabilities, 32 recorded reference
 exceptions and 40 speech comparisons (maximum CPP difference 1.968e−7 dB).
+Maximum budget use was 0.0182% for isolated CPP and 5.23% for PCM.
 CPPS covered 222 isolated and 13,873 PCM frames. All 18 isolated and 17
 gated PCM cases met their budgets. Maximum gated PCM metric error consumed
-3.12% of its budget. The unmasked [speech dropout exception](cpps.md) remains.
+3.12% of its budget. Maximum aggregate use was 0.000902% for isolated
+CPPS and 0.332% for gated PCM. The unmasked [speech dropout exception](cpps.md) remains.
 
 ## Pitch and harmonicity
 
@@ -115,6 +124,7 @@ also matched byte for byte. The 154 YIN records covered 1,342 frames,
 43,520 candidates and 524,192 difference samples. Cumulative mean normalized
 difference error used at most 3.09% of budget. HNR covered 180 cases and
 4,113 frames, including 643 unavailable and 42 upper-limit outcomes.
+Its largest budget fraction was 0.7376.
 The six [documented disagreements](../../Tools/HNR/README.md#resolved-peaks-and-a-documented-reference-disagreement)
 remain. Twelve causal cases had 312 complete frames, exact agreement between
 chunk schedules and maximum budget use below 3.89%.
@@ -218,7 +228,10 @@ ranged from 283.02–292.33 and 153.31–158.53 ms. Callback p99 varied from
 
 ### Queue pressure and remaining limits
 
-The tightened validator reconstructed all 106 original matrix trials.
+The tightened validator reconstructed 106 runs for each worker revision,
+including the declared callback sequence, diagnostics, load, duration, seed,
+operation, slots and offered frames. It also verified the 11 additional
+stress runs on the revised worker.
 Across four profile sweeps, ten extra repeats and eight capacity cases,
 99 of 114 pairs admitted identical regions. All 99 matched scientific
 digests, lane outcomes, resets, gaps and window accounting. The other
@@ -323,6 +336,21 @@ for YIN and 539 for HNR. The owned CPP export allocated 10 objects and
 25,704 bytes on each revision. Diagnostics overlapped numerical checks
 in other processes. No diagnostic wall times enter the comparison.
 
+### Paired voice diagnostics
+
+The separate [paired voice suite](../BenchmarkComparisons.md) on the
+original base and `d57c5d8389b8727a6780c2c7a63ae30a9d0a6fb0` (identical
+production and benchmark sources to the combined revision) passed all
+enforced checks. It compared 66 resource counters and 66 timing metrics.
+The framework's diagnostic verdicts were WORSE on both timing pairs and
+BETTER on both allocation pairs. One project timing signal exceeded its
+provisional 15% threshold. Warm aggregation CPU p95 changed by +38.42%
+and +0.02% in opposite run orders, a median paired change of +19.22%.
+The 28.28% within-side range exceeded the noise allowance. This phase
+appends an already measured frame and queries the unchanged rolling mean.
+The repeat count and operating conditions do not qualify it for a gate.
+Retain the signal for controlled follow-up.
+
 ## Cross-platform checks
 
 The [equivalence suite](algorithm-equivalence.md) ran on macOS and an
@@ -344,7 +372,28 @@ builds, profilers and simulators during clean timing. First run the release
 tests, including the [CPP](../../Tools/CPP/README.md),
 [CPPS](../../Tools/CPPS/README.md), [YIN](../../Tools/YIN/README.md) and
 [HNR](../../Tools/HNR/README.md) reference checks. Retain their JSON reports.
-The following commands are for the pinned benchmark environment. On the
+Run the first block in each clean checkout under the toolchain used for
+timing. Compare the four CPP and CPPS files across the fitting pair and
+against the combined revision. Compare the other three across the worker
+pair. Report paths and disposable scratch directory names are local choices.
+
+```bash
+where="$PWD/.build/worker-references"
+mkdir -p "$where"
+export HDXL_CPP_REFERENCE_REPORT="$where/cpp.json"
+export HDXL_CPP_PCM_REFERENCE_REPORT="$where/cpp-pcm.json"
+export HDXL_CPPS_REFERENCE_REPORT="$where/cpps"
+export HDXL_HNR_REFERENCE_REPORT="$where/hnr.json"
+export HDXL_HNR_CAUSAL_REPORT="$where/causal.json"
+export HDXL_YIN_REFERENCE_REPORT="$where/yin.json"
+swift test -c release --disable-index-store -debug-info-format none --scratch-path "$where/swiftpm" \
+    --filter '([cC][pP][pP]|[cC]epstr)' --xunit-output "$where/reference.xml"
+swift test -c release --disable-index-store -debug-info-format none --scratch-path "$where/swiftpm" \
+    --filter '([yY][iI][nN]|[hH][nN][rR])' --xunit-output "$where/other.xml"
+shasum -a 256 "$where"/*.json
+```
+
+The next commands are for the pinned benchmark environment. On the
 development Mac only a disposable checkout's toolchain declaration reflected
 the installed Xcode, compiler and SDKs. The replay builds used clean checkouts
 and the explicit development option.
@@ -360,34 +409,50 @@ done
 python3 Tools/CPPS/benchmark.py allocation --shard variants
 ```
 
-For the additional matched blocks, take the same workload sources on both
-sides, including the new CPPS cases. Run each block in a fresh release process
-with the relevant `*Case.matrix()` rows selected by name. The timed body for
-each row is below. Compare all fields of the two verification records, the
-checksum bits and the per-operation times. Measure process peaks separately
-with `/usr/bin/time -l`.
+To enumerate all four matrices on the combined revision, use the same
+release configuration as timing and the family validators.
 
-```swift
-let batch = try row.makeWorkload()
-let reference = try batch.verify()
-for _ in 0..<operationsPerBlock {
-    let start = DispatchTime.now().uptimeNanoseconds
-    let checksum = try batch.run()
-    let end = DispatchTime.now().uptimeNanoseconds
-    precondition(checksum.bitPattern == reference.checksum.bitPattern)
-    durations.append(end - start)
-}
+```sh
+python3 - <<'PY'
+import importlib.util, json, subprocess, sys
+from pathlib import Path
+sys.path.insert(0, "Tools")
+import benchmark
+args = ["swift", "build", *benchmark.swift_arguments("timing")]
+for family in ("CPP", "HNR", "YIN", "CPPS"):
+    product = family + "WorkloadCheck"
+    subprocess.run([*args, "--product", product], check=True)
+    folder = subprocess.check_output([*args, "--show-bin-path"], text=True).strip()
+    rows = json.loads(subprocess.check_output([str(Path(folder) / product)]))
+    spec = importlib.util.spec_from_file_location(family, f"Tools/{family}/benchmark.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.validate_matrix(rows)
+    print(family, len(rows))
+PY
+```
+
+For the headline timing comparison use the [exact matched-block driver,
+link commands and case filters](worker-blocks.md). The separate paired
+voice comparison used this command in a clean checkout of its head.
+
+```sh
+python3 Tools/Performance/paired.py 9bb3047ea979de08bae1a6d4a738680c168b310b \
+    d57c5d8389b8727a6780c2c7a63ae30a9d0a6fb0 --output .build/paired-65-d57c5d838 \
+    --suite voice --development-toolchain
+python3 Tools/Performance/regression.py replay .build/paired-65-d57c5d838
 ```
 
 For the [streaming comparison](streaming-replay.md), use the worker base with
 the two attribution groups and the revised worker. Use a fresh output path per
 checkout. Repeat the two-second full-profile 512-sample case separately with
-the alternating load order described above.
+the [alternating load order](worker-blocks.md#repeated-live-case). Add
+`stress` to the group list on the revised worker.
 
 ```sh
 out=.build/worker-replay
 python3 Tools/Streaming/build.py "$out"
-for group in full coreHNR coreSWIPE core capacity soak stress; do
+for group in full coreHNR coreSWIPE core capacity soak; do
     python3 Tools/Streaming/benchmark.py "$out/build.json" "$group" \
         "$out/$group" --development-toolchain
 done
@@ -397,8 +462,17 @@ python3 Tools/Streaming/trace.py "$out/build.json" "$out/trace.json"
 Run the cross-platform matrix with
 `python3 Tools/Equivalence/run.py .build/worker-matrix --development-toolchain`.
 Use the [sustained host procedure](../SustainedPerformance.md) for the
-separate signed replay. Select `replay full 900 48000 disabled` for the long
-run and `replay full 4 48000 detailed` for trace correlation. Keep raw traces
-and machine-specific paths local. Re-run the affected physical cases under
+separate signed replay. Use fresh outputs in each worker checkout.
+
+```sh
+bash Tools/build-macos-capture-host.sh
+probe=.build/macos-capture-host/MacOSCaptureHost.app/Contents/MacOS/MacOSCaptureHost
+"$probe" --sustained replay full 900 48000 disabled .build/full.json
+python3 Tools/Performance/sustained.py inspect .build/full.json
+python3 Tools/Performance/sustained.py run .build/worker-trace --development-toolchain \
+    --rate 48000 --seconds 4 --diagnostics detailed
+```
+
+Keep raw traces and machine-specific paths local. Re-run the affected physical cases under
 [#74](https://github.com/plx/hdxl-voice-processing/issues/74) before making
 route, energy or thermal claims.

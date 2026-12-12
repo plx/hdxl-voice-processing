@@ -5,6 +5,7 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -79,6 +80,18 @@ def check_overhead(runs):
     return output
 
 
+def validate_workload(trial, case, slots):
+    # Restart and concurrent cases have their own per-trial profile sequence.
+    _, rate, pattern, load, mode, seconds, operation, _ = case
+    expected = dict(sampleRate=rate, pattern=callback_pattern(pattern), load=load,
+                    mode=mode, seconds=seconds, seed=SEED, operation=operation,
+                    queueSlots=slots, offeredFrames=rate * seconds)
+    for key, value in expected.items():
+        actual = trial.get(key)
+        if type(actual) is not type(value) or actual != value:
+            raise ValueError(f"Missing or mismatched replay workload field {key}")
+
+
 def validate_group(group, runs):
     if group in REPLAY_GROUPS:
         # The pacing comparison below pairs adjacent rows. Bind each position
@@ -86,13 +99,18 @@ def validate_group(group, runs):
         planned = list(cases(group))
         if len(runs) != len(planned):
             raise ValueError("Incomplete replay group")
-        for run, (profile, rate, pattern, load, *_) in zip(runs, planned, strict=True):
+        for run, case in zip(runs, planned, strict=True):
             if len(run["trials"]) != 1:
                 raise ValueError("Expected one trial per replay run")
             trial = run["trials"][0]
-            actual = tuple(trial.get(k) for k in ("profile", "sampleRate", "pattern", "load"))
-            if actual != (profile, rate, callback_pattern(pattern), load):
-                raise ValueError("Missing or mismatched replay profile or callback geometry")
+            if trial.get("profile") != group:
+                raise ValueError("Missing or mismatched replay profile")
+            validate_workload(trial, case, 32)
+            digest = trial.get("scienceSHA256")
+            if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError("Missing or invalid scientific fingerprint")
+            if trial["load"] == "throughput" and trial.get("droppedFrames") != 0:
+                raise ValueError("Backpressured replay must admit every frame")
         for rate in (44100, 48000):
             peers = [r["trials"][0] for r in runs if r["trials"][0]["sampleRate"] == rate
                      and r["trials"][0]["load"] == "throughput"]

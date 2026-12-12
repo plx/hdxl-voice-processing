@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 from Performance.records import sha
-from Streaming.benchmark import PROFILES, SEED, callback_pattern, cases, validate_group
+from Streaming.benchmark import PROFILES, SEED, cases, validate_group, validate_workload
 from Streaming.build import validate_build
 from Streaming.report import summarize
 
@@ -59,11 +59,7 @@ def group_index(path):
                 or doc.get("cancellation") != run.get("cancellation")):
             raise ValueError("Summary or composition differs from native receipts")
         for t in trials:
-            expected_pattern = callback_pattern(pattern)
-            if (t["sampleRate"], t["pattern"], t["load"], t["mode"], t["seconds"], t["seed"], t["operation"],
-                t["queueSlots"], t["offeredFrames"]) != (rate, expected_pattern, load, mode, seconds,
-                                                          SEED, operation, slots, rate * seconds):
-                raise ValueError("Native workload differs from declared acquisition schedule")
+            validate_workload(t, case, slots)
         rows.append(dict(raw=name, rawSHA256=sha(raw), repeat=run["repeat"], trials=[compact(t) for t in trials]))
     paired = validate_group(group, receipt["runs"])
     if receipt.get("instrumentationOverhead") != paired:
