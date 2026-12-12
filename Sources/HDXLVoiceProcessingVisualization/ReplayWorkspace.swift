@@ -55,7 +55,7 @@ public enum ReplayAnnotation: String, Sendable, Hashable {
 public enum ReplayDifference: String, Sendable, Hashable {
     case profile, metric, segmentation, device, platform, route, room
     case microphoneDistance, gain, recordingSettings, notes, unreportedConditions
-    case incompleteSession, incompleteCoverage, missingEstimates, warnings
+    case selectionProjection, incompleteSession, incompleteCoverage, missingEstimates, warnings
 }
 
 /// The original side and interval survive repeated alignment changes. Projected
@@ -161,6 +161,9 @@ public enum ReplayDifference: String, Sendable, Hashable {
     public var differences: [ReplayDifference] {
         guard let secondary, let link else { return [] }
         var result: [ReplayDifference] = []
+        if (primary.selection == nil) != (secondary.selection == nil) {
+            result.append(.selectionProjection)
+        }
         let a = primary.clip.recording.acquisition
         let b = secondary.clip.recording.acquisition
         let left = a.conditions

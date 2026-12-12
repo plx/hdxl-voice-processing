@@ -152,15 +152,25 @@ public struct ReplayLink: Sendable, Hashable {
                 let offset = (target - to.source.startSample) + (sample - anchor)
                 return (0...to.source.sampleCount).contains(offset) ? offset : nil
             }
-            // Only the displacement changes timebase. In particular the
-            // exact anchor must survive fractional rates at either endpoint.
+            // Only the displacement changes timebase. Compare products before
+            // division so rounding a quotient cannot exclude a shared endpoint.
             let base = target - to.source.startSample
-            let displacement =
-                Double(sample - anchor) * to.source.sampleRate / from.source.sampleRate
-            guard displacement >= -Double(base),
-                displacement <= Double(to.source.sampleCount - base)
-            else { return nil }
-            return Int64((Double(base) + displacement).rounded())
+            let delta = sample - anchor
+            let distance = Double(abs(delta))
+            let available = Double(delta < 0 ? base : to.source.sampleCount - base)
+            let scaled = distance * to.source.sampleRate
+            let bound = available * from.source.sampleRate
+            guard scaled <= bound else { return nil }
+            if scaled == bound {
+                // Distinct products can round to the same Double. A fused
+                // multiply-add recovers each residual for an exact tie-break.
+                guard
+                    (-scaled).addingProduct(distance, to.source.sampleRate)
+                        <= (-bound).addingProduct(available, from.source.sampleRate)
+                else { return nil }
+            }
+            let displacement = scaled / from.source.sampleRate
+            return Int64((Double(base) + (delta < 0 ? -displacement : displacement)).rounded())
         }
         guard let start = offset(range.startSample), let end = offset(range.endSample),
             end > start || range.sampleCount == 0

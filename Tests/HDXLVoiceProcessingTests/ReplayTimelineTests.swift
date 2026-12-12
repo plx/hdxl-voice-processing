@@ -138,3 +138,26 @@ private func replayClip(
     #expect(swapped.toPrimary(a.end) == b.end)
     #expect(swapped.toSecondary(b.end) == a.end)
 }
+
+@Test func replayFractionalRateProjectionRespectsTheExactDurationBoundary() throws {
+    let a = try replayClip(start: Int64.max - 7, length: 7, rate: 44_100.1)
+    let b = try replayClip(length: 14, rate: 88_200.2)
+    for mode: ReplayAlignment in [.elapsed, .anchors(primary: a.end, secondary: b.end)] {
+        let link = try ReplayLink(primary: a, secondary: b, alignment: mode)
+        #expect(link.toSecondary(a.end) == b.end)
+        #expect(link.toPrimary(b.start) == a.start)
+        #expect(link.toSecondary(a.source) == b.source)
+        #expect(link.toPrimary(b.source) == a.source)
+    }
+    // These products round to the same Double despite a genuinely shorter B.
+    let longer = try replayClip(length: 51, rate: 44_100.1)
+    let shorter = try replayClip(length: 102, rate: Double(88_200.2).nextUp)
+    let elapsed = try ReplayLink(primary: longer, secondary: shorter, alignment: .elapsed)
+    #expect(elapsed.toSecondary(longer.end) == nil)
+    #expect(elapsed.toPrimary(shorter.source) == longer.source)
+    let anchored = try ReplayLink(
+        primary: longer, secondary: shorter,
+        alignment: .anchors(primary: longer.end, secondary: shorter.end))
+    #expect(anchored.toSecondary(longer.start) == nil)
+    #expect(anchored.toPrimary(shorter.source) == longer.source)
+}

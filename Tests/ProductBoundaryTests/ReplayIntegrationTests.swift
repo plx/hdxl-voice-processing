@@ -156,8 +156,11 @@ private func levels(
         try workspace.align(
             .anchors(primary: a.recording.clip.start, secondary: b.recording.clip.end))
         #expect(secondary.selection == nil && secondary.summary == nil)
+        #expect(workspace.differences.contains(.selectionProjection))
+        #expect(workspace.differences.contains(.unreportedConditions) == (room == nil))
         #expect(workspace.meanDifference == nil)
         try workspace.align(.elapsed)
+        #expect(!workspace.differences.contains(.selectionProjection))
         #expect(try secondary.selection == b.recording.clip.interval(offset: 50, count: 400))
         #expect(workspace.primary.selection == range)
         #expect(throws: VisualizationError.invalidSelection) {

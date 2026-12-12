@@ -74,8 +74,6 @@
                 Text(
                     "B minus A · \(delta.formatted(.number.precision(.significantDigits(1...6)))) \(VisualizationUnitLabel.native(unit).symbol)"
                 )
-            } else if (secondary.selection == nil) != (workspace.primary.selection == nil) {
-                Text("The entire selection must fit in both clips.")
             } else {
                 Text("Analyze both clips and select an aligned interval to compare frame means.")
             }
@@ -412,6 +410,8 @@
             case .recordingSettings: "Recording settings differ."
             case .notes: "Capture notes differ."
             case .unreportedConditions: "Some capture conditions are unreported."
+            case .selectionProjection:
+                "The entire selection must fit in both clips and span at least one sample in each."
             case .incompleteSession: "A saved session was incomplete."
             case .incompleteCoverage: "Mask coverage is incomplete."
             case .missingEstimates: "Some estimates are unavailable."

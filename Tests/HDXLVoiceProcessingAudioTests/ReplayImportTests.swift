@@ -11,6 +11,28 @@ import Testing
         try? FileManager.default.removeItem(at: file)
     }
     let limits = try SessionArchiveReplayLimits(decodedChunkCapacity: 31)
+    let missing = directory.appendingPathComponent("missing.wav")
+    for count: Int64 in [.min, -1, 0] {
+        #expect(throws: ReplayError.invalidClip) {
+            try ReplayAudioAsset.importFile(
+                at: missing, scratchDirectory: directory, limits: limits, sampleCount: count)
+        }
+    }
+    #expect(throws: ReplayError.invalidClip) {
+        try ReplayAudioAsset.importFile(
+            at: missing, scratchDirectory: directory, limits: limits, fileStartSample: .max - 1,
+            sampleCount: 2)
+    }
+    #expect(throws: ReplayError.capacityExceeded) {
+        try ReplayAudioAsset.importFile(
+            at: missing, scratchDirectory: directory, limits: limits,
+            sampleCount: limits.maximumSourceSamples + 1)
+    }
+    #expect(throws: ReplayError.unavailableMedia) {
+        try ReplayAudioAsset.importFile(
+            at: missing, scratchDirectory: directory, limits: limits,
+            sampleCount: limits.maximumSourceSamples)
+    }
     #expect(throws: ReplayError.capacityExceeded) {
         try ReplayAudioAsset.importFile(
             at: file, scratchDirectory: directory, limits: limits, maximumMediaBytes: 100)

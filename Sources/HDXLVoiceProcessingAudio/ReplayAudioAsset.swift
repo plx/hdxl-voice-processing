@@ -37,8 +37,16 @@ public final class ReplayAudioAsset: Sendable {
         shouldContinue: () -> Bool = { true }
     ) throws -> ReplayAudioAsset {
         guard (1...4_294_967_296).contains(maximumMediaBytes),
-            (1...4096).contains(waveformBuckets), fileStartSample >= 0
+            (1...4096).contains(waveformBuckets), (0..<Int64.max).contains(fileStartSample)
         else { throw ReplayError.invalidClip }
+        if let sampleCount {
+            guard sampleCount > 0, sampleCount <= Int64.max - fileStartSample else {
+                throw ReplayError.invalidClip
+            }
+            guard sampleCount <= limits.maximumSourceSamples else {
+                throw ReplayError.capacityExceeded
+            }
+        }
         do {
             guard shouldContinue() else { throw ReplayError.cancelled }
             let snapshot = try CalibrationMediaSnapshot(
