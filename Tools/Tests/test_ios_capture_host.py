@@ -4,7 +4,7 @@ import io
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 SPEC = importlib.util.spec_from_file_location("ios_host", Path(__file__).parents[1] / "Capture/ios_host.py")
 HOST = importlib.util.module_from_spec(SPEC)
@@ -50,6 +50,29 @@ class IOSHostEvidenceTests(unittest.TestCase):
                         {**valid, "status": "failed"}, {**valid, "routeUID": "private"}):
             with self.assertRaises(ValueError):
                 HOST.validate_probe(changed)
+
+    def test_denied_replay_requires_app_specific_denial_and_a_new_receipt(self):
+        log = io.StringIO()
+        commands = []
+        bundle = "org.hdxl.voice-processing.capture-host"
+        with patch.object(HOST.ci, "run_command") as run:
+            HOST.launch_denied_replay("disposable", log, commands)
+        self.assertEqual(run.call_args_list, [
+            call(["xcrun", "simctl", "privacy", "disposable", "revoke", "microphone", bundle],
+                 log, commands),
+            call(["xcrun", "simctl", "launch", "disposable", bundle, "--self-test", "--denied-replay"],
+                 log, commands),
+        ])
+        # Freeze the previously valid receipt independently of HOST.CHECKS.
+        original = ["late-start-intent-rejected", "late-lifecycle-intent-rejected",
+                    "idempotent-lifecycle-finish", "bounded-lifecycle-display-completion",
+                    "independent-lifecycle-strict-delivery", "private-error-redacted",
+                    "permission-states-distinct", "bounded-pcm-samples-preserved",
+                    "closed-transfer-drained", "worker-rejects-gap"]
+        previous = {"schemaVersion": 1, "status": "passed", "checks": original, "evidence": HOST.EVIDENCE}
+        with self.assertRaisesRegex(ValueError, "synthetic host checks"):
+            HOST.validate_probe(previous)
+        HOST.validate_probe({**previous, "checks": original + ["stored-replay-with-microphone-denied"]})
 
     def test_execution_summary_rejects_skips_empty_and_wrong_runtime(self):
         valid = {"result": "Passed", "totalTestCount": 5, "passedTests": 5,

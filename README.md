@@ -109,6 +109,9 @@ The [session interchange guide](Documentation/SessionInterchange.md) describes
 bounded result/calibration archives, audio-free export, explicit original-media
 inclusion, private atomic file storage, verified PCM replay and inspection separate
 from target activation.
+[Replay and comparison](Documentation/Replay.md) links playback, waveforms,
+segments and measurements to original sample frames. Compare two profiles on
+one recording or align separate takes by elapsed time or user anchors.
 The [licensed voice corpus](Documentation/VoiceCorpus.md) supplies pinned PVQD originals,
 sample-exact speech/vowel excerpts, simulated defects, explicit negative cases, and
 offline load/decode checks without adding resources to runtime products.

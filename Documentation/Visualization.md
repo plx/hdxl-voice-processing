@@ -10,6 +10,8 @@ independently. `Examples/CoreConsumer`, `Examples/AudioConsumer` and
 The library provides a metric inspector, explicit status views and fixed-history
 acoustic plots. Each view takes owned analysis output. A host can display a
 single plot or bind a shared source selection across several plots.
+For file playback, user anchors, per-take selection statistics and profile
+comparisons see [Replay and comparison](Replay.md).
 [Visualization contracts](https://github.com/plx/hdxl-voice-processing/issues/21) ·
 [Acoustic plots](https://github.com/plx/hdxl-voice-processing/issues/48)
 

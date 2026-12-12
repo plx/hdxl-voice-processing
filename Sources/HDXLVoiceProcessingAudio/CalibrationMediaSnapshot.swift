@@ -6,15 +6,39 @@ import HDXLVoiceProcessing
 /// One transient private copy, explicitly requested by the file-analysis API.
 /// Decoding never reopens the mutable original. Only this copy's verified bytes
 /// are used, even if the original is edited/replaced during or after copying.
-final class CalibrationMediaSnapshot {
+///
+/// Synchronization audit. Initialization finishes hashing and closes the only
+/// writer before publication. All stored properties are immutable. Every
+/// reader opens its own decoder at the private URL and must retain this owner
+/// through decoder teardown. There are no shared seek cursors or file handles.
+/// Hosts must reserve private scratch space and never modify or remove a live
+/// copy. Only final release removes the directory.
+final class CalibrationMediaSnapshot: Sendable {
     let url: URL
     let directory: URL
     let byteCount: Int64
     let maximumChunkBytes: Int
 
-    init(
+    let digest: CalibrationDigest
+
+    convenience init(
         take: CalibrationTake, original: URL, scratchDirectory: URL, limits: CalibrationFileLimits,
         shouldContinue: (CalibrationFileCheckpoint) -> Bool
+    ) throws {
+        try self.init(
+            original: original, scratchDirectory: scratchDirectory,
+            maximumMediaBytes: limits.maximumMediaBytes, expected: take.media
+        ) { count in
+            shouldContinue(
+                CalibrationFileCheckpoint(
+                    takeID: take.id, stage: .snapshot, copiedBytes: count,
+                    nextSourceSample: take.source.startSample))
+        }
+    }
+
+    init(
+        original: URL, scratchDirectory: URL, maximumMediaBytes: Int64,
+        expected: CalibrationMediaReference?, shouldContinue: (Int64) -> Bool
     ) throws {
         guard original.isFileURL, scratchDirectory.isFileURL else {
             throw CalibrationFileFailure.unreadableMedia
@@ -32,10 +56,10 @@ final class CalibrationMediaSnapshot {
         guard (info.st_mode & S_IFMT) == S_IFREG else {
             throw CalibrationFileFailure.notRegularFile
         }
-        guard info.st_size <= limits.maximumMediaBytes else {
+        guard info.st_size <= maximumMediaBytes else {
             throw CalibrationFileFailure.mediaTooLarge
         }
-        guard info.st_size == take.media.byteCount else {
+        if let expected, info.st_size != expected.byteCount {
             throw CalibrationFileFailure.audioLengthMismatch
         }
         directory = scratchDirectory.appendingPathComponent(
@@ -62,12 +86,7 @@ final class CalibrationMediaSnapshot {
             var count: Int64 = 0
             var peak = 0
             while true {
-                guard
-                    shouldContinue(
-                        CalibrationFileCheckpoint(
-                            takeID: take.id, stage: .snapshot, copiedBytes: count,
-                            nextSourceSample: take.source.startSample))
-                else { throw CalibrationFileFailure.cancelled }
+                guard shouldContinue(count) else { throw CalibrationFileFailure.cancelled }
                 let bytes: Data
                 do {
                     bytes =
@@ -75,10 +94,10 @@ final class CalibrationMediaSnapshot {
                         ?? Data()
                 } catch { throw CalibrationFileFailure.unreadableMedia }
                 if bytes.isEmpty { break }
-                guard Int64(bytes.count) <= limits.maximumMediaBytes - count else {
+                guard Int64(bytes.count) <= maximumMediaBytes - count else {
                     throw CalibrationFileFailure.mediaTooLarge
                 }
-                guard Int64(bytes.count) <= take.media.byteCount - count else {
+                if let expected, Int64(bytes.count) > expected.byteCount - count {
                     throw CalibrationFileFailure.audioLengthMismatch
                 }
                 count += Int64(bytes.count)
@@ -86,11 +105,12 @@ final class CalibrationMediaSnapshot {
                 hash.update(data: bytes)
                 try output.write(contentsOf: bytes)
             }
-            guard count == take.media.byteCount else {
+            if let expected, count != expected.byteCount {
                 throw CalibrationFileFailure.audioLengthMismatch
             }
             let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-            guard digest == take.media.content.sha256 else {
+            self.digest = try CalibrationDigest(sha256: digest)
+            if let expected, digest != expected.content.sha256 {
                 throw CalibrationFileFailure.audioDigestMismatch
             }
             // Closing the writer before decoding also detects a reported close failure.

@@ -518,3 +518,75 @@ private func expectNoSessionStage(_ directory: URL) throws {
         }
     }
 }
+
+@Test func replayAssetReanalyzesOnlyTheVerifiedRegionAndRetainsArchiveEvidence() throws {
+    let directory = try sessionFileTestDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    for masked in [false, true] {
+        let fixture = try SessionAudioReplayFixture(directory: directory, masked: masked)
+        let url = try fixture.archive(
+            directory: directory, completion: .partial, gapBeforePlan: masked ? nil : false)
+        let asset = try ReplayAudioAsset.openSession(
+            at: url, planIndex: 0, scratchDirectory: directory,
+            archiveLimits: SessionArchiveLimits(),
+            replayLimits: SessionArchiveReplayLimits(
+                decodedChunkCapacity: 47, sourceTileCapacity: 128),
+            waveformBuckets: 80)
+        try expectNoSessionStage(directory)
+        try SessionArchiveFiles.delete(at: url)
+        let recording = asset.recording
+        let receipt = try #require(recording.archive)
+        #expect(receipt.completion == .partial)
+        #expect(receipt.originalDecoder == fixture.decoder)
+        #expect(receipt.recipe.profile == fixture.profile)
+        #expect(recording.mask?.timeline.plan == fixture.mask)
+        #expect(recording.clip.recording == fixture.source)
+        #expect(recording.clip.source == fixture.interval)
+        #expect(try recording.clip.fileSample(of: recording.clip.start) == fixture.fileStart)
+        #expect(recording.waveform.first?.source.startSample == fixture.interval.startSample)
+        #expect(recording.waveform.last?.source.endSample == fixture.interval.endSample)
+        let analysis = try asset.analyze(recording.request(receipt.recipe))
+        #expect(analysis.decoder == fixture.decoder)
+        #expect(analysis.frames == fixture.expected[.rms])
+        #expect(throws: ReplayError.invalidPosition) {
+            try recording.clip.cursor(atFileSample: fixture.fileStart - 1)
+        }
+        #expect(throws: ReplayError.invalidPosition) {
+            try recording.clip.cursor(atOffset: fixture.interval.sampleCount + 1)
+        }
+    }
+}
+
+@Test func replayAssetDeclinesMissingMediaCancellationAndIncompatibleReceipts() throws {
+    let directory = try sessionFileTestDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let fixture = try SessionAudioReplayFixture(directory: directory)
+    let omitted = try fixture.archive(directory: directory, embedded: false)
+    #expect(
+        try SessionArchiveFiles.inspect(at: omitted, limits: SessionArchiveLimits()).seal != nil)
+    #expect(throws: SessionArchiveError.missingMedia) {
+        try ReplayAudioAsset.openSession(
+            at: omitted, planIndex: 0, scratchDirectory: directory,
+            archiveLimits: SessionArchiveLimits(), replayLimits: SessionArchiveReplayLimits())
+    }
+    let incorrect = try CalibrationDecoderProvenance(
+        identifier: "different-decoder", runtime: fixture.decoder.runtime,
+        storage: fixture.decoder.storage, decodedPCM: fixture.decoder.decodedPCM,
+        fileSampleCount: fixture.decoder.fileSampleCount)
+    let url = try fixture.archive(directory: directory, decoder: incorrect)
+    #expect(throws: SessionArchiveError.incompatibleMedia) {
+        try ReplayAudioAsset.openSession(
+            at: url, planIndex: 0, scratchDirectory: directory,
+            archiveLimits: SessionArchiveLimits(), replayLimits: SessionArchiveReplayLimits())
+    }
+    #expect(throws: SessionArchiveError.cancelled) {
+        try ReplayAudioAsset.openSession(
+            at: url, planIndex: 0, scratchDirectory: directory,
+            archiveLimits: SessionArchiveLimits(), replayLimits: SessionArchiveReplayLimits()
+        ) { false }
+    }
+    try expectNoSessionStage(directory)
+    #expect(
+        try !FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .contains { $0.hasPrefix("calibration-") })
+}
