@@ -5,12 +5,49 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from Performance import native_report
+from Synthetic import native
 
 
 class NativeReportTests(unittest.TestCase):
+    def test_synthetic_environment_is_checked_before_acquisition(self):
+        with (tempfile.TemporaryDirectory() as directory,
+              patch.object(native.ci, "environment", return_value={"toolchain": "other"}),
+              patch.object(native.ci, "validate_environment", side_effect=ValueError("wrong toolchain")),
+              patch.object(native.command, "run") as invoke):
+            with self.assertRaisesRegex(ValueError, "wrong toolchain"):
+                native.measure(Path(directory))
+            invoke.assert_not_called()
+            self.assertEqual(list(Path(directory).iterdir()), [])
+
+    def test_native_synthetic_report_is_bound_to_the_current_catalog(self):
+        path = native.ci.ROOT / "Tests/HDXLVoiceProcessingTests/Fixtures/Synthetic/catalog.json"
+        catalog = json.loads(path.read_bytes())
+        report = dict(schemaVersion=1, workload="synthetic-catalog-decode-contract-hash-validation",
+                      algorithmPerformance=False, trialsSeconds=[1.1] * 10,
+                      caseCount=len(catalog["cases"]), catalogIdentity=catalog["catalogIdentity"])
+        for change in ({}, dict(catalogIdentity="wrong"), dict(caseCount=report["caseCount"] + 1), dict(caseCount=True)):
+            def produce(command, **kwargs):
+                variable, output = command[1].split("=", 1)
+                self.assertEqual(variable, "HDXL_SYNTHETIC_REPORT")
+                Path(output).write_text(json.dumps({**report, **change}))
+
+            with (self.subTest(change=change), tempfile.TemporaryDirectory() as directory,
+                  patch.object(native.ci, "environment", return_value={"toolchain": "fixture"}),
+                  patch.object(native.ci, "validate_environment") as validate,
+                  patch.object(native.command, "run", side_effect=produce)):
+                if change:
+                    with self.assertRaisesRegex(ValueError, "synthetic catalog"):
+                        native.measure(Path(directory))
+                else:
+                    native.measure(Path(directory))
+                    self.assertEqual(json.loads((Path(directory) / "native-environment.json").read_bytes()),
+                                     {"toolchain": "fixture"})
+                validate.assert_called_once()
+
     def test_diagnostics_in_the_middle_of_a_long_write_cannot_split_a_number(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

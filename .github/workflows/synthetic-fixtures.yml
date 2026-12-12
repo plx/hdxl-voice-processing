@@ -10,6 +10,8 @@ on:
       - 'Package.swift'
       - 'Tools/ci.py'
       - 'Tools/Performance/native_report.py'
+      - 'Tools/Performance/command.py'
+      - 'Configuration/build.json'
       - 'Tools/Synthetic/**'
       - 'Tests/HDXLVoiceProcessingTests/Fixtures/Synthetic/**'
       - 'Tests/HDXLVoiceProcessingTests/SyntheticFixtureTests.swift'

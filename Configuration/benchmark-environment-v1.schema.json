@@ -7,6 +7,8 @@
     {"properties": {"measurementMode": {"const": "timing"}, "allocatorBackend": {"const": "disabled"}}},
     {"properties": {"measurementMode": {"const": "allocation"}, "allocatorBackend": {"const": "malloc-interposer"}}}
   ],
+  "if": {"required": ["framesPerSmokeIteration"]},
+  "then": {"required": ["toolchainPolicy"]},
   "required": ["schemaVersion", "recordedAtUTC", "commit", "workingTreeDirty", "hardwareModel", "architecture", "hostOS", "hostOSBuild", "xcode", "swift", "sdks", "configuration", "measurementMode", "swiftPMArguments", "allocatorBackend", "externalProfiler", "preflightState", "assessment"],
   "properties": {
     "schemaVersion": {"const": 1},

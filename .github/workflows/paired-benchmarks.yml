@@ -51,11 +51,27 @@ jobs:
         with:
           name: paired-benchmarks-${{ matrix.suite }}-${{ github.run_attempt }}
           path: |
-            .build/paired/*.json
-            .build/paired/*.log
-            .build/paired/*/*.json
-            .build/paired/*/*.json.gz
-            .build/paired/*/*.log
+            .build/paired/session.json
+            .build/paired/policy.json
+            .build/paired/checksums.json
+            .build/paired/comparison.json
+            .build/paired/timing-*.json
+            .build/paired/allocation-*.json
+            .build/paired/*.capture.log
+            .build/paired/*.compare.log
+            .build/paired/*.check.log
+            .build/paired/*/commands.log
+            .build/paired/*/environment.json
+            .build/paired/*/resolution.json
+            .build/paired/*/result.json
+            .build/paired/*/workload.json
+            .build/paired/*/workload-manifest.json
+            .build/paired/*/histograms.json
+            .build/paired/*/Current_run.json
+            .build/paired/*/acquisition.json
+            .build/paired/*/workloads.json
+            .build/paired/*/distributions.json
+            .build/paired/*/p99.json
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 14

@@ -25,6 +25,12 @@ class StreamingVerificationTests(unittest.TestCase):
                          sampleRate=48000, pattern=[512], queueSlots=32, seconds=1, seed=7, offeredFrames=48000,
                          consumedFrames=45952, droppedFrames=2048, drainedBlocks=90, gapCount=2, resetCount=2,
                          scienceSHA256="e" * 64)
+            regions = [[0, 16384], [18432, 24000], [24960, 48960]]
+            recovery = [dict(start=a, end=b, emitted=count, firstValid={"cpps": dict(
+                sourceFramesUntilFirstValidWindowEnd=4800, observedAfterFirstCallbackNS=10000000)})
+                for (a, b), count in zip(regions, (26, 3, 39), strict=True)]
+            trial.update(admittedRegions=regions, offeredCallbacks=94, overflowChunks=4, explicitGapFrames=960,
+                         lanes={"cpps": dict(recovery=recovery, frames=68, outcomes={"cpps": {"available": 52}})})
             events = dict(CaptureHandoff=90, Dequeue=90, Overrun=2)
             counts = dict(CPPSSmoothing=52, CPPSFitting=52, ResultPublication=82)
             self.trace["recordings"][key] = dict(
@@ -51,6 +57,25 @@ class StreamingVerificationTests(unittest.TestCase):
             changed["recordings"]["paced"]["stagesNS"][key]["count"] = 0
             with self.subTest(key=key), self.assertRaises(ValueError):
                 verification.join(changed, self.overhead)
+
+    def test_sum_alone_does_not_establish_valid_frame_accounting(self):
+        for consumed in (47999, -1, 45952.0, True):
+            trace = copy.deepcopy(self.trace)
+            row = trace["recordings"]["burst"]["workload"]
+            row.update(consumedFrames=consumed, droppedFrames=48000-consumed)
+            with self.subTest(consumed=consumed), self.assertRaises(ValueError):
+                verification.join(trace, self.overhead)
+        trace = copy.deepcopy(self.trace)
+        trace["recordings"]["burst"]["workload"]["admittedRegions"][1][0] += 1
+        with self.assertRaises(ValueError):
+            verification.join(trace, self.overhead)
+
+    def test_missing_publication_after_the_last_overrun_invalidates_an_otherwise_complete_trace(self):
+        for change in (dict(firstValid={"cpps": None}), dict(start=0), dict(emitted=0)):
+            trace = copy.deepcopy(self.trace)
+            trace["recordings"]["burst"]["workload"]["lanes"]["cpps"]["recovery"][-1].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                verification.join(trace, self.overhead)
 
     def test_profile_drift_between_instrumentation_modes_is_rejected(self):
         self.overhead["runs"].append(dict(trials=[dict(profile="cpps", profileSHA256="c" * 64)]))

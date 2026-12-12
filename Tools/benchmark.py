@@ -122,7 +122,7 @@ def baseline_path(name):
 
 
 @contextmanager
-def capture_baseline(plugin, output, mode, run):
+def capture_baseline(plugin, output, mode, run, *, portable=False, paired=False):
     """Use a never-before-existing name so failed writes cannot reuse old samples."""
     name = f"{mode}-capture-{uuid.uuid4().hex}"
     path = baseline_path(name)
@@ -135,11 +135,13 @@ def capture_baseline(plugin, output, mode, run):
         raw = json.loads(path.read_text())
         if raw.get("baselineName") != name or not raw.get("results"):
             raise ValueError("Fresh baseline has the wrong identity or no results")
-        # Retain the measured distributions used by the comparison, with host name
-        # removed from the shareable copy. Original local baselines keep their metadata.
-        public_raw = json.loads(json.dumps(raw))
-        public_raw["machine"]["hostname"] = "<host>"
-        (output / "captured-baseline.json").write_text(json.dumps(public_raw, indent=2) + "\n")
+        if portable:
+            from Performance import histograms
+            histograms.publish(raw, output, tree=ROOT if paired else None)
+        else:
+            # Only explicit local scratch operations keep a framework-readable copy.
+            public_raw = {**raw, "machine": {**raw["machine"], "hostname": "<host>"}}
+            (output / "captured-baseline.json").write_text(json.dumps(public_raw, indent=2) + "\n")
         run([*plugin, "baseline", "read", name, "--format", "jsonSmallerIsBetter", "--path", str(output)])
         export = output / f"{name}.json"
         capabilities = validate_results(json.loads(export.read_text()), mode)
@@ -264,12 +266,14 @@ def main():
                 if args.operation == "baseline-compare" and not baseline_path(baseline).is_file():
                     raise ValueError(f"Missing baseline: {baseline}")
                 result.update(catalog=catalog(), before=conditions())
-                with capture_baseline(plugin, output, args.mode, run) as (name, raw, path, capabilities):
+                with capture_baseline(plugin, output, args.mode, run, portable=args.operation == "run",
+                                      paired=args.paired_source) as (name, raw, path, capabilities):
                     result["after"] = conditions()
                     result["capturedResultSHA256"] = hashlib.sha256(
                         json.dumps(raw["results"], sort_keys=True).encode()).hexdigest()
                     result["capturedBaseline"] = name
                     if args.operation == "run":
+                        result["histogramsSHA256"] = sha(output / "histograms.json")
                         path.rename(output / "Current_run.json")
                     elif args.operation == "baseline-update":
                         replace_baseline(raw, baseline)
@@ -279,7 +283,7 @@ def main():
                     result["capabilities"] = capabilities
             if args.operation in ("run", "baseline-update", "baseline-read", "baseline-compare"):
                 exports = [p for p in output.glob("*.json") if p.name not in {
-                    "environment.json", "resolution.json", "workload.json", "result.json", "captured-baseline.json"}]
+                    "environment.json", "resolution.json", "workload.json", "result.json", "captured-baseline.json", "histograms.json"}]
                 if len(exports) != 1:
                     raise ValueError(f"Expected one fresh benchmark export; found {len(exports)}")
                 result["capabilities"] = validate_results(json.loads(exports[0].read_text()), args.mode)

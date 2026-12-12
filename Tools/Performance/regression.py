@@ -2,6 +2,7 @@
 """Recompute smoke decisions from raw, host-redacted Benchmark samples."""
 import argparse
 import datetime
+from fractions import Fraction
 import hashlib
 import json
 import os
@@ -43,7 +44,7 @@ def digest(value):
 
 def driver_identity():
     return {path: sha(ROOT / "Tools" / path) for path in (
-        "benchmark.py", "ci.py", "Performance/records.py", "Performance/denominators.py",
+        "benchmark.py", "ci.py", "Performance/command.py", "Performance/histograms.py", "Performance/records.py", "Performance/denominators.py",
         "Performance/native_report.py", "Performance/voice_captures.py", "Performance/paired.py", "Performance/regression.py",
         "SpectralProducts/benchmark.py")}
 
@@ -62,7 +63,7 @@ def plan(repeats):
 
 def checksums(directory):
     return {str(p.relative_to(directory)): sha(p) for p in directory.rglob("*")
-            if p.is_file() and p.name != "throughput.csv" and p not in (directory / "checksums.json", directory / "comparison.json")}
+            if p.is_file() and p not in (directory / "checksums.json", directory / "comparison.json")}
 
 
 def check_result(log, names, code):
@@ -77,7 +78,7 @@ def check_result(log, names, code):
     return matches[0].split()[0]
 
 
-def distributions(raw, exported, mode, suite="smoke"):
+def distributions(rows, exported, mode, suite="smoke"):
     """Rebuild percentiles in unscaled units and reconcile the framework's rounded export."""
     production = suite == "voice"
     if production:
@@ -90,30 +91,29 @@ def distributions(raw, exported, mode, suite="smoke"):
         exported = {r["name"]: (r["unit"], r["value"]) for r in exported}
     if mode == "allocation":
         cases.add(control)
-    rows = raw["results"]
     metrics = {"wallClock", "cpuTotal"} if mode == "timing" else {"wallClock", *COUNTERS}
-    if len(rows) != 2 * len(cases) or len(exported) != len(cases) * len(metrics):
+    if len(rows) != len(cases) or len(exported) != len(cases) * len(metrics):
         raise ValueError("Missing or extra raw cases")
     results = {}
-    for identity, measurements in zip(rows[::2], rows[1::2], strict=True):
-        name = identity["name"]
+    for identity in rows:
+        name = identity["case"]
         if name not in cases or name in results or identity["target"] != target:
             raise ValueError("Unknown or duplicate raw case")
         data = results[name] = {}
-        for measurement in measurements:
-            metric, = measurement["metric"]
-            histogram = measurement["statistics"]["histogram"]
+        for measurement in identity["metrics"]:
+            metric = measurement["metric"]
+            histogram = measurement["bins"]
             count = histogram["_totalCount"]
-            if (metric not in metrics or metric in data or measurement["warmupIterations"] != warmups
-                    or measurement["scalingFactor"] != 1 or type(count) is not int or not 10 <= count <= 100
-                    or production and (count != 10 or measurement["timeUnits"] != "nanoseconds")):
+            if (metric not in metrics or metric in data or measurement["warmups"] != warmups
+                    or measurement["scale"] != 1 or type(count) is not int or not 10 <= count <= 100
+                    or production and (count != 10 or measurement["units"] != "nanoseconds")):
                 raise ValueError("Incorrect raw metrics, warmup, scale or iteration count")
             points = histogram_percentiles(histogram)
             if (metric == "wallClock" or name == control) and points[0] <= 0:
                 raise ValueError(f"Nonpositive duration or missing positive control for {metric}")
             # The pinned JSON exporter uses the same decimal divisor for time and
             # counts. A large allocation can be shown in K, M or G units.
-            scale = TIMES[measurement["timeUnits"]]
+            scale = TIMES[measurement["units"]]
             unit = COUNT_UNITS[scale] if metric in COUNTERS else scale
             value = round(points[99] / denominators.TIME_TO_NS[scale])
             expected = value if production else (unit, value)
@@ -137,10 +137,10 @@ def smoke_evidence(directory, result, env, mode):
     export = "Current_run.json"
     denominators.verify_manifest(directory, result, mode, dict(exportFile=export, caseFile="workload.json",
                                                                environmentFile="environment.json"))
-    raw = read(directory / "captured-baseline.json")
-    name = raw["baselineName"]
+    raw = read(directory / "histograms.json")
+    name = raw["capture"]
     if (not re.fullmatch(mode + "-capture-[0-9a-f]{32}", name) or name != result["capturedBaseline"]
-            or digest(raw["results"]) != result["capturedResultSHA256"] or result["operation"] != "run"
+            or raw["sourceResultsSHA256"] != result["capturedResultSHA256"] or result["operation"] != "run"
             or result["export"] != export or env["mode"] != mode or env["framesPerSmokeIteration"] != 1000
             or env["samplesPerFrame"] != 1024):
         raise ValueError("Unbound raw capture or wrong host metadata")
@@ -159,9 +159,10 @@ def sample(directory, mode, commit, execution, suite="smoke"):
     else:
         raw, case, acquisition = smoke_evidence(directory, result, env, mode)
         target, export = "VoiceDSPBenchmarks", "Current_run.json"
-    if raw["machine"]["hostname"] != "<host>" or raw["machine"]["processorType"] != env["architecture"]:
+    if (raw["schemaVersion"] != 1 or raw["host"]["processorType"] != env["architecture"]
+            or acquisition["histogramsSHA256"] != sha(directory / "histograms.json")):
         raise ValueError("Wrong host metadata")
-    distributions_by_case = distributions(raw, read(directory / export), mode, suite)
+    distributions_by_case = distributions(raw["series"], read(directory / export), mode, suite)
     if production:
         voice.verify_export(directory, distributions_by_case, read)
     flags = ["--package-path", "<checkout>/Benchmarks", "--scratch-path", f"<checkout>/.build/{mode}",
@@ -192,7 +193,7 @@ def sample(directory, mode, commit, execution, suite="smoke"):
     modules = [{k: v for k, v in module.items() if k != "targetGUID"} for module in settings["modules"]]
     host = {key: env[key] for key in ("architecture", "hardwareModel", "hostOS", "hostOSBuild", "runnerImage",
                                      "xcode", "swift", "python", "sdks", "configuration", "toolchainPolicy")}
-    identity = dict(host=host, machine=raw["machine"], catalog=acquisition["catalog"], workload=case,
+    identity = dict(host=host, machine=raw["host"], catalog=acquisition["catalog"], workload=case,
                     framework=acquisition["frameworkManifest"], flags=flags, settings=sorted(modules, key=digest),
                     allocator=env["allocatorBackend"], instrumentation=env["measurementMode"],
                     operations=read(directory / "workload-manifest.json")["operations"])
@@ -202,7 +203,8 @@ def sample(directory, mode, commit, execution, suite="smoke"):
                 or len(state["loadAverage"]) != 3 or any(type(x) not in (float, int) or x < 0
                                                           for x in state["loadAverage"])):
             raise ValueError("Missing background observations")
-    return dict(identity=identity, capture=raw["baselineName"], commit=commit, states=states,
+    return dict(identity=identity, capture=raw["capture"], sourceResultsSHA256=raw["sourceResultsSHA256"],
+                commit=commit, states=states,
                 recordedAtUTC=acquisition.get("startedAtUTC", env["recordedAtUTC"]), distributions=distributions_by_case)
 
 
@@ -240,13 +242,13 @@ def stability(states, policy):
 def estimate(before, after, tolerance, policy):
     if any(v <= 0 for v in before + after):
         raise ValueError("Missing positive timing samples")
-    paired = [100 * (b / a - 1) for a, b in zip(before, after, strict=True)]
+    paired = [Fraction(100 * (b - a), a) for a, b in zip(before, after, strict=True)]
     spread = max(100 * (max(v) - min(v)) / statistics.median(v) for v in (before, after))
     delta = statistics.median(paired)
     return dict(baseMedianNS=statistics.median(before), headMedianNS=statistics.median(after),
-                pairedChangesPercent=paired, medianChangePercent=delta, tolerancePercent=tolerance,
+                pairedChangesPercent=list(map(float, paired)), medianChangePercent=float(delta), tolerancePercent=tolerance,
                 observedRangePercent=spread, noisy=spread > tolerance * policy["maximumNoiseFractionOfTolerance"],
-                exceedsTolerance=delta > tolerance)
+                exceedsTolerance=delta > Fraction(str(tolerance)))
 
 
 def counters(samples, policy, suite="smoke"):
@@ -312,7 +314,7 @@ def decision(session, samples, policy):
             before, after = (observed("allocation", metric, role) for role in ("base", "head"))
             counts[f"{case}.{metric}"] = dict(baseMaxima=[r["maximum"] for r in before],
                                                headMaxima=[r["maximum"] for r in after])
-    stable = all(stability(s["states"], policy) for s in by_mode["timing"])
+    stable = all(stability(s["states"], policy) for s in samples.values())
     controlled = session["execution"] == "controlled"
     reasons = []
     if not controlled:
@@ -340,7 +342,7 @@ def decision(session, samples, policy):
                 suite=suite, processCounters=counts, invariantViolations=problems, absoluteServiceLimits="deferred #74")
 
 
-def replay(directory):
+def compute(directory):
     session = read(directory / "session.json")
     if (read(directory / "checksums.json") != checksums(directory)
             or sha(directory / "policy.json") != session["policySHA256"] or sha(POLICY) != session["policySHA256"]
@@ -368,8 +370,13 @@ def replay(directory):
             verdicts[pair] = check_result((directory / check["log"]).read_text(), names, check["exitCode"])
     result = decision(session, samples, policy)
     result.update(frameworkThresholds=verdicts, checksumsSHA256=sha(directory / "checksums.json"))
+    return result
+
+
+def replay(directory):
+    result = compute(directory)
     original = directory / "comparison.json"
-    if original.exists() and digest(read(original)) != digest(result):
+    if not original.is_file() or digest(read(original)) != digest(result):
         raise ValueError("Recomputed decision differs from the original")
     return result
 
@@ -399,7 +406,7 @@ def smoke(directory):
 def report(directory, action):
     try:
         result = action()
-    except (OSError, KeyError, IndexError, TypeError, ValueError, ArithmeticError, RuntimeError,
+    except (OSError, EOFError, KeyError, IndexError, TypeError, ValueError, ArithmeticError, RuntimeError,
             subprocess.SubprocessError) as error:
         result = dict(schemaVersion=1, status="unavailable", error=ci.redact(str(error)))
     if directory is not None:

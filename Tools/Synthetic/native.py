@@ -5,24 +5,26 @@ import json
 from pathlib import Path
 import sys
 
-from generate import FIXTURES
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ci
-from Performance import native_report
+from Performance import command, native_report
 
 
 def measure(output):
+    environment = ci.environment("release")
+    ci.validate_environment(environment, json.loads((ci.ROOT / "Configuration/build.json").read_bytes()))
     path = native_report.destination(output)
-    command = ["env", f"HDXL_SYNTHETIC_REPORT={path}", "swift", "test", "-c", "release",
-               "--filter", "syntheticNativeValidationPerformance"]
-    with (output / "native-validation.log").open("x") as log:
-        ci.run_command(command, log, [])
+    with (output / "native-environment.json").open("x") as stream:
+        json.dump(environment, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+    command.run(["env", f"HDXL_SYNTHETIC_REPORT={path}", "swift", "test", "-c", "release",
+                 "--filter", "syntheticNativeValidationPerformance"], cwd=ci.ROOT, timeout=1200,
+                log=output / "native-validation.log")
     record = native_report.read(path)
     native_report.validation_trials(record, "synthetic-catalog-decode-contract-hash-validation")
-    catalog = json.loads((FIXTURES / "catalog.json").read_bytes())
-    if (record.get("catalogIdentity") != catalog["catalogIdentity"]
-            or record.get("caseCount") != len(catalog["cases"])):
+    catalog = json.loads((ci.ROOT / "Tests/HDXLVoiceProcessingTests/Fixtures/Synthetic/catalog.json").read_bytes())
+    if (record.get("catalogIdentity") != catalog["catalogIdentity"] or type(record.get("caseCount")) is not int
+            or record["caseCount"] != len(catalog["cases"])):
         raise ValueError("Measured synthetic catalog differs")
 
 

@@ -309,6 +309,32 @@
       "profile": "cpps",
       "profileSHA256": "6cac8157c3a0bb5365071c29fc05787ddb4c43f12e0e5e93d2f78fbc823c4d2b",
       "queueSlots": 32,
+      "recovery": [
+        {
+          "end": 16384,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 5174708,
+            "sourceFramesUntilFirstValidWindowEnd": 4800
+          },
+          "start": 0
+        },
+        {
+          "end": 24000,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 9634625,
+            "sourceFramesUntilFirstValidWindowEnd": 4800
+          },
+          "start": 18432
+        },
+        {
+          "end": 48960,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 14803541,
+            "sourceFramesUntilFirstValidWindowEnd": 11520
+          },
+          "start": 24960
+        }
+      ],
       "sampleRate": 48000,
       "seconds": 1,
       "seed": 7,
@@ -337,6 +363,24 @@
       "profile": "full",
       "profileSHA256": "6c6c936d4eb66d604693481c817f38c0bc612ad21a62ecbcec1776dcf4516abe",
       "queueSlots": 32,
+      "recovery": [
+        {
+          "end": 24000,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 14099250,
+            "sourceFramesUntilFirstValidWindowEnd": 4800
+          },
+          "start": 0
+        },
+        {
+          "end": 48960,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 213258792,
+            "sourceFramesUntilFirstValidWindowEnd": 11520
+          },
+          "start": 24960
+        }
+      ],
       "sampleRate": 48000,
       "seconds": 1,
       "seed": 7,
@@ -365,6 +409,24 @@
       "profile": "cpps",
       "profileSHA256": "6cac8157c3a0bb5365071c29fc05787ddb4c43f12e0e5e93d2f78fbc823c4d2b",
       "queueSlots": 32,
+      "recovery": [
+        {
+          "end": 24000,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 127491333,
+            "sourceFramesUntilFirstValidWindowEnd": 4800
+          },
+          "start": 0
+        },
+        {
+          "end": 48960,
+          "firstValid": {
+            "observedAfterFirstCallbackNS": 246170041,
+            "sourceFramesUntilFirstValidWindowEnd": 11520
+          },
+          "start": 24960
+        }
+      ],
       "sampleRate": 48000,
       "seconds": 1,
       "seed": 7,

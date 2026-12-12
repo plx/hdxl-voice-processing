@@ -89,8 +89,15 @@ jobs:
         with:
           name: benchmark-smoke-${{ github.run_attempt }}
           path: |
-            Benchmarks/.build/artifacts/*/run/*.json
-            Benchmarks/.build/artifacts/*/run/*.log
+            Benchmarks/.build/artifacts/*/run/commands.log
+            Benchmarks/.build/artifacts/*/run/environment.json
+            Benchmarks/.build/artifacts/*/run/resolution.json
+            Benchmarks/.build/artifacts/*/run/result.json
+            Benchmarks/.build/artifacts/*/run/workload.json
+            Benchmarks/.build/artifacts/*/run/workload-manifest.json
+            Benchmarks/.build/artifacts/*/run/histograms.json
+            Benchmarks/.build/artifacts/*/run/Current_run.json
+            Benchmarks/.build/artifacts/*/run/comparison.json
             .build/instrumentation-artifacts/system/*.*
             .build/instrumentation-artifacts/compiled-out/*.*
           if-no-files-found: error

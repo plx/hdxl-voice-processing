@@ -4,11 +4,10 @@ import gzip
 import json
 import re
 import shutil
-import subprocess
 import sys
 
 import benchmark
-from Performance import denominators
+from Performance import command as process, denominators, histograms
 from Performance.records import sha
 
 FIXTURE = "filtered-harmonics"
@@ -46,21 +45,29 @@ def capture(tree, mode, development, destination):
                        frameworkManifest=json.loads((tree / "Configuration/benchmark.json").read_bytes())["framework"],
                        before=benchmark.conditions())
     try:
-        subprocess.run(command, cwd=tree, check=True)
+        process.run(command, cwd=tree, timeout=1200, log=destination.with_suffix(".capture.log"))
     finally:
         entries = list(source.iterdir()) if source.is_dir() else []
         if len(entries) == 1:
-            shutil.move(entries[0], destination)
+            # Only the numeric observations and the approved workload records leave the worktree.
+            folder = entries[0]
+            destination.mkdir()
+            for filename in ("environment.json", "resolution.json", "result.json", "commands.log", "workloads.json",
+                             "workload-manifest.json", "distributions.json", "p99.json"):
+                if (folder / filename).is_file():
+                    shutil.copyfile(folder / filename, destination / filename)
+            archive = folder / "raw-baseline.json.gz"
+            if archive.is_file():
+                acquisition["archiveSHA256"] = sha(archive)
+                raw = json.loads(gzip.decompress(archive.read_bytes()))
+                acquisition["histogramsSHA256"] = histograms.publish(raw, destination, tree=tree)
+            folder.rename(tree / ".build" / folder.name)
     if len(entries) != 1:
         raise ValueError("Missing or duplicate voice output")
     acquisition.update(after=benchmark.conditions(), capture=entries[0].name)
     with (destination / "acquisition.json").open("x") as stream:
         json.dump(acquisition, stream, sort_keys=True, indent=2, allow_nan=False)
         stream.write("\n")
-
-
-def raw_bytes(directory):
-    return gzip.decompress((directory / "raw-baseline.json.gz").read_bytes())
 
 
 def evidence(directory, result, env, mode, read, digest):
@@ -72,9 +79,9 @@ def evidence(directory, result, env, mode, read, digest):
             or any(r["fixture"]["name"] != FIXTURE or r["fixture"] != records[0]["fixture"] for r in records)
             or not re.fullmatch("[a-f0-9]{64}", records[0]["fixture"]["pcmSHA256"])):
         raise ValueError("Incomplete or incorrect voice cases")
-    raw = json.loads(raw_bytes(directory))
-    if (raw["baselineName"] != acquisition["capture"] or not re.fullmatch("spectral-[0-9a-f]{32}", raw["baselineName"])
-            or sha(directory / "raw-baseline.json.gz") != result["rawBaselineSHA256"]
+    raw = read(directory / "histograms.json")
+    if (raw["capture"] != acquisition["capture"] or not re.fullmatch("spectral-[0-9a-f]{32}", raw["capture"])
+            or acquisition["archiveSHA256"] != result["rawBaselineSHA256"]
             or not acquisition["before"]["atUTC"] < env["recordedAtUTC"] < acquisition["after"]["atUTC"]):
         raise ValueError("Unbound voice capture")
     cases = dict(fixture=records[0]["fixture"], casesSHA256=digest(records))

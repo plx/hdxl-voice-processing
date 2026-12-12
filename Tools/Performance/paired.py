@@ -8,20 +8,18 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
-import ci
-from Performance import regression, voice_captures
+from Performance import command as process, histograms, regression, voice_captures
 from Performance.records import sha
 
 
 def git(*args, root=ROOT):
-    return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+    return process.run(["git", *args], cwd=root, timeout=120).stdout.strip()
 
 
 @contextmanager
@@ -54,7 +52,7 @@ def capture(tree, session, row, destination):
         if development:
             command.append("--development-toolchain")
         try:
-            subprocess.run(command, cwd=tree, check=True)
+            process.run(command, cwd=tree, timeout=1200, log=destination.with_suffix(".capture.log"))
         finally:
             if source.exists():
                 shutil.move(source, destination)
@@ -62,17 +60,21 @@ def capture(tree, session, row, destination):
     return regression.sample(destination, mode, commit, session["execution"], session["suite"])
 
 
-def compare(tree, mode, folders, output, suite):
+def compare(trees, mode, samples, output, suite):
     """The plugin may translate threshold exit codes 2 and 4 into SwiftPM exit 1."""
     target = voice_captures.TARGET if suite == "voice" else "VoiceDSPBenchmarks"
+    tree = trees["head"]
     names = []
-    for folder in folders:
-        raw = (voice_captures.raw_bytes(folder) if suite == "voice"
-               else (folder / "captured-baseline.json").read_bytes())
-        name = json.loads(raw)["baselineName"]
+    for role in ("base", "head"):
+        name = samples[role]["capture"]
+        path = histograms.private_path(trees[role], name)
+        raw = json.loads(path.read_bytes())
+        if (raw["baselineName"] != name or raw["machine"]["hostname"] != "<host>"
+                or regression.digest(raw["results"]) != samples[role]["sourceResultsSHA256"]):
+            raise ValueError("Private comparison input differs from the captured observations")
         directory = tree / "Benchmarks/.benchmarkBaselines" / target / name
         directory.mkdir(parents=True)
-        (directory / "results.json").write_bytes(raw)
+        shutil.copyfile(path, directory / "results.json")
         names.append(name)
     common = ["swift", "package", "--package-path", "Benchmarks", "--scratch-path", f".build/{mode}",
               "--force-resolved-versions", "-c", "release"]
@@ -82,10 +84,8 @@ def compare(tree, mode, folders, output, suite):
     for operation in ("compare", "check"):
         command = [*common, "--allow-writing-to-package-directory", "benchmark",
                    "--target", target, "baseline", operation, *names]
-        proc = subprocess.run(command, cwd=tree, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, errors="replace")
         log = output.with_suffix("." + operation + ".log")
-        log.write_text(ci.redact(proc.stdout))
+        proc = process.run(command, cwd=tree, timeout=300, check=False, log=log)
         commands.append(dict(arguments=command, log=log.name, exitCode=proc.returncode))
         if operation == "compare" and proc.returncode:
             raise ValueError("Benchmark comparison failed")
@@ -120,15 +120,14 @@ def measure(args, directory):
             samples[side] = capture(trees[side], session, row, directory / name)
             if len(samples) == 2:
                 regression.match(samples["base"], samples["head"])
-                folders = [directory / (row["pair"] + "-" + role) for role in ("base", "head")]
-                compare(trees["head"], row["mode"], folders, directory / (row["pair"] + ".json"), args.suite)
+                compare(trees, row["mode"], samples, directory / (row["pair"] + ".json"), args.suite)
                 clean(trees["head"], commits["head"])
                 samples.clear()
     clean(ROOT, driver)
     if session["driverSHA256"] != regression.driver_identity() or session["policySHA256"] != sha(regression.POLICY):
         raise ValueError("Comparison tools changed during acquisition")
     regression.write(directory / "checksums.json", regression.checksums(directory))
-    return regression.replay(directory)
+    return regression.compute(directory)
 
 
 def main():

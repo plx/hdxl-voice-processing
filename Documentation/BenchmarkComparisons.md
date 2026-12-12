@@ -84,12 +84,17 @@ The controller stages only the two already captured distributions under fresh fr
 for each `baseline compare` and `baseline check`. The check uses Benchmark 1.38.0's default
 5% relative tolerance at p25, p50 and p75 as a diagnostic. Its own exit and printed verdict
 must agree. The project uses unrounded values and independent per-metric rules. An unrelated
-plugin error cannot count as a threshold verdict. The raw machine hostname is removed.
+plugin error cannot count as a threshold verdict. The two framework inputs stay inside the
+disposable checkouts and are removed when the comparison exits. The workflow publishes
+only an allowlist of files. The portable `histograms.json` retains original bins and counts,
+units, iteration settings, the result digest and a host summary. It omits the hostname and
+framework baseline storage. Manual local baseline operations keep their own private inputs.
 `session.json` records the controller, source commits, order and policy digest. Each sample
 includes the workload, profile catalog and binary settings, host model, OS build, SDKs, compiler,
 allocator, power, thermal state and load averages. The comparison rejects differing identities.
 Per-pair command receipts and logs refer to the captured names. Replay checks the original
-digests, rebuilds the histogram summaries and recomputes the decision without rebuilding Swift.
+digests, rebuilds the histogram summaries and requires an exact match to the saved
+`comparison.json` decision without rebuilding Swift.
 
 To reproduce a CI failure download that attempt's artifact into a new directory, check out the
 controller revision in `session.json` and run the replay command against the extracted root.

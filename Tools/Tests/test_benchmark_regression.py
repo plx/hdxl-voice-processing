@@ -4,9 +4,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from Performance import regression as gate
+from Performance import command, histograms, regression as gate
+
+
+def distributions(raw, *args):
+    return gate.distributions(histograms.series(raw["results"]), *args)
 
 
 def fixture(mode, *, allocation=0, probe=2):
@@ -39,7 +44,7 @@ def sequence(pairs, execution="informational"):
         mode = row["mode"]
         identity = dict(instrumentation=mode, host={"swift": "6.4"}, machine={}, framework={}, catalog={},
                         flags=["release"], allocator="disabled" if mode == "timing" else "diagnostic")
-        data = gate.distributions(*fixture(mode), mode)
+        data = distributions(*fixture(mode), mode)
         samples[row["name"]] = dict(identity=identity, distributions=data, capture=row["name"],
                                     commit=commits[row["revision"]], states=[state.copy(), state.copy()])
     return session, samples
@@ -48,6 +53,57 @@ def sequence(pairs, execution="informational"):
 class RegressionTests(unittest.TestCase):
     def setUp(self):
         self.policy = gate.limits(gate.read(gate.POLICY))
+
+    def test_replay_requires_an_identical_prior_decision(self):
+        decision = dict(status="passed", timing="informational")
+        with tempfile.TemporaryDirectory() as directory, patch.object(gate, "compute", return_value=decision):
+            folder = Path(directory)
+            with self.assertRaisesRegex(ValueError, "original"):
+                gate.replay(folder)
+            original = folder / "comparison.json"
+            gate.write(original, dict(status="passed"))
+            with self.assertRaisesRegex(ValueError, "original"):
+                gate.replay(folder)
+            original.unlink()
+            gate.write(original, decision)
+            self.assertEqual(gate.replay(folder), decision)
+
+    def test_tolerance_is_inclusive_even_at_a_decimal_boundary(self):
+        for value, pct in ((1100, 10), (1150, 15), (1200, 20), (1101, 10.1)):
+            at_limit = gate.estimate([1000] * 2, [value] * 2, pct, self.policy)
+            self.assertEqual(at_limit["medianChangePercent"], pct)
+            self.assertFalse(at_limit["exceedsTolerance"])
+            self.assertTrue(gate.estimate([1000] * 2, [value, value + 1], pct, self.policy)["exceedsTolerance"])
+
+    def test_portable_capture_contains_only_observations_and_host_summary(self):
+        raw, exported = fixture("timing")
+        name = "timing-capture-" + "a" * 32
+        raw.update(baselineName=name, machine=dict(processorType="arm64", memory=16, processors=8,
+                                                  hostname="private", kernelVersion="private"))
+        observation = raw["results"][1][0]
+        observation["statistics"]["histogram"]["unrelated"] = "private"
+        observation["unrelated"] = "private"
+        with tempfile.TemporaryDirectory() as directory:
+            tree = Path(directory)
+            public = tree / "evidence"
+            public.mkdir()
+            checksum = histograms.publish(raw, public, tree=tree)
+            path, = public.iterdir()
+            self.assertEqual((path.name, gate.sha(path)), ("histograms.json", checksum))
+            evidence = gate.read(path)
+            self.assertEqual(set(evidence), {"schemaVersion", "capture", "host", "series", "sourceResultsSHA256"})
+            self.assertNotIn("private", path.read_text())
+            self.assertEqual(gate.distributions(evidence["series"], exported, "timing"),
+                             distributions(raw, exported, "timing"))
+            local = gate.read(histograms.private_path(tree, name))
+            self.assertEqual(local["machine"]["hostname"], "<host>")
+            self.assertEqual(gate.digest(local["results"]), evidence["sourceResultsSHA256"])
+
+    def test_smoke_schema_requires_the_toolchain_policy(self):
+        schema = gate.read(gate.ROOT / "Configuration/benchmark-environment-v1.schema.json")
+        self.assertEqual(schema["if"], {"required": ["framesPerSmokeIteration"]})
+        self.assertIn("toolchainPolicy", schema["then"]["required"])
+        self.assertEqual(set(schema["properties"]["toolchainPolicy"]["enum"]), {"development", "pinned"})
 
     def test_every_single_positive_counter_in_the_prepared_batch_fails(self):
         session, samples = sequence(2)
@@ -62,20 +118,20 @@ class RegressionTests(unittest.TestCase):
     def test_raw_histogram_bounds_counts_warmup_and_active_controls(self):
         raw, exported = fixture("allocation")
         with self.assertRaises(ValueError):
-            gate.distributions(*fixture("allocation", probe=0), "allocation")
+            distributions(*fixture("allocation", probe=0), "allocation")
         for change in (dict(warmupIterations=2), dict(scalingFactor=2), dict(metric={"other": {}})):
             changed = copy.deepcopy(raw)
             changed["results"][1][0].update(change)
             with self.subTest(change=change), self.assertRaises(ValueError):
-                gate.distributions(changed, exported, "allocation")
+                distributions(changed, exported, "allocation")
         wrong = copy.deepcopy(exported)
         wrong[0]["value"] += 1
         with self.assertRaises(ValueError):
-            gate.distributions(raw, wrong, "allocation")
+            distributions(raw, wrong, "allocation")
         histogram = raw["results"][3][0]["statistics"]["histogram"]
         histogram["counts"][0] += 1
         with self.assertRaises(ValueError):
-            gate.distributions(raw, exported, "allocation")
+            distributions(raw, exported, "allocation")
 
     def test_count_export_units_do_not_change_raw_allocation_bounds(self):
         raw, exported = fixture("allocation")
@@ -89,11 +145,11 @@ class RegressionTests(unittest.TestCase):
         measurement["timeUnits"] = "microseconds"
         row = next(r for r in exported if r["name"] == "Smoke.GainEnergy - Malloc (bytes total)")
         row.update(value=8224, unit="K")
-        data = gate.distributions(raw, exported, "allocation")
+        data = distributions(raw, exported, "allocation")
         self.assertEqual(data[gate.benchmark.SMOKE]["mallocBytesCount"]["maximum"], count)
         row["unit"] = "#"
         with self.assertRaisesRegex(ValueError, "disagrees"):
-            gate.distributions(raw, exported, "allocation")
+            distributions(raw, exported, "allocation")
 
     def test_stale_or_overlapping_captures_are_unavailable(self):
         start = gate.datetime.datetime.fromisoformat("2026-12-01T00:00:00Z")
@@ -137,10 +193,11 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual((report["status"], report["timing"]), ("failed", "enforced"))
         for change in (dict(lowPowerMode=True), dict(thermalState="unavailable"), dict(powerSource="Battery Power"),
                        dict(loadAverage=[8, 7, 6])):
-            changed = copy.deepcopy(samples)
-            changed["timing-01-base"]["states"][1].update(change)
-            with self.subTest(change=change):
-                self.assertEqual(gate.decision(session, changed, self.policy)["status"], "unavailable")
+            for name in ("timing-01-base", "allocation-09-head"):
+                changed = copy.deepcopy(samples)
+                changed[name]["states"][1].update(change)
+                with self.subTest(change=change, name=name):
+                    self.assertEqual(gate.decision(session, changed, self.policy)["status"], "unavailable")
         for change in (dict(samples=99), dict(p99=60)):
             changed = copy.deepcopy(samples)
             changed["timing-04-head"]["distributions"][gate.benchmark.SMOKE]["wallClock"].update(change)
@@ -185,9 +242,25 @@ class RegressionTests(unittest.TestCase):
 
 
 class AcquisitionFailureTests(unittest.TestCase):
+    def test_process_diagnostics_are_bounded_and_redacted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            log = folder / "output.log"
+            result = command.run([sys.executable, "-c", "import sys; print(sys.argv[1]); sys.exit(2)", str(gate.ROOT)],
+                                 cwd=folder, timeout=10, log=log, check=False)
+            self.assertEqual(result.returncode, 2)
+            self.assertEqual(log.read_text().strip(), "<checkout>")
+            with self.assertRaisesRegex(ValueError, "16 bytes"):
+                command.run([sys.executable, "-c", "print('a'*100)"], cwd=folder, timeout=10,
+                            budget=16, log=folder / "limited.log")
+            self.assertEqual((folder / "limited.log").read_text(), "a" * 16)
+            with patch.object(command.os, "killpg", wraps=command.os.killpg) as terminate:
+                with self.assertRaises(TimeoutError):
+                    command.run([sys.executable, "-c", "import time; time.sleep(5)"], cwd=folder, timeout=0.1)
+                terminate.assert_called_once()
+
     def test_unmeasured_build_cannot_masquerade_as_a_zero_or_a_regression(self):
         from Performance.availability import annotate
-        from unittest.mock import patch
         import os
 
         with tempfile.TemporaryDirectory() as directory:
@@ -236,10 +309,10 @@ class VoicePairTests(unittest.TestCase):
                     p99[f"{case} - {gate.METRICS[metric]}"] = value
                 production.extend([dict(name=case, target=gate.voice.TARGET), metrics])
             raw = dict(results=production)
-            data = gate.distributions(raw, p99, mode, "voice")
+            data = distributions(raw, p99, mode, "voice")
             sample["distributions"] = data
             with self.assertRaises(ValueError):
-                gate.distributions(dict(results=production[:-2]), p99, mode, "voice")
+                distributions(dict(results=production[:-2]), p99, mode, "voice")
         table = samples["allocation-00-head"]["distributions"]
         table["VoiceSuite.Run.pair.full.filtered-harmonics"]["mallocCountTotal"]["maximum"] = 5000
         table["VoiceSuite.Run.phase.warmHop.filtered-harmonics"]["retainCount"]["maximum"] = 38
