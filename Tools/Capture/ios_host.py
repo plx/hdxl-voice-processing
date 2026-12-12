@@ -20,7 +20,7 @@ BUNDLE = "org.hdxl.voice-processing.capture-host"
 CHECKS = ["late-start-intent-rejected", "late-lifecycle-intent-rejected", "idempotent-lifecycle-finish",
           "bounded-lifecycle-display-completion", "independent-lifecycle-strict-delivery",
           "private-error-redacted", "permission-states-distinct", "bounded-pcm-samples-preserved",
-          "closed-transfer-drained", "worker-rejects-gap"]
+          "closed-transfer-drained", "worker-rejects-gap", "stored-replay-with-microphone-denied"]
 EVIDENCE = "synthetic iOS host execution; no permission request, session activation or microphone capture"
 TEST_CASES = {"IOSCaptureHostTests/testSyntheticHostWithoutMicrophoneAccess()",
               "IOSCaptureHostTests/testSessionStorageRemainsSerializedAcrossDestinations()",
@@ -162,7 +162,11 @@ def main():
             receipt = container / "Documents/synthetic-self-test.json"
             if receipt.exists():
                 raise ValueError("Unexpected preexisting app probe receipt")
-            ci.run_command(["xcrun", "simctl", "launch", simulator, BUNDLE, "--self-test"], log, result["commands"])
+            # Change only this disposable app on this invocation's own simulator.
+            ci.run_command(["xcrun", "simctl", "privacy", simulator, "revoke", "microphone", BUNDLE],
+                           log, result["commands"])
+            ci.run_command(["xcrun", "simctl", "launch", simulator, BUNDLE, "--self-test", "--denied-replay"],
+                           log, result["commands"])
             deadline = time.monotonic() + 60
             while not receipt.exists() and time.monotonic() < deadline:
                 time.sleep(0.2)

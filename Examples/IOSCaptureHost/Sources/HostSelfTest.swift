@@ -137,6 +137,44 @@ enum HostSelfTest {
             }
         }
         checks.append("worker-rejects-gap")
+        #if targetEnvironment(simulator)
+            if CommandLine.arguments.contains("--denied-replay") {
+                let provider = SystemMicrophoneAuthorization()
+                guard provider.microphoneAuthorization() == .denied else {
+                    throw HostProbeError.failed
+                }
+                try await Task.detached(priority: .utility) { try verifyStoredReplay() }.value
+                guard provider.microphoneAuthorization() == .denied else {
+                    throw HostProbeError.failed
+                }
+                checks.append("stored-replay-with-microphone-denied")
+            }
+        #endif
         return HostSelfTestResult(status: "passed", checks: checks)
     }
+
+    #if targetEnvironment(simulator)
+        nonisolated private static func verifyStoredReplay() throws {
+            let files = FileManager.default
+            let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try files.createDirectory(at: root, withIntermediateDirectories: false)
+            defer { try? files.removeItem(at: root) }
+            let url = root.appendingPathComponent("synthetic.hvps")
+            let stored = try StoredSessionWorkflow.createSynthetic(
+                at: url, scratch: root, includeAudio: true)
+            let asset = try ReplayAudioAsset.openSession(
+                at: url, planIndex: 0, scratchDirectory: root,
+                archiveLimits: StoredSessionWorkflow.limits(),
+                replayLimits: SessionArchiveReplayLimits())
+            let recording = asset.recording
+            guard let receipt = recording.archive, !recording.waveform.isEmpty else {
+                throw HostProbeError.failed
+            }
+            let results = try asset.analyze(recording.request(receipt.recipe))
+            let cursor = try recording.clip.cursor(atSeconds: 0.5)
+            guard try recording.clip.fileSample(of: cursor) == 8000, stored.measurements > 0,
+                UInt64(results.frames.count) == stored.measurements
+            else { throw HostProbeError.failed }
+        }
+    #endif
 }

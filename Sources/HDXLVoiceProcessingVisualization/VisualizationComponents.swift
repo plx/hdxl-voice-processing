@@ -221,7 +221,7 @@ private struct VisualizationSeriesIdentity: View {
     }
 }
 
-private func visualizationWarningText(_ warning: MeasurementWarning) -> String {
+func visualizationWarningText(_ warning: MeasurementWarning) -> String {
     switch warning {
     case .clipping: "Clipping warning"
     case .lowConfidence: "Low confidence warning"

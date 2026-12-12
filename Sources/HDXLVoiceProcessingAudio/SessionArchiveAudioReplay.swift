@@ -59,6 +59,38 @@ public enum SessionArchiveAudioReplay {
         shouldContinue: () -> Bool = { true },
         emit: (ScheduledMeasurementExport) throws -> Void
     ) throws -> SessionArchiveReplayResult {
+        try withPlan(
+            at: archiveURL, planIndex: planIndex, scratchDirectory: scratchDirectory,
+            archiveLimits: archiveLimits, replayLimits: replayLimits, shouldContinue: shouldContinue
+        ) { url, archiveID, completion, plan, series, profile, source, reference, mapping, mask in
+            if profile.inputPrecision == .float32 {
+                return try analyze(
+                    Float.self, url: url, archiveID: archiveID,
+                    completion: completion,
+                    planIndex: planIndex, plan: plan, series: series, profile: profile,
+                    source: source, reference: reference, mapping: mapping, mask: mask,
+                    limits: replayLimits, shouldContinue: shouldContinue, emit: emit)
+            }
+            return try analyze(
+                Double.self, url: url, archiveID: archiveID, completion: completion,
+                planIndex: planIndex, plan: plan, series: series, profile: profile,
+                source: source, reference: reference, mapping: mapping, mask: mask,
+                limits: replayLimits, shouldContinue: shouldContinue, emit: emit)
+        }
+    }
+
+    /// Discovery selects a reference only. Both replay clients receive the
+    /// actual recipe, mask and mapping from the fully verified second pass.
+    static func withPlan<Result>(
+        at archiveURL: URL, planIndex: UInt32, scratchDirectory: URL,
+        archiveLimits: SessionArchiveLimits, replayLimits: SessionArchiveReplayLimits,
+        shouldContinue: () -> Bool,
+        body: (
+            URL, UUID, SessionArchiveCompletion, SessionArchiveReplayPlan, SessionArchiveSeries,
+            AnalysisScheduleProfile, SessionArchiveSource, SessionArchiveMediaReference,
+            SessionArchiveMediaMapping, PreparedAnalysisMask?
+        ) throws -> Result
+    ) throws -> Result {
         do {
             let referenceIndex = try discoverReference(
                 archiveURL, planIndex: planIndex, limits: archiveLimits,
@@ -104,19 +136,9 @@ public enum SessionArchiveAudioReplay {
                         configuration: hnr,
                         sampleCount: Int(mapping.source.sampleCount))
                 }
-                if profile.inputPrecision == .float32 {
-                    return try analyze(
-                        Float.self, url: url, archiveID: reader.header.id,
-                        completion: seal.completion,
-                        planIndex: planIndex, plan: plan, series: series, profile: profile,
-                        source: source, reference: reference, mapping: mapping, mask: mask,
-                        limits: replayLimits, shouldContinue: shouldContinue, emit: emit)
-                }
-                return try analyze(
-                    Double.self, url: url, archiveID: reader.header.id, completion: seal.completion,
-                    planIndex: planIndex, plan: plan, series: series, profile: profile,
-                    source: source, reference: reference, mapping: mapping, mask: mask,
-                    limits: replayLimits, shouldContinue: shouldContinue, emit: emit)
+                return try body(
+                    url, reader.header.id, seal.completion, plan, series, profile, source,
+                    reference, mapping, mask)
             }
         } catch {
             throw (error as? SessionArchiveError) ?? .analysisFailure
@@ -195,7 +217,7 @@ public enum SessionArchiveAudioReplay {
             maximumDecodedChunkSamples: peakChunk, maximumPreparedBufferBytes: peakBuffers)
     }
 
-    private static func inspectDecoder(
+    static func inspectDecoder(
         _ url: URL, profile: AnalysisScheduleProfile, expected: CalibrationDecoderProvenance
     ) throws -> CalibrationDecoderProvenance {
         guard expected.identifier == "apple-avaudiofile-native-pcm-v1" else {
@@ -227,7 +249,7 @@ public enum SessionArchiveAudioReplay {
         return actual
     }
 
-    private static func metric(for series: SessionArchiveSeries, profile: AnalysisScheduleProfile)
+    static func metric(for series: SessionArchiveSeries, profile: AnalysisScheduleProfile)
         throws -> (ScheduledMetric, ScheduledAlgorithm)
     {
         switch series.measurement.kind {

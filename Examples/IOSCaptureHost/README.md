@@ -29,10 +29,12 @@ python3 Tools/Capture/ios_host.py --install-runtime
 The optional flag asks Xcode to download iOS 27.0 only if CoreSimulator does not
 already report it available; an existing runtime is reused without downloading.
 The script builds unsigned device code, creates its own disposable Simulator, runs
-the capture-host, session-interchange and storage tests, then launches with `--self-test`,
-validates ten named synthetic capture checks (including lifecycle cancellation and
-independent bounded subscriptions), and deletes
-only its own device. Xcode 27.0 and Python 3.14.8 are required. The synthetic mode
+the capture-host, session-interchange and storage tests, then denies microphone
+access to its installed test app alone. The `--self-test --denied-replay` launch
+checks ten synthetic capture cases and verifies that permission remains denied
+before and after opening an embedded recording, locating its midpoint, preparing
+its waveform and reanalyzing the stored recipe. It then deletes only its own
+device. Xcode 27.0 and Python 3.14.8 are required. The synthetic mode
 disables capture controls and persists only its allowlisted synthetic result in
 the app's local Documents directory. No microphone permission prompt, shared-session
 activation or engine capture runs. CI retains JSON/log summaries, not raw xcresults
