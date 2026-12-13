@@ -14,14 +14,15 @@ func plotTestSpectra(
     let origin = f.source.startSample
     let hop = Int64(layout.framing.hopLength)
     let length = Int64(layout.framing.window.sampleCount)
+    var lastMeasuredEnd = origin
     return try (0..<count).map { index in
         let step = gapAfter.map { index > $0 ? index + 1 : index } ?? index
         let source = try SourceInterval(
             epoch: f.source.epoch, startSample: origin + Int64(step) * hop,
             sampleCount: length, sampleRate: f.source.sampleRate)
         let missing = index == unavailable
-        let covered =
-            missing ? 0 : (index == 0 || unavailable == index - 1 || step != index ? length : hop)
+        let covered = missing ? 0 : source.endSample - max(lastMeasuredEnd, source.startSample)
+        if !missing { lastMeasuredEnd = source.endSample }
         let info = SpectralFrameInfo(
             epochStartSample: origin, frameIndex: UInt64(step), source: source,
             selectionProfile: nil,
@@ -75,6 +76,23 @@ func plotTestSpectra(
         let peak = trace.summary(0..<spectrum.binCount, sample: spectrum.traceSample)
         #expect(peak.high == 200)
         #expect(spectrum.coordinate(of: .init(column: 0, bin: peak.high)) == 200 * spectrum.binStep)
+    }
+
+    @Test func syntheticCoverageChargesOnlyTheNewPartOfEachMeasuredWindow() throws {
+        let gap = try plotTestSpectra(count: 8, gapAfter: 2)
+        let rejected = try plotTestSpectra(count: 8, unavailable: 2)
+        let layout = try AcousticPlotPrimaryTests.fixture.get().spectralLayout
+        let window = Int64(layout.framing.window.sampleCount)
+        let hop = Int64(layout.framing.hopLength)
+        let recovered = min(window, 2 * hop)
+        #expect(
+            gap.map(\.info.newlyCoveredSamples) == [
+                window, hop, hop, recovered, hop, hop, hop, hop,
+            ])
+        #expect(
+            rejected.map(\.info.newlyCoveredSamples) == [
+                window, hop, 0, recovered, hop, hop, hop, hop,
+            ])
     }
 
     @Test func holesAndUnavailableColumnsInterruptEveryCoarseTile() throws {

@@ -9,6 +9,21 @@
         import AppKit
     #endif
 
+    @Test @MainActor func selectedReplayFrameDescribesItsOwnWarningsAndAbsence() throws {
+        let warned = try visualizationResult()
+        let clear = try visualizationResult(outcome: .available(.init(value: 0.25)))
+        let absent = try visualizationResult(outcome: .unavailable(.missingAcquisition))
+        let unit = VisualizationUnitLabel.native(warned.measurement.unit).spoken
+        let expected = "0.25 \(unit)"
+        #expect(ReplayLaneView.selectedDescription(clear) == expected)
+        #expect(
+            ReplayLaneView.selectedDescription(warned)
+                == expected + ", " + visualizationWarningText(.partialCoverage))
+        #expect(
+            ReplayLaneView.selectedDescription(absent)
+                == "\(unit) unavailable, " + VisualizationText.unavailability(.missingAcquisition))
+    }
+
     @Test @MainActor func replayRefreshIsBoundedBeforeAskingThePlayerAndCommandsBypassIt() throws {
         let workspace = try ReplayPreview.make()
         let clip = workspace.playback.clip

@@ -9,8 +9,11 @@ import Testing
     let publisher: BoundedResultPublisher<Int>
     init() throws { publisher = try BoundedResultPublisher(maximumSubscribers: 1) }
     var feed: ResultSubscription<Int>?
+    var pending: CheckedContinuation<Void, Never>?
+    var requests = 0
 
     func subscribe(_ policy: ResultDeliveryPolicy) throws -> ResultSubscription<Int> {
+        requests += 1
         let next = try publisher.subscribe(policy)
         feed = next
         return next
@@ -41,6 +44,7 @@ import Testing
                 waits.append(duration)
                 now = now.advanced(by: duration)
             })
+        display.announcementsEnabled = true
         var updates: [ContinuousClock.Instant] = []
         let trials = 10_000
         let task = Task {
@@ -104,6 +108,86 @@ import Testing
             Issue.record("Leaked a resumed feed")
             return
         }
+    }
+
+    @Test @MainActor func aPendingAcquisitionReleasesItsSlotBeforeReplacement() async throws {
+        let source = try PlotSource()
+        let display = LivePlotDisplay()
+        let old = Task {
+            await display.present(
+                subscribe: { policy in
+                    let reserved = try source.subscribe(policy)
+                    await withCheckedContinuation { source.pending = $0 }
+                    return reserved
+                }, project: { _ in [] })
+        }
+        defer {
+            source.pending?.resume()
+            old.cancel()
+        }
+        try await source.waitFor { source.pending != nil }
+        let reserved = try #require(source.feed)
+        display.stop()
+        old.cancel()
+        let fresh = Task {
+            await display.present(subscribe: { try source.subscribe($0) }, project: { _ in [] })
+        }
+        defer { fresh.cancel() }
+        try await source.waitFor {
+            switch display.state {
+            case .inactive: false
+            default: true
+            }
+        }
+        #expect(source.requests == 1 && source.publisher.activeSubscriberCount == 1)
+        source.pending?.resume()
+        source.pending = nil
+        await old.value
+        try await source.waitFor { source.requests == 2 }
+        #expect(reserved.termination != nil)
+        #expect(source.publisher.activeSubscriberCount == 1)
+        source.publisher.publish(42)
+        try await source.waitFor {
+            if case .showing = display.state { return true }
+            return false
+        }
+        display.stop()
+        await fresh.value
+        #expect(source.publisher.activeSubscriberCount == 0)
+    }
+
+    @Test @MainActor func changingSpokenStatusPreservesAnIdleFeedAndItsBatch() async throws {
+        let fixture = try AcousticPlotPrimaryTests.fixture.get()
+        let wave = try fixture.waveform()
+        let display = LivePlotDisplay(wait: { _ in })
+        let source = try PlotSource()
+        var spoken: [String] = []
+        let task = Task {
+            await display.present(
+                subscribe: { try source.subscribe($0) },
+                project: { $0 == 1 ? [wave] : [] }, announce: { spoken.append($0) })
+        }
+        defer { task.cancel() }
+        try await source.waitFor { source.feed != nil }
+        source.publisher.publish(1)
+        try await source.waitFor {
+            if case .showing = display.state { return true }
+            return false
+        }
+        #expect(spoken.isEmpty)
+        display.announcementsEnabled = true
+        guard case .showing(let batch) = display.state else {
+            Issue.record("Lost idle history")
+            return
+        }
+        #expect(batch.plots.count == 1 && batch.plots.first?.columns == wave.columns)
+        source.publisher.publish(2)
+        try await source.waitFor { !spoken.isEmpty }
+        #expect(spoken == ["No live measurements"])
+        display.announcementsEnabled = false
+        #expect(source.requests == 1 && source.publisher.activeSubscriberCount == 1)
+        display.stop()
+        await task.value
     }
 
     @Test @MainActor func aSupersededConsumerCannotClearItsReplacement() async throws {

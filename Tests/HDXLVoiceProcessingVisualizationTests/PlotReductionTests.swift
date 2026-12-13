@@ -1,10 +1,33 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import HDXLVoiceProcessing
 @testable import HDXLVoiceProcessingVisualization
 
 @Suite struct PlotReductionTests {
+    @Test func flatInspectorCurveJoinsExactOrdinatesOnlyAtFullResolution() throws {
+        let samples = try IntermediateSnapshot(
+            stage: VersionedIdentifier(name: "curve", version: 1), source: visualizationSource(),
+            xUnit: .seconds, yUnit: .normalizedAmplitude, xOrigin: 0, xStep: 1.0 / 16000,
+            values: [1, 1, 1, 1])
+        let curve = InspectionCurve(samples, explanation: "Constant")
+        var full: [Path.Element] = []
+        curve.path(in: CGSize(width: 100, height: 100)).forEach { full.append($0) }
+        #expect(
+            full == [
+                .move(to: .init(x: 12.5, y: 50)), .line(to: .init(x: 37.5, y: 50)),
+                .line(to: .init(x: 62.5, y: 50)), .line(to: .init(x: 87.5, y: 50)),
+            ])
+        var dense: [Path.Element] = []
+        curve.path(in: CGSize(width: 2, height: 100)).forEach { dense.append($0) }
+        #expect(
+            dense == [
+                .move(to: .init(x: 0.5, y: 50)), .line(to: .init(x: 0.5, y: 51)),
+                .move(to: .init(x: 1.5, y: 50)), .line(to: .init(x: 1.5, y: 51)),
+            ])
+    }
+
     @Test func clippedExtremaAndStatusMatchAnIndependentScanAtEveryResolution() throws {
         let count = 4177
         let sample: (Int) -> TraceSample = { i in

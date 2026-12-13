@@ -56,7 +56,10 @@ Never build plots, wait for the UI or publish from the capture callback.
 - **Visibility.** Set `visible` to false for retained hidden tabs or sheets. Inactive
   scenes, disappearance and cancellation release the panel's data and cancel the
   subscription. A synchronous projection already running can finish, but its result
-  cannot replace a new feed. Each reappearance needs a fresh subscription. Give
+  cannot replace a new feed. If a subscription request is still in progress,
+  its replacement waits for it to return and release the old slot. A host should
+  promptly finish or cancel a pending request when the task is cancelled. Only
+  the latest replacement waits. Each reappearance needs a fresh subscription. Give
   the view a new identity when replacing its feed or projection. A change of series
   or acquisition clock clears the panel's local selection.
 - **Replay.** Use [the comparison workspace](Replay.md) for recorded files.
@@ -121,6 +124,7 @@ and [accessibility fundamentals](https://developer.apple.com/documentation/swift
 4. Leave spoken live announcements off by default. With `announceStatus: true`,
    only a change in the history's availability or warning status can trigger an
    announcement, at most once per three seconds. Individual updates stay silent.
+   Changing this preference keeps the existing feed, batch and selection.
 
 [Reproduce the measurements](../Tools/Visualization/README.md#plot-phase-measurements).
 Physical-device performance and the full spoken VoiceOver journeys remain

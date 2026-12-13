@@ -78,6 +78,17 @@ struct ReplayLaneView: View {
             waveformScale: waveformScale)
     }
 
+    static func selectedDescription(_ result: MeasurementResult) -> String {
+        let unit = VisualizationUnitLabel.native(result.measurement.unit).spoken
+        switch result.outcome {
+        case .available(let estimate):
+            return (["\(estimate.value) \(unit)"] + estimate.warnings.map(visualizationWarningText))
+                .joined(separator: ", ")
+        case .unavailable(let reason):
+            return "\(unit) unavailable, \(VisualizationText.unavailability(reason))"
+        }
+    }
+
     @ViewBuilder private func metric(_ track: ReplayTrack) -> some View {
         let recipe = track.analysis.request.recipe
         if let descriptor = track.analysis.frames.first?.result.measurement {
@@ -92,12 +103,7 @@ struct ReplayLaneView: View {
             }
             let observation = cursor.flatMap { track.frame(at: $0) }
             let unit = VisualizationUnitLabel.native(descriptor.unit).spoken
-            let description = observation.map { frame in
-                switch frame.result.outcome {
-                case .available(let estimate): "\(estimate.value) \(unit)"
-                case .unavailable(let reason): VisualizationText.unavailability(reason)
-                }
-            }
+            let description = observation.map { Self.selectedDescription($0.result) }
             plot(
                 track.plot, waveform: false, title: VisualizationText.measurement(descriptor.kind),
                 unit: unit, selected: description ?? "No observation here")

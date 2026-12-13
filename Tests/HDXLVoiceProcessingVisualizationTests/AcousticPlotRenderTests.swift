@@ -30,7 +30,9 @@ import Testing
             for width in [350, 800] {
                 let view = AcousticPlotView(
                     plot, selection: .constant(cursor), initialInspection: index)
-                #expect(view.active == index)
+                let inspection = PlotInspectionState(
+                    plot, selection: cursor, initialInspection: index)
+                #expect(inspection.active(in: plot, selection: cursor) == index)
                 try verifyVisualizationRender(
                     view, width: width, name: "acoustic-\(i)-\(width).png", output: output)
             }

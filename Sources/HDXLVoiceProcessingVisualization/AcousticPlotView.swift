@@ -29,44 +29,24 @@ struct AcousticPlotInspection {
     }
 }
 
-/// A fixed-history plot for a single acoustic series. Bind the same selection to multiple
-/// plots on the same source clock. Preparing snapshots never starts an analysis or audio session.
-public struct AcousticPlotView: View {
-    public let data: AcousticPlotData
-    @Binding private var selection: VisualizationSelection?
-    private let target: AcousticPersonalTargetOverlay?
-    private var cursorChanged: ((VisualizationSelection?) -> Void)?
-    @Environment(\.acousticPlotDiagnostics) private var diagnostics
-    @State private var zoom = false
-    @State private var includeZero = false
-    @State private var envelope = true
-    @State private var bin = 0
-    @State private var initialLocalFocus: AcousticPlotInspection?
-    @State private var lastInspected: AcousticPlotInspection?
-    @State private var showTarget = true
-    @State private var zoomCenter: Double?
+/// Resolve local inspection and shared selection without reading unmounted SwiftUI state.
+struct PlotInspectionState {
+    var bin: Int
+    var initialLocalFocus: AcousticPlotInspection?
+    var lastInspected: AcousticPlotInspection?
 
-    public init(
-        _ data: AcousticPlotData, selection: Binding<VisualizationSelection?>,
-        personalTarget: AcousticPersonalTargetOverlay? = nil,
+    init(
+        _ data: AcousticPlotData, selection: VisualizationSelection?,
         initialInspection: AcousticPlotIndex? = nil
     ) {
-        self.data = data
         let initial = initialInspection.flatMap { AcousticPlotInspection($0, in: data) }
-        _initialLocalFocus = State(initialValue: selection.wrappedValue == nil ? initial : nil)
-        _lastInspected = State(initialValue: initial)
-        _bin = State(initialValue: initial?.index.bin ?? 0)
-        _selection = selection
-        target = personalTarget.flatMap { $0.applies(to: data) ? $0 : nil }
+        initialLocalFocus = selection == nil ? initial : nil
+        lastInspected = initial
+        bin = initial?.index.bin ?? 0
     }
 
-    func reportingCursor(_ changed: @escaping (VisualizationSelection?) -> Void) -> Self {
-        var copy = self
-        copy.cursorChanged = changed
-        return copy
-    }
-
-    var active: AcousticPlotIndex? {
+    func active(in data: AcousticPlotData, selection: VisualizationSelection?) -> AcousticPlotIndex?
+    {
         guard !data.columns.isEmpty else { return nil }
         let validBin = min(max(0, bin), data.binCount - 1)
         if let selection {
@@ -79,6 +59,45 @@ public struct AcousticPlotView: View {
             return initialLocalFocus.index
         }
         return AcousticPlotIndex(column: data.columns.count - 1, bin: validBin)
+    }
+}
+
+/// A fixed-history plot for a single acoustic series. Bind the same selection to multiple
+/// plots on the same source clock. Preparing snapshots never starts an analysis or audio session.
+public struct AcousticPlotView: View {
+    public let data: AcousticPlotData
+    @Binding private var selection: VisualizationSelection?
+    private let target: AcousticPersonalTargetOverlay?
+    private var cursorChanged: ((VisualizationSelection?) -> Void)?
+    @Environment(\.acousticPlotDiagnostics) private var diagnostics
+    @State private var zoom = false
+    @State private var includeZero = false
+    @State private var envelope = true
+    @State private var inspection: PlotInspectionState
+    @State private var showTarget = true
+    @State private var zoomCenter: Double?
+
+    public init(
+        _ data: AcousticPlotData, selection: Binding<VisualizationSelection?>,
+        personalTarget: AcousticPersonalTargetOverlay? = nil,
+        initialInspection: AcousticPlotIndex? = nil
+    ) {
+        self.data = data
+        _inspection = State(
+            initialValue: PlotInspectionState(
+                data, selection: selection.wrappedValue, initialInspection: initialInspection))
+        _selection = selection
+        target = personalTarget.flatMap { $0.applies(to: data) ? $0 : nil }
+    }
+
+    func reportingCursor(_ changed: @escaping (VisualizationSelection?) -> Void) -> Self {
+        var copy = self
+        copy.cursorChanged = changed
+        return copy
+    }
+
+    private var active: AcousticPlotIndex? {
+        inspection.active(in: data, selection: selection)
     }
 
     private var horizontal: AcousticPlotScale {
@@ -212,7 +231,7 @@ public struct AcousticPlotView: View {
         {
             _, cursor in cursorChanged?(cursor)
         }
-        .onChange(of: selection) { initialLocalFocus = nil }
+        .onChange(of: selection) { inspection.initialLocalFocus = nil }
         .modifier(PlotMotion())
     }
 
@@ -372,7 +391,7 @@ public struct AcousticPlotView: View {
                 if let active,
                     let focus = AcousticPlotInspection(active, in: data, shareSupport: true)
                 {
-                    lastInspected = focus
+                    inspection.lastInspected = focus
                     selection = focus.shared
                 }
             }
@@ -381,13 +400,13 @@ public struct AcousticPlotView: View {
         }.disabled(active == nil)
         Button {
             measurePlot(diagnostics, .inputResponse) {
-                initialLocalFocus = nil
+                inspection.initialLocalFocus = nil
                 selection = nil
-                lastInspected = nil
+                inspection.lastInspected = nil
             }
         } label: {
             Label("Clear selection", systemImage: "xmark.circle").plotTarget()
-        }.disabled(selection == nil && initialLocalFocus == nil)
+        }.disabled(selection == nil && inspection.initialLocalFocus == nil)
     }
 
     private func nextColumn(_ active: AcousticPlotIndex?, _ delta: Int) -> (() -> Void)? {
@@ -414,8 +433,8 @@ public struct AcousticPlotView: View {
         let to = horizontal.value((end.x - 4) / max(1, size.width - 8))
         guard let interval = data.selection(fromSeconds: from, toSeconds: to) else { return }
         selection = interval
-        initialLocalFocus = nil
-        lastInspected = nil
+        inspection.initialLocalFocus = nil
+        inspection.lastInspected = nil
     }
 
     private func selectPoint(_ location: CGPoint, size: CGSize) {
@@ -442,7 +461,7 @@ public struct AcousticPlotView: View {
             updateInspection(match)
         } else {
             selection = cursor
-            lastInspected = nil
+            inspection.lastInspected = nil
         }
     }
 
@@ -452,9 +471,9 @@ public struct AcousticPlotView: View {
 
     private func updateInspection(_ index: AcousticPlotIndex) {
         guard let focus = AcousticPlotInspection(index, in: data) else { return }
-        initialLocalFocus = nil
-        bin = index.bin
-        lastInspected = focus
+        inspection.initialLocalFocus = nil
+        inspection.bin = index.bin
+        inspection.lastInspected = focus
         selection = focus.shared
         if zoom, let x = data.coordinate(of: index), !horizontal.bounds.contains(x) {
             zoomCenter = x

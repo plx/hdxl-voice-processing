@@ -93,6 +93,11 @@ struct PlotAnnouncements {
     private(set) var state: State = .inactive
     @ObservationIgnored private var current: UUID?
     @ObservationIgnored private var cancel: (() -> Void)?
+    // A host may reserve its only slot before its async subscribe returns.
+    // Keep at most one replacement waiting for that call to release the slot.
+    @ObservationIgnored private var acquiring = false
+    @ObservationIgnored private var replacement: AsyncStream<Void>.Continuation?
+    @ObservationIgnored var announcementsEnabled = false
     @ObservationIgnored private var announcements = PlotAnnouncements()
     private let now: () -> ContinuousClock.Instant
     private let wait: @MainActor (Duration) async throws -> Void
@@ -109,6 +114,8 @@ struct PlotAnnouncements {
 
     func stop() {
         current = nil
+        replacement?.finish()
+        replacement = nil
         cancel?()
         cancel = nil
         state = .inactive
@@ -133,11 +140,31 @@ struct PlotAnnouncements {
             }
         }
         do {
-            let feed = try await subscribe(.newest(capacity: 1))
+            if acquiring {
+                let (release, signal) = AsyncStream<Void>.makeStream(
+                    bufferingPolicy: .bufferingNewest(1))
+                replacement = signal
+                var iterator = release.makeAsyncIterator()
+                _ = await iterator.next()
+                guard id == current, !Task.isCancelled else { return }
+            }
+            let feed: ResultSubscription<Input>
+            do {
+                acquiring = true
+                defer {
+                    acquiring = false
+                    replacement?.finish()
+                    replacement = nil
+                }
+                feed = try await subscribe(.newest(capacity: 1))
+                guard id == current, !Task.isCancelled else {
+                    feed.cancel()
+                    return
+                }
+                cancel = { feed.cancel() }
+            }
             defer { feed.cancel() }
-            guard id == current, !Task.isCancelled else { return }
             guard feed.isLatestOnly else { throw VisualizationError.invalidConfiguration }
-            cancel = { feed.cancel() }
             try await withTaskCancellationHandler {
                 var iterator = feed.makeAsyncIterator()
                 while let delivery = try await iterator.next() {
@@ -145,7 +172,9 @@ struct PlotAnnouncements {
                     let batch = try await LivePlotBatch.prepare(delivery, project: project)
                     guard current == id, !Task.isCancelled else { return }
                     state = .showing(batch)
-                    if let announce, announcements.shouldSpeak(batch.status, at: now()) {
+                    if announcementsEnabled, let announce,
+                        announcements.shouldSpeak(batch.status, at: now())
+                    {
                         announce(batch.status)
                     }
                     // Wait before taking the newest input. After a slow projection
@@ -203,18 +232,18 @@ public struct AcousticLivePlots<Snapshot: Sendable>: View {
                 LivePlotGroup(batch: batch).id(batch.identity)
             }
         }
-        .task(id: [active, announceStatus]) {
+        .onChange(of: announceStatus, initial: true) { _, enabled in
+            display.announcementsEnabled = enabled
+        }
+        .task(id: active) {
             guard !Task.isCancelled else { return }
             guard active else {
                 display.stop()
                 return
             }
-            let announce: ((String) -> Void)? =
-                announceStatus
-                ? { status in
-                    AccessibilityNotification.Announcement(status).post()
-                } : nil
-            await display.present(subscribe: subscribe, project: prepare, announce: announce)
+            await display.present(subscribe: subscribe, project: prepare) { status in
+                AccessibilityNotification.Announcement(status).post()
+            }
         }
         .onDisappear { display.stop() }
     }

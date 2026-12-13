@@ -164,6 +164,17 @@ struct PlotMotion: ViewModifier {
     }
 }
 
+private struct PlotFocusRing: View {
+    @Environment(\.isFocused) private var focused
+
+    var body: some View {
+        if focused {
+            RoundedRectangle(cornerRadius: 4).stroke(Color.primary, lineWidth: 2)
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+}
+
 struct PlotNavigation: ViewModifier {
     let descriptor: PlotChart
     let value: String
@@ -171,7 +182,6 @@ struct PlotNavigation: ViewModifier {
     let next: (() -> Void)?
     var down: (() -> Void)?
     var up: (() -> Void)?
-    @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
         content
@@ -185,14 +195,8 @@ struct PlotNavigation: ViewModifier {
             )
             .accessibilityChartDescriptor(descriptor)
             .accessibilityAdjustableAction { adjust($0) }
+            .overlay { PlotFocusRing() }
             .focusable()
-            .focused($focused)
-            .overlay {
-                if focused {
-                    RoundedRectangle(cornerRadius: 4).stroke(Color.primary, lineWidth: 2)
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-            }
             .onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow]) { press in
                 handle(press.key)
             }

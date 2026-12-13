@@ -168,6 +168,34 @@ private struct InspectionNavigation: View {
     }
 }
 
+extension InspectionCurve {
+    func path(in size: CGSize) -> Path {
+        let count = samples.values.count
+        let scale = AcousticPlotScale(bounds: extent)
+        let partition = PlotPartition(0..<count, limit: PlotPartition.density(size.width))
+        var path = Path()
+        partition.blocks { bins in
+            let span = trace.summary(bins) { TraceSample(value: samples.values[$0]) }
+            let x =
+                (CGFloat(bins.lowerBound) + CGFloat(bins.count) / 2) * size.width / CGFloat(count)
+            let top = (1 - scale.fraction(samples.values[span.high])) * size.height
+            let point = CGPoint(x: x, y: top)
+            if count == 1 {
+                path.addEllipse(in: CGRect(x: x - 1, y: top - 1, width: 2, height: 2))
+            } else if partition.shift > 0 {
+                let bottom = (1 - scale.fraction(samples.values[span.low])) * size.height
+                path.move(to: point)
+                path.addLine(to: CGPoint(x: x, y: max(top + 1, bottom)))
+            } else if bins.lowerBound == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        return path
+    }
+}
+
 private struct InspectionCurveView: View {
     @Environment(\.acousticPlotDiagnostics) private var diagnostics
     @Environment(\.colorSchemeContrast) private var contrast
@@ -194,24 +222,7 @@ private struct InspectionCurveView: View {
             Canvas { context, size in
                 measurePlot(diagnostics, .rendering) {
                     let count = data.values.count
-                    let partition = PlotPartition(
-                        0..<count, limit: PlotPartition.density(size.width))
-                    var path = Path()
-                    partition.blocks { bins in
-                        let span = item.trace.summary(bins) { TraceSample(value: data.values[$0]) }
-                        let position =
-                            (CGFloat(bins.lowerBound) + CGFloat(bins.count) / 2) * size.width
-                            / CGFloat(count)
-                        let top = (1 - scale.fraction(data.values[span.high])) * size.height
-                        let bottom = (1 - scale.fraction(data.values[span.low])) * size.height
-                        let point = CGPoint(x: position, y: top)
-                        if bins.lowerBound == 0 || partition.shift > 0 {
-                            path.move(to: point)
-                        } else {
-                            path.addLine(to: point)
-                        }
-                        path.addLine(to: CGPoint(x: position, y: bottom + 1))
-                    }
+                    let path = item.path(in: size)
                     context.stroke(
                         path, with: .color(contrast == .increased ? .primary : .accentColor),
                         lineWidth: 1.5)
