@@ -59,9 +59,13 @@ Never build plots, wait for the UI or publish from the capture callback.
   cannot replace a new feed. If a subscription request is still in progress,
   its replacement waits for it to return and release the old slot. A host should
   promptly finish or cancel a pending request when the task is cancelled. Only
-  the latest replacement waits. Each reappearance needs a fresh subscription. Give
-  the view a new identity when replacing its feed or projection. A change of series
-  or acquisition clock clears the panel's local selection.
+  the latest replacement waits. Each reappearance needs a fresh subscription.
+  The new mailbox coalesces until the previous projection finishes. No second
+  projection starts in the meantime. Keep the panel's identity stable and change
+  `feedRevision` when replacing the feed or projection, for example when a user
+  chooses a different analysis preset. Replacing the panel itself with a new
+  SwiftUI identity creates an independent coordinator. A change of series or
+  acquisition clock clears the panel's local selection.
 - **Replay.** Use [the comparison workspace](Replay.md) for recorded files.
   `refreshPlayback(visible:read:)` samples the playing take at most 20 times a
   second. Commands still update immediately. Stop sampling while hidden.
@@ -115,7 +119,7 @@ and [accessibility fundamentals](https://developer.apple.com/documentation/swift
    and Down or the labelled bin buttons to change frequency or quefrency.
 2. Compare the selected raw value, units, warnings and half-open sample bounds.
    The ≈ prefix indicates a compact rendering. Open **Exact value** or
-   **Exact candidate values** to copy full precision. Sample indices never use
+   **Exact values** to copy full precision. Sample indices never use
    this rounding. Long intervals show the exclusive end on a separate line.
 3. Check a gap, missing estimate and empty history. Try narrow and wide layouts
    at large Dynamic Type, Increase Contrast, Differentiate Without Color and

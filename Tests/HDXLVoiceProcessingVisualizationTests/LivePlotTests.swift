@@ -11,6 +11,13 @@ import Testing
     var feed: ResultSubscription<Int>?
     var pending: CheckedContinuation<Void, Never>?
     var requests = 0
+    var projected: [Int] = []
+
+    func project(_ value: Int) async -> [AcousticPlotData] {
+        projected.append(value)
+        if value == 1 { await withCheckedContinuation { pending = $0 } }
+        return []
+    }
 
     func subscribe(_ policy: ResultDeliveryPolicy) throws -> ResultSubscription<Int> {
         requests += 1
@@ -153,6 +160,53 @@ import Testing
         }
         display.stop()
         await fresh.value
+        #expect(source.publisher.activeSubscriberCount == 0)
+    }
+
+    @Test @MainActor func replacementsCoalesceUntilTheFirstProjectionReturns() async throws {
+        let source = try PlotSource()
+        let display = LivePlotDisplay(wait: { _ in })
+        @MainActor func start() -> Task<Void, Never> {
+            Task {
+                await display.present(
+                    subscribe: { try source.subscribe($0) },
+                    project: { await source.project($0) })
+            }
+        }
+        let first = start()
+        defer {
+            source.pending?.resume()
+            first.cancel()
+        }
+        try await source.waitFor { source.requests == 1 }
+        source.publisher.publish(1)
+        try await source.waitFor { source.pending != nil }
+        var previous: Task<Void, Never>?
+        defer { previous?.cancel() }
+        for request in 2...5 {
+            let old = previous
+            display.stop()
+            previous = start()
+            try await source.waitFor { source.requests == request }
+            await old?.value
+            let feed = try #require(source.feed)
+            for item in 1...100 { source.publisher.publish(request * 100 + item) }
+            #expect(source.publisher.activeSubscriberCount == 1)
+            #expect(feed.statistics.buffered == 1 && feed.statistics.coalesced == 99)
+            #expect(feed.statistics.delivered == 0)
+            #expect(source.projected == [1])
+        }
+        source.pending?.resume()
+        source.pending = nil
+        await first.value
+        try await source.waitFor {
+            if case .showing = display.state { return true }
+            return false
+        }
+        #expect(source.projected == [1, 600])
+        #expect(source.feed?.statistics.delivered == 1)
+        display.stop()
+        await previous?.value
         #expect(source.publisher.activeSubscriberCount == 0)
     }
 

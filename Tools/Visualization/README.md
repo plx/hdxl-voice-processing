@@ -78,7 +78,8 @@ Each trial writes one fresh JSON file at `HDXL_PLOT_REPORT`. The runner limits e
 Swift test process group to 900 seconds and 8 MiB of combined diagnostics. The
 report also has an 8 MiB limit. The validator checks all 1,558 expected level
 windows, requires both plots to draw data on every iteration including warmups,
-rejects incomplete phase samples and requires positive integral durations. Drawing and input signposts are sampled.
+rejects incomplete phase samples and requires positive integral durations. Each width uses two independent drawing counters, one for each plot. Each starts
+its sampling sequence with two warmups. Input signposts use a separate counter.
 Fixture and cache creation, renderer construction and post-call assertions lie
 outside the timing windows. These measurements describe the synthetic host workload.
 They cannot establish display refresh, input-to-photon delay, capture latency or

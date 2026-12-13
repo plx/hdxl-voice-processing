@@ -3,7 +3,7 @@
 A pitch value of 95 Hz can have a competing candidate near 192 Hz in the same window. The inspector shows the normalized difference at each lag, each candidate’s frequency and threshold result, and the estimator’s chosen candidate. Select a bin to read its original value and units. Open the profile to see the recipe and its fingerprint. The phone preview uses a synthesized two-harmonic signal so you can reproduce the competing candidates. [YIN paper](https://doi.org/10.1121/1.1458024)
 
 On a narrow screen a leading ≈ marks a compact value. Expand **Exact value**
-or **Exact candidate values** for the full result. The accessibility label
+or **Exact values** for the full result. The accessibility label
 retains the unrounded number and unit. Sample bounds remain exact. Tap the
 curve or use its keyboard and adjustable controls to examine an original
 bin. See [accessible plot inspection](PlotRendering.md#read-or-adjust-a-chart).

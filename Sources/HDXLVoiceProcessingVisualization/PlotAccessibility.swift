@@ -228,7 +228,8 @@ struct PlotNavigation: ViewModifier {
 func compactPlotNumber(_ number: Double) -> String {
     let exact = String(number)
     let short = String(format: "%.7g", locale: Locale(identifier: "en_US_POSIX"), number)
-    return exact.count <= short.count ? exact : "≈" + short
+    if exact.count <= short.count { return exact }
+    return Double(short) == number ? short : "≈" + short
 }
 
 /// The narrow version announces the unrounded measurement and offers selectable

@@ -21,17 +21,20 @@ public struct InspectionField: Sendable, Hashable {
     public let name: String
     public let value: String
     let compact: String?
+    let exactLines: [String]
 
     public init(_ name: String, _ value: String) {
         self.name = name
         self.value = value
         compact = nil
+        exactLines = []
     }
 
-    init(_ name: String, _ value: String, compact: String) {
+    init(_ name: String, _ value: String, compact: String, exactLines: [String] = []) {
         self.name = name
         self.value = value
         self.compact = compact
+        self.exactLines = exactLines
     }
 }
 
@@ -126,6 +129,7 @@ public struct AlgorithmInspection: Sendable, Identifiable {
             try budget.charge(field.name)
             try budget.charge(field.value)
             if let compact = field.compact { try budget.charge(compact) }
+            for line in field.exactLines { try budget.charge(line) }
         }
         for measurement in measurements {
             guard measurement.intermediates.isEmpty else {

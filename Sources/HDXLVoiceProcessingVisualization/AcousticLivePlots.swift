@@ -62,10 +62,10 @@ struct LivePlotBatch: Sendable {
 
     @concurrent static func prepare<Input: Sendable>(
         _ delivery: ResultDelivery<Input>,
-        project: @Sendable (Input) throws -> [AcousticPlotData]
+        project: @Sendable (Input) async throws -> [AcousticPlotData]
     ) async throws -> Self {
         try Task.checkCancellation()
-        return try Self(project(delivery.value), statistics: delivery.statistics)
+        return try await Self(project(delivery.value), statistics: delivery.statistics)
     }
 }
 
@@ -81,6 +81,34 @@ struct PlotAnnouncements {
     }
 }
 
+/// A superseded task can be inside a host call that cannot yet be cancelled.
+/// Only the newest replacement waits. The display checks its generation after
+/// waking, before starting work or removing an input from its mailbox.
+@MainActor private final class LivePlotGate {
+    private var busy = false
+    private var replacement: AsyncStream<Void>.Continuation?
+
+    func waitIfBusy() async {
+        guard busy else { return }
+        let (release, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        replacement = signal
+        var iterator = release.makeAsyncIterator()
+        _ = await iterator.next()
+    }
+
+    func begin() { busy = true }
+
+    func finish() {
+        busy = false
+        cancelWait()
+    }
+
+    func cancelWait() {
+        replacement?.finish()
+        replacement = nil
+    }
+}
+
 /// Owns no task. A SwiftUI task controls the lifetime of one latest-only
 /// subscription, including while waiting for the off-main projection.
 @MainActor @Observable final class LivePlotDisplay {
@@ -93,10 +121,8 @@ struct PlotAnnouncements {
     private(set) var state: State = .inactive
     @ObservationIgnored private var current: UUID?
     @ObservationIgnored private var cancel: (() -> Void)?
-    // A host may reserve its only slot before its async subscribe returns.
-    // Keep at most one replacement waiting for that call to release the slot.
-    @ObservationIgnored private var acquiring = false
-    @ObservationIgnored private var replacement: AsyncStream<Void>.Continuation?
+    private let acquisition = LivePlotGate()
+    private let projection = LivePlotGate()
     @ObservationIgnored var announcementsEnabled = false
     @ObservationIgnored private var announcements = PlotAnnouncements()
     private let now: () -> ContinuousClock.Instant
@@ -114,8 +140,8 @@ struct PlotAnnouncements {
 
     func stop() {
         current = nil
-        replacement?.finish()
-        replacement = nil
+        acquisition.cancelWait()
+        projection.cancelWait()
         cancel?()
         cancel = nil
         state = .inactive
@@ -124,7 +150,7 @@ struct PlotAnnouncements {
     func present<Input: Sendable>(
         subscribe:
             @MainActor @Sendable (ResultDeliveryPolicy) async throws -> ResultSubscription<Input>,
-        project: @Sendable (Input) throws -> [AcousticPlotData],
+        project: @Sendable (Input) async throws -> [AcousticPlotData],
         announce: ((String) -> Void)? = nil
     ) async {
         guard !Task.isCancelled else { return }
@@ -140,22 +166,12 @@ struct PlotAnnouncements {
             }
         }
         do {
-            if acquiring {
-                let (release, signal) = AsyncStream<Void>.makeStream(
-                    bufferingPolicy: .bufferingNewest(1))
-                replacement = signal
-                var iterator = release.makeAsyncIterator()
-                _ = await iterator.next()
-                guard id == current, !Task.isCancelled else { return }
-            }
+            await acquisition.waitIfBusy()
+            guard id == current, !Task.isCancelled else { return }
             let feed: ResultSubscription<Input>
             do {
-                acquiring = true
-                defer {
-                    acquiring = false
-                    replacement?.finish()
-                    replacement = nil
-                }
+                acquisition.begin()
+                defer { acquisition.finish() }
                 feed = try await subscribe(.newest(capacity: 1))
                 guard id == current, !Task.isCancelled else {
                     feed.cancel()
@@ -166,10 +182,19 @@ struct PlotAnnouncements {
             defer { feed.cancel() }
             guard feed.isLatestOnly else { throw VisualizationError.invalidConfiguration }
             try await withTaskCancellationHandler {
+                // Let this slot coalesce while a previous projection finishes.
+                // Taking an input any earlier would keep a second stale snapshot.
+                await projection.waitIfBusy()
+                guard current == id, !Task.isCancelled else { return }
                 var iterator = feed.makeAsyncIterator()
                 while let delivery = try await iterator.next() {
                     guard current == id, !Task.isCancelled else { return }
-                    let batch = try await LivePlotBatch.prepare(delivery, project: project)
+                    let batch: LivePlotBatch
+                    do {
+                        projection.begin()
+                        defer { projection.finish() }
+                        batch = try await LivePlotBatch.prepare(delivery, project: project)
+                    }
                     guard current == id, !Task.isCancelled else { return }
                     state = .showing(batch)
                     if announcementsEnabled, let announce,
@@ -193,10 +218,12 @@ struct PlotAnnouncements {
 
 /// A single coalesced feed for up to four simultaneous plots sharing a source.
 /// Supply a fresh subscription to a bounded snapshot stream for each appearance.
-/// Pass false when a retained tab or panel is hidden, and change view identity
-/// when replacing the feed. Only the host owns capture and upstream publishing.
+/// Pass false when a retained tab or panel is hidden. Keep the view's identity
+/// stable and change `feedRevision` to replace its feed or projection. Only the
+/// host owns capture and upstream publishing.
 public struct AcousticLivePlots<Snapshot: Sendable>: View {
     private let visible: Bool
+    private let feedRevision: UInt64
     private let announceStatus: Bool
     private let subscribe:
         @MainActor @Sendable (ResultDeliveryPolicy) async throws -> ResultSubscription<Snapshot>
@@ -207,13 +234,14 @@ public struct AcousticLivePlots<Snapshot: Sendable>: View {
     /// The projection runs off the main actor, at most ten times a second.
     /// Use bounded snapshots. Do not capture an unbounded history in either closure.
     public init(
-        visible: Bool, announceStatus: Bool = false,
+        visible: Bool, feedRevision: UInt64 = 0, announceStatus: Bool = false,
         subscribe:
             @escaping @MainActor @Sendable (ResultDeliveryPolicy) async throws ->
             ResultSubscription<Snapshot>,
         prepare: @escaping @Sendable (Snapshot) throws -> [AcousticPlotData]
     ) {
         self.visible = visible
+        self.feedRevision = feedRevision
         self.announceStatus = announceStatus
         self.subscribe = subscribe
         self.prepare = prepare
@@ -235,7 +263,7 @@ public struct AcousticLivePlots<Snapshot: Sendable>: View {
         .onChange(of: announceStatus, initial: true) { _, enabled in
             display.announcementsEnabled = enabled
         }
-        .task(id: active) {
+        .task(id: active ? feedRevision : nil) {
             guard !Task.isCancelled else { return }
             guard active else {
                 display.stop()

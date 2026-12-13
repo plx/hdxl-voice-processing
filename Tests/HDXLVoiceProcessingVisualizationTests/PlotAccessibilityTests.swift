@@ -81,6 +81,8 @@ private final class PlotSink: DiagnosticSink {
         let minimum = try #require(slice.coordinates().map { $0.1 }.min())
         let raw = try #require(heat.range)
         #expect(minimum < raw.lowerBound)
+        #expect(compactPlotNumber(0) == "0")
+        #expect(compactPlotNumber(248) == "248")
         #expect(compactPlotNumber(94.99962473581454) == "≈94.99962")
         #expect(compactPlotNumber(192.040386789254) == "≈192.0404")
     }

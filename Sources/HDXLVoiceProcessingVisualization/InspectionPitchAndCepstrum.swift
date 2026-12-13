@@ -45,7 +45,11 @@ extension AlgorithmInspection {
                     compact: "\(compactPlotNumber(candidate.frequencyHz))\u{a0}Hz\n"
                         + "\(compactPlotNumber(candidate.periodSamples))\u{a0}samples\n"
                         + "Normalized error \(compactPlotNumber(candidate.normalizedError))\n"
-                        + flags.joined(separator: ", ")))
+                        + flags.joined(separator: ", "),
+                    exactLines: [
+                        "\(candidate.frequencyHz) Hz", "\(candidate.periodSamples) samples",
+                        "Normalized error \(candidate.normalizedError)",
+                    ]))
         }
         return try Self(
             title: "Pitch candidates",
@@ -183,7 +187,7 @@ extension AlgorithmInspection {
             fitFields(result.observation, layout: result.rawCPP.layout) + [
                 .init("Contributing frames", String(result.temporalSupportFrameCount)),
                 .init("Smoothing edge", result.usesSmoothingEdge ? "Yes" : "No"),
-                .init("Lookahead", "\(result.lookaheadSeconds) s"),
+                number("Lookahead", result.lookaheadSeconds, "s"),
             ]
         return try Self(
             title: "Smoothed cepstral peak prominence",
@@ -208,24 +212,39 @@ extension AlgorithmInspection {
         return "Power on the logarithmic scale used by the peak search and background fit."
     }
 
+    private static func number(_ name: String, _ value: Double, _ unit: String) -> InspectionField {
+        InspectionField(
+            name, "\(value) \(unit)", compact: "\(compactPlotNumber(value))\u{a0}\(unit)")
+    }
+
     private static func fitFields(_ observation: CPPObservation?, layout: CPPLayout)
         -> [InspectionField]
     {
-        var fields: [InspectionField] = [
-            .init("Peak search", "\(layout.searchStartSeconds)…\(layout.searchEndSeconds) s"),
-            .init(
-                "Background fit",
-                "\(layout.fitStartSeconds)…\(layout.fitEndSeconds) s · \(layout.fitPointCount) bins"
-            ),
+        func bounds(_ name: String, _ start: Double, _ end: Double, suffix: String = "")
+            -> InspectionField
+        {
+            InspectionField(
+                name, "\(start)…\(end) s\(suffix)",
+                compact: "\(compactPlotNumber(start)) to \(compactPlotNumber(end))\u{a0}s\(suffix)",
+                exactLines: ["\(start) s", "to \(end) s"])
+        }
+        var fields = [
+            bounds("Peak search", layout.searchStartSeconds, layout.searchEndSeconds),
+            bounds(
+                "Background fit", layout.fitStartSeconds, layout.fitEndSeconds,
+                suffix: " · \(layout.fitPointCount) bins"),
         ]
         if let o = observation {
             fields += [
-                .init("Selected quefrency", "\(o.peakQuefrencySeconds) s"),
+                number("Selected quefrency", o.peakQuefrencySeconds, "s"),
                 .init(
-                    "Peak and background at selection", "\(o.peakDB) dB and \(o.backgroundDB) dB"),
-                .init("Fitted slope", "\(o.slopeDBPerSecond) dB/s"),
-                .init("Fitted intercept", "\(o.interceptDB) dB"),
-                .init("RMS fit residual", "\(o.residualRMSDB) dB"),
+                    "Peak and background at selection", "\(o.peakDB) dB and \(o.backgroundDB) dB",
+                    compact:
+                        "\(compactPlotNumber(o.peakDB))\u{a0}dB and \(compactPlotNumber(o.backgroundDB))\u{a0}dB",
+                    exactLines: ["Peak \(o.peakDB) dB", "Background \(o.backgroundDB) dB"]),
+                number("Fitted slope", o.slopeDBPerSecond, "dB/s"),
+                number("Fitted intercept", o.interceptDB, "dB"),
+                number("RMS fit residual", o.residualRMSDB, "dB"),
                 .init("Search boundary", o.peakIsAtSearchBoundary ? "Yes" : "No"),
                 .init("Bidirectional tie rule", o.usedBidirectionalTieRule ? "Used" : "Unused"),
             ]

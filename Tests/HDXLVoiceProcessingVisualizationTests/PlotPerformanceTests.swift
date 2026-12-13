@@ -29,8 +29,13 @@
         let track = try #require(replay.primary.track)
         let clip = track.analysis.recording.clip
         let recorder = AcousticPlotDiagnostics(mode: .sampled)
-        let wavePaint = AcousticPlotDiagnostics(mode: .sampled)
-        let heatPaint = AcousticPlotDiagnostics(mode: .sampled)
+        // Equal warmups and an independent sampling sequence for each plot at each width.
+        let narrow = (
+            AcousticPlotDiagnostics(mode: .sampled), AcousticPlotDiagnostics(mode: .sampled)
+        )
+        let wide = (
+            AcousticPlotDiagnostics(mode: .sampled), AcousticPlotDiagnostics(mode: .sampled)
+        )
         var draws: [[UInt64]] = []
         let worker = try PreparedLevelAnalyzer<Double>(
             configuration: .init(
@@ -48,6 +53,7 @@
         let total = iterations + warmups
         for i in 0..<total {
             let width = i.isMultiple(of: 2) ? 350 : 800
+            let (wavePaint, heatPaint) = width == 350 ? narrow : wide
             func record(_ name: String, since start: UInt64) {
                 let elapsed = DispatchTime.now().uptimeNanoseconds - start
                 if i >= warmups { durations[name, default: []].append(elapsed) }
@@ -141,7 +147,8 @@
                 "unavailableWindowsIncludingWarmups": unavailable,
                 "waveAndHeatDrawsIncludingWarmups": draws,
                 "inputCallsIncludingWarmups": recorder.inputs,
-                "diagnostics": "sampled drawing and input", "durations": durations,
+                "diagnostics": "sampled drawing per width and plot, sampled input",
+                "durations": durations,
             ]
             let data = try JSONSerialization.data(withJSONObject: evidence, options: [.sortedKeys])
             try data.write(to: URL(fileURLWithPath: destination), options: .withoutOverwriting)

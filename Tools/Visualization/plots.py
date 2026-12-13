@@ -19,7 +19,7 @@ SIZES = {"levelAnalysis": 48, "coalescedDelivery": 48, "hitAndSeek": 48,
 EXPECTED = {
     "schemaVersion": 1, "scope": "synthetic-offscreen-plot-phases",
     "timing": "DispatchTime uptime nanoseconds", "warmups": 4, "iterations": 48,
-    "diagnostics": "sampled drawing and input", "waveSamples": 262_144,
+    "diagnostics": "sampled drawing per width and plot, sampled input", "waveSamples": 262_144,
     "matrixColumns": 1019, "matrixBins": 257, "dspSamplesPerIteration": 4800,
     "measurementWindowsIncludingWarmups": (52 * 4800 - 400) // 160 + 1,
     "offersPerIteration": 4096, "coalescedIncludingWarmups": 4095 * 52,

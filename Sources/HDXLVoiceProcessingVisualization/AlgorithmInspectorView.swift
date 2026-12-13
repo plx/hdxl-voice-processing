@@ -22,9 +22,8 @@ public struct AlgorithmInspectorView: View {
             InspectionMeasurements(inspection: inspection)
             PlotSampleRange(label: "Window · samples", source: inspection.window)
             if let query = inspection.querySeconds {
-                Text(
-                    "Query · \(String(query.lowerBound))…\(String(query.upperBound)) s from dependency start"
-                )
+                InspectorReadout(
+                    "Query from dependency start", query.lowerBound, query.upperBound, unit: "s")
             }
             if inspection.window != inspection.dependency {
                 PlotSampleRange(label: "Dependency · samples", source: inspection.dependency)
@@ -85,6 +84,49 @@ private struct InspectionMeasurements: View {
     }
 }
 
+private struct InspectorReadout: View {
+    let label: String
+    let first: Double
+    let second: Double
+    let unit: String
+    let secondUnit: String?
+
+    init(
+        _ label: String, _ first: Double, _ second: Double, unit: String, secondUnit: String? = nil
+    ) {
+        self.label = label
+        self.first = first
+        self.second = second
+        self.unit = unit
+        self.secondUnit = secondUnit
+    }
+
+    var body: some View {
+        let prefix = secondUnit == nil ? "to " : ""
+        let endUnit = secondUnit ?? unit
+        let shortFirst = compactPlotNumber(first)
+        let shortSecond = compactPlotNumber(second)
+        let a = "\(first) \(unit)"
+        let b = "\(prefix)\(second) \(endUnit)"
+        ViewThatFits(in: .horizontal) {
+            Text("\(label) · \(a) · \(b)").fixedSize().textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption.weight(.semibold))
+                Text("\(shortFirst) \(unit)").accessibilityLabel(Text(a))
+                Text("\(prefix)\(shortSecond) \(endUnit)").accessibilityLabel(Text(b))
+                if shortFirst.hasPrefix("≈") || shortSecond.hasPrefix("≈") {
+                    DisclosureGroup("Exact values") {
+                        PlotExactText(text: a)
+                        PlotExactText(text: b)
+                    }.font(.caption)
+                }
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .contain)
+    }
+}
+
 private struct InspectionFieldsView: View {
     let fields: [InspectionField]
     @State private var page = 0
@@ -98,10 +140,23 @@ private struct InspectionFieldsView: View {
                 VStack(alignment: .leading) {
                     Text(fields[i].name).font(.caption.weight(.semibold))
                     if let compact = fields[i].compact {
-                        Text(compact).monospacedDigit().accessibilityLabel(Text(fields[i].value))
-                        DisclosureGroup("Exact candidate values") {
-                            Text(fields[i].value).monospacedDigit().textSelection(.enabled)
-                        }.font(.caption)
+                        let field = fields[i]
+                        ViewThatFits(in: .horizontal) {
+                            Text(field.value).monospacedDigit().fixedSize().textSelection(.enabled)
+                            VStack(alignment: .leading) {
+                                Text(compact).monospacedDigit().accessibilityLabel(
+                                    Text(field.value))
+                                DisclosureGroup("Exact values") {
+                                    if field.exactLines.isEmpty {
+                                        PlotExactText(text: field.value)
+                                    } else {
+                                        ForEach(field.exactLines.indices, id: \.self) { index in
+                                            PlotExactText(text: field.exactLines[index])
+                                        }
+                                    }
+                                }.font(.caption)
+                            }
+                        }
                     } else {
                         Text(fields[i].value).monospacedDigit()
                     }
@@ -254,15 +309,13 @@ private struct InspectionCurveView: View {
                         previous: i > 0 ? { move(i - 1) } : nil,
                         next: i + 1 < data.values.count ? { move(i + 1) } : nil))
             PlotSampleRange(label: "Stage support · samples", source: data.source)
-            Text(
-                "Horizontal · \(String(data.xOrigin))…\(String(data.xOrigin + Double(data.values.count - 1) * data.xStep)) \(x)"
-            )
-            Text(
-                "Vertical · \(String(scale.bounds.lowerBound))…\(String(scale.bounds.upperBound)) \(y)"
-            )
-            Text(
-                "Bin \(i) · \(String(data.xOrigin + Double(i) * data.xStep)) \(x) · \(String(data.values[i])) \(y)"
-            ).monospacedDigit()
+            InspectorReadout(
+                "Horizontal", data.xOrigin,
+                data.xOrigin + Double(data.values.count - 1) * data.xStep, unit: x)
+            InspectorReadout("Vertical", scale.bounds.lowerBound, scale.bounds.upperBound, unit: y)
+            InspectorReadout(
+                "Bin \(i)", data.xOrigin + Double(i) * data.xStep, data.values[i], unit: x,
+                secondUnit: y)
             if data.values.count > 1 {
                 InspectionNavigation(label: "Value", position: i, count: data.values.count) {
                     move($0)
