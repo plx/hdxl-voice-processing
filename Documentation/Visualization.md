@@ -10,6 +10,9 @@ independently. `Examples/CoreConsumer`, `Examples/AudioConsumer` and
 The library provides a metric inspector, explicit status views and fixed-history
 acoustic plots. Each view takes owned analysis output. A host can display a
 single plot or bind a shared source selection across several plots.
+For a live panel, connect one latest-only subscription with
+[`AcousticLivePlots`](PlotRendering.md). The guide describes display limits,
+decimation, chart descriptors, keyboard navigation and status announcements.
 For file playback, user anchors, per-take selection statistics and profile
 comparisons see [Replay and comparison](Replay.md).
 [Visualization contracts](https://github.com/plx/hdxl-voice-processing/issues/21) ·
@@ -98,8 +101,8 @@ persistence.
 The named **Acoustic plots · phone width**, **Acoustic plots · desktop** and
 **Harmonics, pulses and perturbation** previews use finite synthetic signals
 and typed analysis output. Tests compare raw and displayed values with each
-estimator and render 17 plots at both widths. Integrated long-history rendering
-and performance qualification are tracked in [#67](https://github.com/plx/hdxl-voice-processing/issues/67).
+estimator and render 17 plots at both widths. The [plot cases](PlotRendering.md)
+also cover dense matrices, overlapping windows, slow delivery and resizes.
 Physical measurement and accessibility journeys are tracked in
 [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
 
@@ -163,7 +166,7 @@ Choose explicit larger `VisualizationLimits` only when required. Adapters throw
 a bounded rolling history before constructing the snapshot, preserving relevant
 gaps and exact identities. A frame adapted with its parent retains all the parent's
 intermediates and charges their combined scalar count. Profile recipe bytes have
-their own check against the metadata limit. No work is scheduled automatically.
+their own check against the metadata limit. These adapters schedule no work.
 
 `VisualizationMetricStore` is host-owned `@MainActor @Observable` state for one
 series. It owns no task, subscription, capture engine, permission query or session.
@@ -272,7 +275,7 @@ Tests cover scheduled provenance, units/conversions, missing values, large time
 offsets, selection, mixed-profile refusal, copy-on-write task transfer, frame bounds,
 segmentation, diagnostics, Observation scope and preview construction. The
 [performance evidence guide](../Tools/Visualization/README.md) specifies dense-fixture
-construction/publication measurements before plotting. Physical evidence remains
+construction, publication, drawing and selection measurements. Physical evidence remains
 deferred under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
 
 Primary API references: Apple's [Observation guidance](https://developer.apple.com/documentation/swiftui/managing-model-data-in-your-app),

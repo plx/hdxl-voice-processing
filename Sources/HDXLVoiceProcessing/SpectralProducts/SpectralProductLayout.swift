@@ -154,7 +154,7 @@ public enum SpectrumPresentation: Sendable, Hashable, Codable {
         }
     }
 
-    func convert(power: Double, spacing: Double) -> MeasurementOutcome {
+    package func convert(power: Double, spacing: Double) -> MeasurementOutcome {
         let value: Double
         switch self {
         case .binPower: value = power

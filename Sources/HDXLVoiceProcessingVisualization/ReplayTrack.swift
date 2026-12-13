@@ -78,8 +78,13 @@ public struct ReplayTrack: Sendable {
             let point = center / length
             bins[index].place(point...point)
             switch frame.result.outcome {
-            case .available(let value): bins[index].include(value.value...value.value)
-            case .unavailable: bins[index].hasUnavailable = true
+            case .available(let value):
+                bins[index].include(value.value...value.value, minimum: point, maximum: point)
+                if !value.warnings.isEmpty, bins[index].warningPosition == nil {
+                    bins[index].warningPosition = point
+                }
+            case .unavailable:
+                if !bins[index].hasUnavailable { bins[index].unavailablePosition = point }
             }
         }
         self.analysis = analysis

@@ -335,10 +335,12 @@ import Testing
         #expect(plot.inspect(cursor)?.column == 4)
         let first = AcousticPlotIndex(column: 0, bin: 4)
         #expect(
-            AcousticPlotView(plot, selection: .constant(nil), initialInspection: first).active
+            PlotInspectionState(plot, selection: nil, initialInspection: first).active(
+                in: plot, selection: nil)
                 == first)
         #expect(
-            AcousticPlotView(plot, selection: .constant(nil)).active?.column == plot.columns.count
+            PlotInspectionState(plot, selection: nil).active(in: plot, selection: nil)?.column
+                == plot.columns.count
                 - 1)
     }
 

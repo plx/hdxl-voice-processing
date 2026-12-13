@@ -58,40 +58,51 @@ public struct VisualizationMeasurementReadout: View {
             if let formatted = try? format.format(
                 result.outcome, unit: result.measurement.unit, locale: locale)
             {
-                Text(formatted.valueText)
-                    .font(formatted.displayValue == nil ? .headline : .largeTitle.monospacedDigit())
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel(Text("\(formatted.valueText), \(formatted.unit.spoken)"))
-                Text(formatted.unit.symbol).font(.subheadline).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    if formatted.displayValue == nil {
+                        Text(formatted.valueText).font(.headline)
+                        Text("Unit · \(formatted.unit.symbol)").font(.subheadline)
+                    } else {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(formatted.valueText).font(.largeTitle.monospacedDigit())
+                            Text(formatted.unit.symbol).font(.subheadline)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("\(formatted.valueText), \(formatted.unit.spoken)"))
             } else {
                 Label("Display conversion unavailable", systemImage: "exclamationmark.triangle")
             }
             if let estimate = result.outcome.estimate {
-                LabeledContent("Raw value", value: String(estimate.value))
+                LabeledContent("Raw value") {
+                    PlotExactText(
+                        text:
+                            "\(estimate.value) \(VisualizationUnitLabel.native(result.measurement.unit).symbol)"
+                    )
+                }
                 if let confidence = estimate.confidence {
-                    LabeledContent("Estimator confidence", value: String(confidence))
+                    LabeledContent("Estimator confidence") {
+                        PlotExactText(text: String(confidence))
+                    }
                 }
                 ForEach(estimate.warnings, id: \.self) { warning in
                     Label(visualizationWarningText(warning), systemImage: "info.circle")
                         .font(.caption)
                 }
             }
-            LabeledContent(
-                "Source samples",
-                value: "\(result.timing.source.startSample)..<\(result.timing.source.endSample)")
+            PlotSampleRange(label: "Source samples", source: result.timing.source)
             LabeledContent(
                 "Included samples",
                 value: "\(result.timing.includedSampleCount) / \(result.timing.source.sampleCount)")
             LabeledContent("Epoch", value: String(result.timing.source.epoch.sequence))
             if let scheduled = measurement.scheduled {
-                LabeledContent(
-                    "Frame center from origin",
-                    value: "\(scheduled.frameCenterSecondsFromOrigin) s")
-                LabeledContent(
-                    "Schedule dependency samples",
-                    value:
-                        "\(scheduled.dependencyTiming.source.startSample)..<\(scheduled.dependencyTiming.source.endSample)"
-                )
+                LabeledContent("Frame center from origin") {
+                    PlotExactText(text: "\(scheduled.frameCenterSecondsFromOrigin) s")
+                }
+                PlotSampleRange(
+                    label: "Schedule dependency samples", source: scheduled.dependencyTiming.source)
                 LabeledContent(
                     "Selected schedule dependency samples",
                     value:

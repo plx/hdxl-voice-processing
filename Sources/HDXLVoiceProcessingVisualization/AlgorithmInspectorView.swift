@@ -20,18 +20,13 @@ public struct AlgorithmInspectorView: View {
             Text(inspection.explanation)
             Text(inspection.status).font(.headline)
             InspectionMeasurements(inspection: inspection)
-            Text(
-                "Window · samples \(String(inspection.window.startSample))..<\(String(inspection.window.endSample))"
-            )
+            PlotSampleRange(label: "Window · samples", source: inspection.window)
             if let query = inspection.querySeconds {
-                Text(
-                    "Query · \(String(query.lowerBound))…\(String(query.upperBound)) s from dependency start"
-                )
+                InspectorReadout(
+                    "Query from dependency start", query.lowerBound, query.upperBound, unit: "s")
             }
             if inspection.window != inspection.dependency {
-                Text(
-                    "Dependency · samples \(String(inspection.dependency.startSample))..<\(String(inspection.dependency.endSample))"
-                )
+                PlotSampleRange(label: "Dependency · samples", source: inspection.dependency)
             }
             Text(
                 "\(String(inspection.window.sampleRate)) Hz · source epoch \(String(inspection.window.epoch.sequence)) · configuration epoch \(String(inspection.context.configurationEpoch))"
@@ -54,8 +49,10 @@ public struct AlgorithmInspectorView: View {
             } label: {
                 Label("Read the method reference", systemImage: "arrow.up.right.square")
                     .foregroundStyle(.tint)
+                    .frame(minHeight: 44)
             }.buttonStyle(.plain).accessibilityAddTraits(.isLink)
         }.frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(PlotMotion())
     }
 }
 
@@ -73,10 +70,9 @@ private struct InspectionMeasurements: View {
                 .font(.subheadline.bold())
                 switch result.outcome {
                 case .available(let estimate):
-                    Text(
-                        "\(String(estimate.value)) \(VisualizationUnitLabel.native(result.measurement.unit).symbol)"
-                    )
-                    .monospacedDigit()
+                    PlotNumber(
+                        value: estimate.value,
+                        unit: VisualizationUnitLabel.native(result.measurement.unit).symbol)
                     if !estimate.warnings.isEmpty {
                         Text(estimate.warnings.map(\.rawValue).joined(separator: ", ")).font(
                             .caption)
@@ -85,6 +81,49 @@ private struct InspectionMeasurements: View {
                 }
             }
         }
+    }
+}
+
+private struct InspectorReadout: View {
+    let label: String
+    let first: Double
+    let second: Double
+    let unit: String
+    let secondUnit: String?
+
+    init(
+        _ label: String, _ first: Double, _ second: Double, unit: String, secondUnit: String? = nil
+    ) {
+        self.label = label
+        self.first = first
+        self.second = second
+        self.unit = unit
+        self.secondUnit = secondUnit
+    }
+
+    var body: some View {
+        let prefix = secondUnit == nil ? "to " : ""
+        let endUnit = secondUnit ?? unit
+        let shortFirst = compactPlotNumber(first)
+        let shortSecond = compactPlotNumber(second)
+        let a = "\(first) \(unit)"
+        let b = "\(prefix)\(second) \(endUnit)"
+        ViewThatFits(in: .horizontal) {
+            Text("\(label) · \(a) · \(b)").fixedSize().textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption.weight(.semibold))
+                Text("\(shortFirst) \(unit)").accessibilityLabel(Text(a))
+                Text("\(prefix)\(shortSecond) \(endUnit)").accessibilityLabel(Text(b))
+                if shortFirst.hasPrefix("≈") || shortSecond.hasPrefix("≈") {
+                    DisclosureGroup("Exact values") {
+                        PlotExactText(text: a)
+                        PlotExactText(text: b)
+                    }.font(.caption)
+                }
+            }
+        }
+        .monospacedDigit()
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -100,8 +139,28 @@ private struct InspectionFieldsView: View {
             ForEach(first..<min(fields.count, first + pageSize), id: \.self) { i in
                 VStack(alignment: .leading) {
                     Text(fields[i].name).font(.caption.weight(.semibold))
-                    Text(fields[i].value).monospacedDigit()
-                }.accessibilityElement(children: .combine)
+                    if let compact = fields[i].compact {
+                        let field = fields[i]
+                        ViewThatFits(in: .horizontal) {
+                            Text(field.value).monospacedDigit().fixedSize().textSelection(.enabled)
+                            VStack(alignment: .leading) {
+                                Text(compact).monospacedDigit().accessibilityLabel(
+                                    Text(field.value))
+                                DisclosureGroup("Exact values") {
+                                    if field.exactLines.isEmpty {
+                                        PlotExactText(text: field.value)
+                                    } else {
+                                        ForEach(field.exactLines.indices, id: \.self) { index in
+                                            PlotExactText(text: field.exactLines[index])
+                                        }
+                                    }
+                                }.font(.caption)
+                            }
+                        }
+                    } else {
+                        Text(fields[i].value).monospacedDigit()
+                    }
+                }.accessibilityElement(children: .contain)
             }
             if lastPage > 0 {
                 InspectionNavigation(
@@ -150,19 +209,51 @@ private struct InspectionNavigation: View {
             Button {
                 select(position - 1)
             } label: {
-                Image(systemName: "chevron.left").frame(minWidth: 32, minHeight: 32)
+                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(
+                    Rectangle())
             }.disabled(position == 0).accessibilityLabel(Text("Previous " + label.lowercased()))
             Text("\(label) \(position + 1) of \(count)").monospacedDigit()
             Button {
                 select(position + 1)
             } label: {
-                Image(systemName: "chevron.right").frame(minWidth: 32, minHeight: 32)
+                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(
+                    Rectangle())
             }.disabled(position + 1 >= count).accessibilityLabel(Text("Next " + label.lowercased()))
         }.buttonStyle(.plain)
     }
 }
 
+extension InspectionCurve {
+    func path(in size: CGSize) -> Path {
+        let count = samples.values.count
+        let scale = AcousticPlotScale(bounds: extent)
+        let partition = PlotPartition(0..<count, limit: PlotPartition.density(size.width))
+        var path = Path()
+        partition.blocks { bins in
+            let span = trace.summary(bins) { TraceSample(value: samples.values[$0]) }
+            let x =
+                (CGFloat(bins.lowerBound) + CGFloat(bins.count) / 2) * size.width / CGFloat(count)
+            let top = (1 - scale.fraction(samples.values[span.high])) * size.height
+            let point = CGPoint(x: x, y: top)
+            if count == 1 {
+                path.addEllipse(in: CGRect(x: x - 1, y: top - 1, width: 2, height: 2))
+            } else if partition.shift > 0 {
+                let bottom = (1 - scale.fraction(samples.values[span.low])) * size.height
+                path.move(to: point)
+                path.addLine(to: CGPoint(x: x, y: max(top + 1, bottom)))
+            } else if bins.lowerBound == 0 {
+                path.move(to: point)
+            } else {
+                path.addLine(to: point)
+            }
+        }
+        return path
+    }
+}
+
 private struct InspectionCurveView: View {
+    @Environment(\.acousticPlotDiagnostics) private var diagnostics
+    @Environment(\.colorSchemeContrast) private var contrast
     let curves: [InspectionCurve]
     @State private var curve = 0
     @State private var bin = 0
@@ -182,63 +273,82 @@ private struct InspectionCurveView: View {
                 }
             }
             Text(item.explanation)
-            let scale = AcousticPlotScale(
-                bounds: (data.values.min() ?? 0)...(data.values.max() ?? 0))
+            let scale = AcousticPlotScale(bounds: item.extent)
             Canvas { context, size in
-                let width = max(1, min(2048, Int(size.width.rounded(.up))))
-                let count = data.values.count
-                // Each horizontal pixel retains the local minimum and maximum.
-                var path = Path()
-                for column in 0..<min(width, count) {
-                    let columns = min(width, count)
-                    let slice = data.values[
-                        (column * count / columns)..<((column + 1) * count / columns)]
-                    guard let low = slice.min(), let high = slice.max() else { continue }
-                    let position = (CGFloat(column) + 0.5) * size.width / CGFloat(columns)
-                    let top = (1 - scale.fraction(high)) * size.height
-                    let bottom = (1 - scale.fraction(low)) * size.height
-                    let point = CGPoint(x: position, y: top)
-                    if column == 0 { path.move(to: point) } else { path.addLine(to: point) }
-                    path.addLine(to: CGPoint(x: position, y: bottom))
+                measurePlot(diagnostics, .rendering) {
+                    let count = data.values.count
+                    let path = item.path(in: size)
+                    context.stroke(
+                        path, with: .color(contrast == .increased ? .primary : .accentColor),
+                        lineWidth: 1.5)
+                    let cursor = (CGFloat(i) + 0.5) / CGFloat(count) * size.width
+                    var marker = Path()
+                    marker.move(to: .init(x: cursor, y: 0))
+                    marker.addLine(to: .init(x: cursor, y: size.height))
+                    context.stroke(
+                        marker, with: .color(.primary), style: .init(lineWidth: 1, dash: [3, 3]))
                 }
-                context.stroke(path, with: .color(.accentColor), lineWidth: 1.5)
-                let cursor = (CGFloat(i) + 0.5) / CGFloat(count) * size.width
-                var marker = Path()
-                marker.move(to: .init(x: cursor, y: 0))
-                marker.addLine(to: .init(x: cursor, y: size.height))
-                context.stroke(
-                    marker, with: .color(.secondary), style: .init(lineWidth: 1, dash: [3, 3]))
             }.frame(height: 100)
                 .overlay {
                     GeometryReader { geometry in
-                        Color.clear.contentShape(Rectangle()).gesture(
-                            DragGesture(minimumDistance: 0)
-                                .onChanged { event in
-                                    let fraction = min(
-                                        1, max(0, event.location.x / max(1, geometry.size.width)))
-                                    bin = Int((fraction * Double(data.values.count - 1)).rounded())
-                                })
+                        Color.clear.contentShape(Rectangle())
+                            .onTapGesture(coordinateSpace: .local) { point in
+                                let fraction = min(1, max(0, point.x / max(1, geometry.size.width)))
+                                move(
+                                    min(
+                                        data.values.count - 1,
+                                        Int(fraction * Double(data.values.count))))
+                            }
                     }
                 }
-                .accessibilityHidden(true)
-            Text(
-                "Stage support · samples \(String(data.source.startSample))..<\(String(data.source.endSample))"
-            )
-            Text(
-                "Horizontal · \(String(data.xOrigin))…\(String(data.xOrigin + Double(data.values.count - 1) * data.xStep)) \(x)"
-            )
-            Text(
-                "Vertical · \(String(scale.bounds.lowerBound))…\(String(scale.bounds.upperBound)) \(y)"
-            )
-            Text(
-                "Bin \(i) · \(String(data.xOrigin + Double(i) * data.xStep)) \(x) · \(String(data.values[i])) \(y)"
-            ).monospacedDigit()
+                .modifier(
+                    PlotNavigation(
+                        descriptor: item.chart,
+                        value:
+                            "Bin \(i), \(data.xOrigin + Double(i) * data.xStep) \(x), \(data.values[i]) \(y)",
+                        previous: i > 0 ? { move(i - 1) } : nil,
+                        next: i + 1 < data.values.count ? { move(i + 1) } : nil))
+            PlotSampleRange(label: "Stage support · samples", source: data.source)
+            InspectorReadout(
+                "Horizontal", data.xOrigin,
+                data.xOrigin + Double(data.values.count - 1) * data.xStep, unit: x)
+            InspectorReadout("Vertical", scale.bounds.lowerBound, scale.bounds.upperBound, unit: y)
+            InspectorReadout(
+                "Bin \(i)", data.xOrigin + Double(i) * data.xStep, data.values[i], unit: x,
+                secondUnit: y)
             if data.values.count > 1 {
                 InspectionNavigation(label: "Value", position: i, count: data.values.count) {
-                    bin = $0
+                    move($0)
                 }
             }
         }.onChange(of: selected) { bin = 0 }
+    }
+
+    private func move(_ index: Int) {
+        measurePlot(diagnostics, .inputResponse) { bin = index }
+    }
+}
+
+extension InspectionCurve {
+    var chart: PlotChart {
+        let x = VisualizationUnitLabel.native(samples.xUnit).spoken
+        let y = VisualizationUnitLabel.native(samples.yUnit).spoken
+        let end = samples.xOrigin + Double(samples.values.count - 1) * samples.xStep
+        return PlotChart(
+            title: displayTitle,
+            summary:
+                "\(explanation) \(samples.values.count) values. Local extrema in \(x) and \(y).",
+            horizontal: x, vertical: y, xRange: samples.xOrigin...end, yRange: extent
+        ) {
+            var result: [(Double, Double)] = []
+            PlotPartition(0..<samples.values.count, limit: 64).blocks { bins in
+                let marks = trace.summary(bins) { TraceSample(value: samples.values[$0]) }
+                for i in marks.indices {
+                    result.append((samples.xOrigin + Double(i) * samples.xStep, samples.values[i]))
+                }
+            }
+            return result
+        }
     }
 }
 
@@ -339,10 +449,8 @@ public struct FrozenInspectionComparisonView: View {
             Text(
                 comparison.original.context.origin == .recording
                     ? "Recorded samples" : "Synthesized demonstration")
-            Text(
-                "Samples \(String(comparison.original.window.startSample))..<\(String(comparison.original.window.endSample))"
-            )
-            .font(.caption)
+            PlotSampleRange(label: "Samples", source: comparison.original.window)
+                .font(.caption)
             if comparison.settings.isEmpty { Text("Identical settings") }
             ForEach(comparison.settings.indices, id: \.self) { i in
                 let change = comparison.settings[i]

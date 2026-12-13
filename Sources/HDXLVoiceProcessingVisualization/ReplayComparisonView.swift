@@ -99,6 +99,7 @@
     private struct ReplayControls: View {
         let workspace: ReplayWorkspace
         let command: ReplayComparisonView.Command
+        @Environment(\.acousticPlotDiagnostics) private var diagnostics
         @State private var start: SourceInterval?
         @State private var first: SourceInterval?
         @State private var second: SourceInterval?
@@ -127,6 +128,7 @@
             .buttonBorderShape(.capsule)
             #if os(iOS)
                 .buttonStyle(.bordered)
+                .controlSize(.large)
             #endif
         }
 
@@ -302,11 +304,13 @@
         }
 
         private func perform(_ action: () throws -> Void) {
-            do {
-                try action()
-                problem = nil
-            } catch {
-                problem = "Replay action unavailable. Check the selection and audio output."
+            measurePlot(diagnostics, .inputResponse) {
+                do {
+                    try action()
+                    problem = nil
+                } catch {
+                    problem = "Replay action unavailable. Check the selection and audio output."
+                }
             }
         }
     }
@@ -365,12 +369,24 @@
                     }
                     .frame(width: proxy.size.width, height: 44, alignment: .leading)
                     .contentShape(Rectangle())
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
+                    .onTapGesture(coordinateSpace: .local) { point in
+                        commit(Int64(target(point.x, width: width)))
+                    }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 8)
                             .updating($dragging) { _, active, _ in active = true }
-                            .onChanged { draft = target($0.location.x, width: width) }
+                            .onChanged { event in
+                                guard abs(event.translation.width) > abs(event.translation.height)
+                                else {
+                                    draft = nil
+                                    return
+                                }
+                                draft = target(event.location.x, width: width)
+                            }
                             .onEnded { event in
                                 draft = nil
+                                guard abs(event.translation.width) > abs(event.translation.height)
+                                else { return }
                                 commit(Int64(target(event.location.x, width: width)))
                             })
                 }

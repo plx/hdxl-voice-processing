@@ -96,6 +96,17 @@ import Testing
         let frame = original.original
         #expect(frame.window.sampleCount < frame.dependency.sampleCount)
         #expect(frame.curves.count == 7)
+        let search = try #require(frame.fields.first { $0.name == "Peak search" })
+        #expect(search.exactLines.count == 2)
+        #expect(search.compact?.contains(" to ") == true)
+        let pair = try #require(
+            frame.fields.first { $0.name == "Peak and background at selection" })
+        #expect(pair.exactLines.count == 2)
+        #expect(
+            pair.exactLines.map { $0.split(separator: " ").dropFirst().joined(separator: " ") }
+                .joined(separator: " and ") == pair.value)
+        let slope = try #require(frame.fields.first { $0.name == "Fitted slope" })
+        #expect(slope.value.hasSuffix(" dB/s") && slope.compact?.hasSuffix("dB/s") == true)
         let different = try CPPConfiguration(pitchFloorHz: 80, fitMethod: .leastSquares)
         let comparison = try original.compare(
             .cpp(cepstrogram: transform, prominence: different, frame: 4))

@@ -63,7 +63,9 @@ struct AcousticPlotVerticalGeometry {
 extension AcousticPlotData {
     /// Time coordinates are elapsed source seconds relative to the supplied sample origin.
     /// A spectrum uses Hz horizontally, a cepstrogram uses seconds vertically.
-    public var horizontalRange: ClosedRange<Double>? {
+    public var horizontalRange: ClosedRange<Double>? { display.horizontal }
+
+    func computeHorizontalRange() -> ClosedRange<Double>? {
         guard let first = columns.first, let left = centers.first, let right = centers.last else {
             return nil
         }
@@ -297,21 +299,9 @@ extension AcousticPlotData {
         if case .metric = kind {
             return scalarIndex(for: selection, center: x)
         }
-        var closest: Int?
-        var distance = Double.infinity
-        for i in centers.indices {
-            guard let bounds = imageCell(at: i) else { continue }
-            let overlaps =
-                selection.source.sampleCount == 0
-                ? bounds.contains(x)
-                : span.lowerSeconds < bounds.upperBound && span.upperSeconds > bounds.lowerBound
-            let candidate = abs(centers[i] - x)
-            if overlaps && (closest == nil || candidate < distance) {
-                closest = i
-                distance = candidate
-            }
+        return display.heatmap?.closest(to: span, centers: centers).map {
+            .init(column: $0, bin: bin)
         }
-        return closest.map { .init(column: $0, bin: bin) }
     }
 
     /// A direct tap can disambiguate equal-center marks by their displayed ordinate.
@@ -325,22 +315,63 @@ extension AcousticPlotData {
         var closest: Int?
         var distance = Double.infinity
         var verticalDistance = Double.infinity
-        for (i, column) in columns.enumerated() {
+        guard let candidates = display.windows?.candidates(for: selection.source) else {
+            return nil
+        }
+        var right = min(
+            candidates.upperBound,
+            max(candidates.lowerBound, centers.plotLowerBound { $0 >= center }))
+        var left = right - 1
+        while left >= candidates.lowerBound || right < candidates.upperBound {
+            let i: Int
+            if right >= candidates.upperBound
+                || (left >= candidates.lowerBound
+                    && abs(centers[left] - center) <= abs(centers[right] - center))
+            {
+                i = left
+                left -= 1
+            } else {
+                i = right
+                right += 1
+            }
+            if abs(centers[i] - center) > distance { break }
+            let column = columns[i]
             guard case .metric(let point) = column else { continue }
-            let portions = column.unavailability == nil ? acquired : [selection]
             let d = abs(centers[i] - center)
             let vertical = tap.map { abs($0.y - $0.geometry.y(column.value(at: 0))) } ?? 0
-            guard closest == nil || d < distance || (d == distance && vertical < verticalDistance)
+            guard
+                closest == nil || d < distance
+                    || (d == distance
+                        && (vertical < verticalDistance
+                            || (vertical == verticalDistance && i < (closest ?? i))))
             else { continue }
             let index = AcousticPlotIndex(column: i, bin: 0)
-            guard
-                portions.contains(where: { portion in
-                    if point.intersects(portion) { return true }
-                    // An explicitly unavailable padded estimator may have a nominal center outside its input.
-                    return column.unavailability != nil && point.perturbation == nil
-                        && cursor(for: index).map { portion.intersects($0.source) } == true
-                })
-            else { continue }
+            if column.unavailability != nil {
+                // Even an unavailable, padded estimate can have a nominal center
+                // outside its input. It must remain inspectable inside a gap.
+                guard
+                    point.intersects(selection)
+                        || (point.perturbation == nil
+                            && cursor(for: index).map { selection.intersects($0.source) } == true)
+                else { continue }
+            } else {
+                // The gap-free pieces are ordered and disjoint. Only the first
+                // whose end clears the support's start can be the first match.
+                let j: Int
+                if acquired.count <= 1 {
+                    j = 0
+                } else if let query = point.perturbation, point.sampleAlignedQuery == nil {
+                    j = acquired.plotLowerBound {
+                        Double($0.source.endSample - point.dependency.startSample)
+                            / $0.source.sampleRate
+                            > query.bounds.lowerBound
+                    }
+                } else {
+                    let start = (point.sampleAlignedQuery ?? point.observationWindow).startSample
+                    j = acquired.plotLowerBound { $0.source.endSample > start }
+                }
+                guard j < acquired.count, point.intersects(acquired[j]) else { continue }
+            }
             closest = i
             distance = d
             verticalDistance = vertical
@@ -349,12 +380,13 @@ extension AcousticPlotData {
     }
 
     func acquiredPortions(of selection: VisualizationSelection) -> [VisualizationSelection] {
-        let gaps = boundaries.compactMap(\.missingSource).filter {
-            $0.sampleCount > 0 && selection.intersects($0)
-        }
-        .sorted { $0.startSample < $1.startSample }
-        guard !gaps.isEmpty else { return [selection] }
         let source = selection.source
+        let first = display.sampleGaps.plotLowerBound { $0.upperBound > source.startSample }
+        let end = display.sampleGaps.plotLowerBound {
+            source.sampleCount == 0
+                ? $0.lowerBound > source.endSample : $0.lowerBound >= source.endSample
+        }
+        guard first < end else { return [selection] }
         guard source.sampleCount > 0 else { return [] }
         var start = source.startSample
         var result: [VisualizationSelection] = []
@@ -367,9 +399,9 @@ extension AcousticPlotData {
                 result.append(.init(source: piece))
             }
         }
-        for gap in gaps where gap.sampleCount > 0 {
-            append(until: max(start, gap.startSample))
-            start = min(source.endSample, max(start, gap.endSample))
+        for gap in display.sampleGaps[first..<end] {
+            append(until: max(start, gap.lowerBound))
+            start = min(source.endSample, max(start, gap.upperBound))
         }
         append(until: source.endSample)
         return result

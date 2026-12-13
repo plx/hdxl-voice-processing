@@ -29,43 +29,24 @@ struct AcousticPlotInspection {
     }
 }
 
-/// A fixed-history plot for a single acoustic series. Bind the same selection to multiple
-/// plots on the same source clock. Preparing snapshots never starts an analysis or audio session.
-public struct AcousticPlotView: View {
-    public let data: AcousticPlotData
-    @Binding private var selection: VisualizationSelection?
-    private let target: AcousticPersonalTargetOverlay?
-    private var cursorChanged: ((VisualizationSelection?) -> Void)?
-    @State private var zoom = false
-    @State private var includeZero = false
-    @State private var envelope = true
-    @State private var bin = 0
-    @State private var initialLocalFocus: AcousticPlotInspection?
-    @State private var lastInspected: AcousticPlotInspection?
-    @State private var showTarget = true
-    @State private var zoomCenter: Double?
+/// Resolve local inspection and shared selection without reading unmounted SwiftUI state.
+struct PlotInspectionState {
+    var bin: Int
+    var initialLocalFocus: AcousticPlotInspection?
+    var lastInspected: AcousticPlotInspection?
 
-    public init(
-        _ data: AcousticPlotData, selection: Binding<VisualizationSelection?>,
-        personalTarget: AcousticPersonalTargetOverlay? = nil,
+    init(
+        _ data: AcousticPlotData, selection: VisualizationSelection?,
         initialInspection: AcousticPlotIndex? = nil
     ) {
-        self.data = data
         let initial = initialInspection.flatMap { AcousticPlotInspection($0, in: data) }
-        _initialLocalFocus = State(initialValue: selection.wrappedValue == nil ? initial : nil)
-        _lastInspected = State(initialValue: initial)
-        _bin = State(initialValue: initial?.index.bin ?? 0)
-        _selection = selection
-        target = personalTarget.flatMap { $0.applies(to: data) ? $0 : nil }
+        initialLocalFocus = selection == nil ? initial : nil
+        lastInspected = initial
+        bin = initial?.index.bin ?? 0
     }
 
-    func reportingCursor(_ changed: @escaping (VisualizationSelection?) -> Void) -> Self {
-        var copy = self
-        copy.cursorChanged = changed
-        return copy
-    }
-
-    var active: AcousticPlotIndex? {
+    func active(in data: AcousticPlotData, selection: VisualizationSelection?) -> AcousticPlotIndex?
+    {
         guard !data.columns.isEmpty else { return nil }
         let validBin = min(max(0, bin), data.binCount - 1)
         if let selection {
@@ -78,6 +59,45 @@ public struct AcousticPlotView: View {
             return initialLocalFocus.index
         }
         return AcousticPlotIndex(column: data.columns.count - 1, bin: validBin)
+    }
+}
+
+/// A fixed-history plot for a single acoustic series. Bind the same selection to multiple
+/// plots on the same source clock. Preparing snapshots never starts an analysis or audio session.
+public struct AcousticPlotView: View {
+    public let data: AcousticPlotData
+    @Binding private var selection: VisualizationSelection?
+    private let target: AcousticPersonalTargetOverlay?
+    private var cursorChanged: ((VisualizationSelection?) -> Void)?
+    @Environment(\.acousticPlotDiagnostics) private var diagnostics
+    @State private var zoom = false
+    @State private var includeZero = false
+    @State private var envelope = true
+    @State private var inspection: PlotInspectionState
+    @State private var showTarget = true
+    @State private var zoomCenter: Double?
+
+    public init(
+        _ data: AcousticPlotData, selection: Binding<VisualizationSelection?>,
+        personalTarget: AcousticPersonalTargetOverlay? = nil,
+        initialInspection: AcousticPlotIndex? = nil
+    ) {
+        self.data = data
+        _inspection = State(
+            initialValue: PlotInspectionState(
+                data, selection: selection.wrappedValue, initialInspection: initialInspection))
+        _selection = selection
+        target = personalTarget.flatMap { $0.applies(to: data) ? $0 : nil }
+    }
+
+    func reportingCursor(_ changed: @escaping (VisualizationSelection?) -> Void) -> Self {
+        var copy = self
+        copy.cursorChanged = changed
+        return copy
+    }
+
+    private var active: AcousticPlotIndex? {
+        inspection.active(in: data, selection: selection)
     }
 
     private var horizontal: AcousticPlotScale {
@@ -111,13 +131,16 @@ public struct AcousticPlotView: View {
     }
 
     public var body: some View {
+        let active = self.active
         VStack(alignment: .leading, spacing: 12) {
-            Text(data.kind.title).font(.headline)
+            Text(data.kind.title).font(.headline).accessibilityAddTraits(.isHeader)
             if data.columns.isEmpty {
                 Label("No measurements", systemImage: "waveform.slash")
             } else {
                 Text(yLabel).font(.caption.weight(.medium))
-                plotArea
+                plotArea(active)
+                Text(data.statusSummary).font(.caption)
+                Text(data.displayPolicy).font(.caption)
                 if data.kind.isImage {
                     if let range = data.range {
                         Text(
@@ -128,13 +151,13 @@ public struct AcousticPlotView: View {
                         Text("No available bins").font(.caption)
                     }
                 }
-                if data.columns.contains(where: { $0.unavailability != nil })
+                if data.display.unavailable > 0
                     || !data.boundaries.isEmpty
                 {
                     Label("Missing or unavailable observations", systemImage: "xmark").font(
                         .caption)
                 }
-                if data.boundaries.contains(where: { $0.missingSource == nil }) {
+                if data.display.unknownGap {
                     Text("A source discontinuity has no reported extent.").font(.caption)
                 }
                 if let target {
@@ -148,9 +171,7 @@ public struct AcousticPlotView: View {
                             "Policy reasons · "
                                 + target.reasonText
                         ).font(.caption)
-                        Text(
-                            "Target support \(target.source.startSample)..<\(target.source.endSample) samples"
-                        )
+                        PlotSampleRange(label: "Target support in samples", source: target.source)
                         Text("Personal target identity \(target.target.sha256)").font(
                             .caption.monospaced())
                         if let median = target.selectedMedianDB {
@@ -159,7 +180,7 @@ public struct AcousticPlotView: View {
                     }
                 }
                 axisControls
-                navigation
+                navigation(active)
                 if let active {
                     readout(active)
                 } else {
@@ -202,19 +223,23 @@ public struct AcousticPlotView: View {
                 }.frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }
         }
+        #if os(iOS)
+            .controlSize(.large)
+        #endif
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: cursorChanged == nil ? nil : active.flatMap(data.cursor(for:)), initial: true)
         {
             _, cursor in cursorChanged?(cursor)
         }
-        .onChange(of: selection) { initialLocalFocus = nil }
+        .onChange(of: selection) { inspection.initialLocalFocus = nil }
+        .modifier(PlotMotion())
     }
 
     private var visibleTargetSpan: ClosedRange<Double>? {
         target?.visibleSpan(on: data.timeAxis, in: horizontal.bounds)
     }
 
-    private var plotArea: some View {
+    private func plotArea(_ active: AcousticPlotIndex?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 6) {
                 VStack(alignment: .trailing, spacing: 0) {
@@ -246,6 +271,7 @@ public struct AcousticPlotView: View {
                             }
                         )
                         .clipped()
+                        .modifier(chartNavigation(active))
                     }.frame(height: 154)
                     if showTarget, let span = visibleTargetSpan {
                         GeometryReader { proxy in
@@ -270,6 +296,18 @@ public struct AcousticPlotView: View {
         }
     }
 
+    private func chartNavigation(_ active: AcousticPlotIndex?) -> PlotNavigation {
+        let bins = data.kind == .waveform || data.kind == .spectrum
+        return PlotNavigation(
+            descriptor: data.chart(
+                xTitle: xLabel, yTitle: yLabel, x: horizontal, y: vertical, active: active),
+            value: data.selectedDescription(active),
+            previous: bins ? nextBin(active, -1) : nextColumn(active, -1),
+            next: bins ? nextBin(active, 1) : nextColumn(active, 1),
+            down: data.kind.isImage ? nextBin(active, -1) : nil,
+            up: data.kind.isImage ? nextBin(active, 1) : nil)
+    }
+
     private var axisControls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 14) { options }
@@ -278,12 +316,17 @@ public struct AcousticPlotView: View {
     }
 
     @ViewBuilder private var options: some View {
-        Button(
-            zoom ? "Show full axis" : "Zoom in 4×",
-            systemImage: zoom ? "minus.magnifyingglass" : "plus.magnifyingglass"
-        ) {
-            zoomCenter = active.flatMap(data.coordinate) ?? horizontal.value(0.5)
-            zoom.toggle()
+        Button {
+            measurePlot(diagnostics, .inputResponse) {
+                zoomCenter = active.flatMap(data.coordinate) ?? horizontal.value(0.5)
+                zoom.toggle()
+            }
+        } label: {
+            Label(
+                zoom ? "Show full axis" : "Zoom in 4×",
+                systemImage: zoom ? "minus.magnifyingglass" : "plus.magnifyingglass"
+            )
+            .plotTarget()
         }
         if !data.kind.isImage {
             plotToggle("Include zero", isOn: $includeZero)
@@ -294,26 +337,27 @@ public struct AcousticPlotView: View {
     private func plotToggle(_ title: String, isOn: Binding<Bool>) -> some View {
         Toggle(isOn: isOn) {
             Label(title, systemImage: isOn.wrappedValue ? "checkmark.square" : "square")
+                .plotTarget()
         }
         .toggleStyle(.button)
     }
 
-    private var navigation: some View {
+    private func navigation(_ active: AcousticPlotIndex?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if data.kind != .spectrum && data.kind != .waveform {
                 navigationRow(
                     "Observation", index: active?.column, count: data.columns.count,
-                    previous: nextColumn(-1), next: nextColumn(1))
+                    previous: nextColumn(active, -1), next: nextColumn(active, 1))
             }
             if data.binCount > 1 {
                 navigationRow(
                     data.kind == .waveform ? "Sample" : "Bin", index: active?.bin,
                     count: data.binCount,
-                    previous: nextBin(-1), next: nextBin(1))
+                    previous: nextBin(active, -1), next: nextBin(active, 1))
             }
             ViewThatFits(in: .horizontal) {
-                HStack { selectionButtons }
-                VStack(alignment: .leading) { selectionButtons }
+                HStack { selectionButtons(active) }
+                VStack(alignment: .leading) { selectionButtons(active) }
             }
         }.font(.subheadline)
     }
@@ -327,62 +371,83 @@ public struct AcousticPlotView: View {
             Button {
                 previous?()
             } label: {
-                Image(systemName: "chevron.left")
+                Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(
+                    Rectangle())
             }
             .accessibilityLabel("Previous \(label.lowercased())").disabled(previous == nil)
             Button {
                 next?()
             } label: {
-                Image(systemName: "chevron.right")
+                Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(
+                    Rectangle())
             }
             .accessibilityLabel("Next \(label.lowercased())").disabled(next == nil)
-        }
+        }.buttonStyle(.plain)
     }
 
-    @ViewBuilder private var selectionButtons: some View {
-        Button("Select support", systemImage: "selection.pin.in.out") {
-            if let active, let focus = AcousticPlotInspection(active, in: data, shareSupport: true)
-            {
-                lastInspected = focus
-                selection = focus.shared
+    @ViewBuilder private func selectionButtons(_ active: AcousticPlotIndex?) -> some View {
+        Button {
+            measurePlot(diagnostics, .inputResponse) {
+                if let active,
+                    let focus = AcousticPlotInspection(active, in: data, shareSupport: true)
+                {
+                    inspection.lastInspected = focus
+                    selection = focus.shared
+                }
             }
+        } label: {
+            Label("Select support", systemImage: "selection.pin.in.out").plotTarget()
         }.disabled(active == nil)
-        Button("Clear selection", systemImage: "xmark.circle") {
-            initialLocalFocus = nil
-            selection = nil
-            lastInspected = nil
-        }.disabled(selection == nil && initialLocalFocus == nil)
+        Button {
+            measurePlot(diagnostics, .inputResponse) {
+                inspection.initialLocalFocus = nil
+                selection = nil
+                inspection.lastInspected = nil
+            }
+        } label: {
+            Label("Clear selection", systemImage: "xmark.circle").plotTarget()
+        }.disabled(selection == nil && inspection.initialLocalFocus == nil)
     }
 
-    private func nextColumn(_ delta: Int) -> (() -> Void)? {
+    private func nextColumn(_ active: AcousticPlotIndex?, _ delta: Int) -> (() -> Void)? {
         let i = (active?.column ?? (delta > 0 ? -1 : data.columns.count)) + delta
         guard data.columns.indices.contains(i) else { return nil }
         return { inspect(.init(column: i, bin: active?.bin ?? 0)) }
     }
 
-    private func nextBin(_ delta: Int) -> (() -> Void)? {
+    private func nextBin(_ active: AcousticPlotIndex?, _ delta: Int) -> (() -> Void)? {
         let i = (active?.bin ?? (delta > 0 ? -1 : data.binCount)) + delta
         guard (0..<data.binCount).contains(i) else { return nil }
         return { inspect(.init(column: active?.column ?? 0, bin: i)) }
     }
 
     private func selectInterval(from start: CGPoint, to end: CGPoint, size: CGSize) {
+        measurePlot(diagnostics, .inputResponse) {
+            applyInterval(from: start, to: end, size: size)
+        }
+    }
+
+    private func applyInterval(from start: CGPoint, to end: CGPoint, size: CGSize) {
         guard size.width > 0, data.kind != .spectrum else { return }
         let from = horizontal.value((start.x - 4) / max(1, size.width - 8))
         let to = horizontal.value((end.x - 4) / max(1, size.width - 8))
         guard let interval = data.selection(fromSeconds: from, toSeconds: to) else { return }
         selection = interval
-        initialLocalFocus = nil
-        lastInspected = nil
+        inspection.initialLocalFocus = nil
+        inspection.lastInspected = nil
     }
 
     private func selectPoint(_ location: CGPoint, size: CGSize) {
+        measurePlot(diagnostics, .inputResponse) { applyPoint(location, size: size) }
+    }
+
+    private func applyPoint(_ location: CGPoint, size: CGSize) {
         let x = horizontal.value((location.x - 4) / max(1, size.width - 8))
         let geometry = AcousticPlotVerticalGeometry(scale: vertical, viewHeight: size.height)
         let ordinate = geometry.value(at: location.y)
         guard let index = data.nearestIndex(x: x, ordinate: ordinate) else { return }
         if data.kind == .waveform || data.kind == .spectrum {
-            inspect(index)
+            updateInspection(index)
             return
         }
         guard let cursor = data.cursor(atSeconds: x) else { return }
@@ -393,18 +458,22 @@ public struct AcousticPlotView: View {
             match = data.inspect(cursor, bin: index.bin)
         }
         if let match {
-            inspect(match)
+            updateInspection(match)
         } else {
             selection = cursor
-            lastInspected = nil
+            inspection.lastInspected = nil
         }
     }
 
     private func inspect(_ index: AcousticPlotIndex) {
+        measurePlot(diagnostics, .inputResponse) { updateInspection(index) }
+    }
+
+    private func updateInspection(_ index: AcousticPlotIndex) {
         guard let focus = AcousticPlotInspection(index, in: data) else { return }
-        initialLocalFocus = nil
-        bin = index.bin
-        lastInspected = focus
+        inspection.initialLocalFocus = nil
+        inspection.bin = index.bin
+        inspection.lastInspected = focus
         selection = focus.shared
         if zoom, let x = data.coordinate(of: index), !horizontal.bounds.contains(x) {
             zoomCenter = x
@@ -422,50 +491,48 @@ public struct AcousticPlotView: View {
                 }
             } else {
                 if let value = column.value(at: index.bin) {
-                    Text("\(String(value)) \(VisualizationUnitLabel.native(data.unit).symbol)")
-                        .font(.headline.monospacedDigit())
+                    PlotNumber(value: value, unit: VisualizationUnitLabel.native(data.unit).symbol)
+                        .font(.headline)
                 } else {
                     Label(
                         column.reason(at: index.bin).map(VisualizationText.unavailability)
                             ?? "No data", systemImage: "xmark")
                 }
                 if let raw = column.rawValue(at: index.bin) {
-                    Text("Raw \(String(raw)) \(VisualizationUnitLabel.native(data.rawUnit).symbol)")
-                        .font(.subheadline)
+                    LabeledContent("Raw") {
+                        PlotExactText(
+                            text: "\(raw) \(VisualizationUnitLabel.native(data.rawUnit).symbol)")
+                    }.labeledContentStyle(AcousticReadoutFieldStyle()).font(.subheadline)
                 }
                 if data.kind == .spectrum || data.kind.isImage {
-                    Text(
-                        "\(data.kind == .cepstrogram ? "Quefrency" : "Frequency") \(String(Double(index.bin) * data.binStep)) \(data.kind == .cepstrogram ? "s" : "Hz")"
-                    )
+                    LabeledContent(data.kind == .cepstrogram ? "Quefrency" : "Frequency") {
+                        PlotExactText(
+                            text:
+                                "\(Double(index.bin) * data.binStep) \(data.kind == .cepstrogram ? "s" : "Hz")"
+                        )
+                    }.labeledContentStyle(AcousticReadoutFieldStyle())
                 }
                 if data.kind == .waveform {
                     Text("Source sample \(column.support.startSample + Int64(index.bin))")
                 }
-                Text(
-                    "Frame support \(column.support.startSample)..<\(column.support.endSample) samples"
-                )
+                PlotSampleRange(label: "Frame support in samples", source: column.support)
             }
             if case .metric(let point) = column,
                 point.observationWindow != point.measurement.result.timing.source
             {
-                Text(
-                    "Local analysis samples \(point.observationWindow.startSample)..<\(point.observationWindow.endSample)"
-                )
+                PlotSampleRange(label: "Local analysis samples", source: point.observationWindow)
             }
             if column.support != column.dependency {
-                Text(
-                    "Contributing samples \(column.dependency.startSample)..<\(column.dependency.endSample)"
-                )
+                PlotSampleRange(label: "Contributing samples", source: column.dependency)
             }
             Text("Profile \(data.profile.identifier.name) · v\(data.profile.identifier.version)")
                 .font(.caption)
             if let source = selection?.source {
-                Text(
-                    source.sampleCount == 0
-                        ? "Cursor at sample \(source.startSample)"
-                        : "Selected samples \(source.startSample)..<\(source.endSample)"
-                )
-                .font(.caption)
+                if source.sampleCount == 0 {
+                    Text("Cursor at sample \(String(source.startSample))").font(.caption)
+                } else {
+                    PlotSampleRange(label: "Selected samples", source: source).font(.caption)
+                }
             }
         }
         .textSelection(.enabled)
@@ -476,6 +543,16 @@ public struct AcousticPlotView: View {
         value.formatted(
             .number.precision(.significantDigits(1...4)).notation(
                 abs(value) >= 1e6 || (value != 0 && abs(value) < 0.001) ? .scientific : .automatic))
+    }
+}
+
+extension View {
+    @ViewBuilder fileprivate func plotTarget() -> some View {
+        #if os(iOS)
+            frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+        #else
+            self
+        #endif
     }
 }
 
