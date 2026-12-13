@@ -76,6 +76,10 @@ failure cases, and the consumer under a network-denied runtime sandbox.
 The project license is pending owner decision #78; publication checks fail until
 that decision and the corresponding license file are recorded.
 
+When changing dependencies, profiles or release claims, follow the
+[release rehearsal](Documentation/Release/README.md). Preserve the previous
+reference and performance evidence and review the proposed change log.
+
 Worker instrumentation changes also run `python3 Tools/instrumentation.py` and
 `python3 Tools/instrumentation.py --compiled-out`. For actual local trace evidence,
 use the commands in [Instrumentation](Documentation/Instrumentation.md); keep raw

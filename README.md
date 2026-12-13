@@ -135,6 +135,10 @@ and [third-party notices](THIRD_PARTY_NOTICES.md). The project license is pendin
 [owner decision #78](https://github.com/plx/hdxl-voice-processing/issues/78); no
 redistribution license is granted by the public development repository alone.
 
+Check the [product support matrix](Documentation/Release/Support.md) for
+tested combinations and limits. The [release rehearsal](Documentation/Release/README.md)
+builds a local consumer package and a draft checklist from a clean checkout.
+
 The [macOS capture adapter guide](Documentation/MacOSCapture.md) describes native input, explicit start/stop, worker channel selection, timing, and the signed development host.
 
 The [PCM conformance guide](Documentation/Evidence/algorithm-equivalence.md) defines partition, precision, gap and platform expectations for each algorithm family and explains how to reproduce the comparisons.

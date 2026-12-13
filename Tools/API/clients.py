@@ -41,10 +41,10 @@ def check_ownership(records):
     require(sorted(found) == sorted(HANDOFFS.items()), "review unchecked conformances and update ownership evidence")
 
 
-def check_dependency(description):
+def check_dependency(description, root=ROOT):
     deps = description["dependencies"]
     require(isinstance(deps, list) and len(deps) == 1 and deps[0]["type"] == "fileSystem"
-            and deps[0]["path"] == str(ROOT) and deps[0]["identity"] == ROOT.name.lower(),
+            and deps[0]["path"] == str(root) and deps[0]["identity"] == root.name.lower(),
             "expected only the local dependency on this checkout")
 
 
@@ -174,8 +174,8 @@ def compare(scalar, visual):
             "scalar-only and inspected CPPS disagree")
 
 
-def mac(work, name):
-    options = ("--package-path", EXAMPLES / name, "--scratch-path", work / name)
+def mac(work, name, examples=EXAMPLES, configuration="debug"):
+    options = ("--package-path", examples / name, "--scratch-path", work / name, "-c", configuration)
     output = invoke("swift", "run", *options, "--explicit-target-dependency-import-check", "error",
                     "-Xswiftc", "-strict-concurrency=complete", "-Xswiftc", "-warnings-as-errors", name)
     products = Path(invoke("swift", "build", *options, "--show-bin-path").strip())
@@ -184,14 +184,14 @@ def mac(work, name):
     return output, products
 
 
-def ios(work):
-    derived = work / "device"
-    invoke("xcodebuild", "-quiet", "-scheme", "VoiceGuide", "-configuration", "Debug",
+def ios(work, name="VoiceGuide", examples=EXAMPLES, configuration="Debug"):
+    derived = work / "device" / name
+    invoke("xcodebuild", "-quiet", "-scheme", name, "-configuration", configuration,
            "-destination", "generic/platform=iOS", "-derivedDataPath", derived,
            "-skipPackageUpdates", "-disableAutomaticPackageResolution", "CODE_SIGNING_ALLOWED=NO",
            "SWIFT_STRICT_CONCURRENCY=complete", "SWIFT_TREAT_WARNINGS_AS_ERRORS=YES",
-           "COMPILER_INDEX_STORE_ENABLE=NO", "build", cwd=EXAMPLES / "VoiceGuide")
-    return derived / "Build/Products/Debug-iphoneos"
+           "COMPILER_INDEX_STORE_ENABLE=NO", "build", cwd=examples / name)
+    return derived / "Build/Products" / f"{configuration}-iphoneos"
 
 
 def module_directory(platform, products):
