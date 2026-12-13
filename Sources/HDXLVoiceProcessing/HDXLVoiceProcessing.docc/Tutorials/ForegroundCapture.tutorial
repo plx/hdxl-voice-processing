@@ -1,6 +1,6 @@
 @Tutorial(time: 15) {
     @Intro(title: "Own a foreground capture session") {
-        Open the [VoiceWorkbench project](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/README.md) and choose the shared VoiceWorkbench scheme on My Mac or an iPhone simulator. Follow the actual control path in [Monitor.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/Monitor.swift). Test without granting access. The snippets are excerpts from one host, with app state and error handling in the linked files.
+        Open [Voice Workbench](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/README.md) and choose the shared VoiceWorkbench scheme on My Mac or an iPhone simulator. Follow the actual control path in [Monitor.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/Monitor.swift). Test without granting access. The snippets are excerpts from one host, with app state and error handling in the linked files.
     }
 
     @Section(title: "Set up the host before touching input") {

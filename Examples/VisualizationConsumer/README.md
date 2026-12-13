@@ -1,6 +1,6 @@
 # Visualization consumer
 
-This independent Swift package depends on the optional visualization product and uses its transitive Core types.
+This independent Swift package imports Core and Visualization. Declare both products directly when consuming the package from source. The example needs no microphone access.
 
 The adapter benchmark creates deterministic synthetic histories and owned waveform buffers and measures validation and main-actor publication with one Observation subscriber. Run `python3 Tools/Visualization/benchmark.py --output .build/visualization-evidence` for five fresh Release processes and source and environment records.
 

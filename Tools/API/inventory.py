@@ -23,7 +23,7 @@ def source_path(symbol, module):
     return source.as_posix()
 
 
-def records(graph, name, platform):
+def records(graph, name, platform, *, include_source=True):
     module = name.partition("@")[0]
     info = graph["module"]
     target = info["platform"]
@@ -61,11 +61,12 @@ def records(graph, name, platform):
 
     # A synthesized initializer may omit its location. External extension nodes
     # can also lack one. Resolve by exact membership, never by type spelling.
-    locations = {key: source_path(s, module) for key, s in symbols.items() if "location" in s}
+    locations = {key: source_path(s, module) for key, s in symbols.items()
+                 if include_source and "location" in s}
     for key, symbol in symbols.items():
         if symbol["kind"]["identifier"] == "swift.extension":
             require(relations.get(key, {}).get("kind") == "extensionTo", "missing extended type")
-            if key not in locations:
+            if include_source and key not in locations:
                 paths = {locations[m] for m in members[key] if m in locations}
                 require(len(paths) == 1, f"missing or ambiguous extension source in {name}")
                 locations[key] = paths.pop()
@@ -86,8 +87,9 @@ def records(graph, name, platform):
         fragments = symbol["declarationFragments"]
         declaration = "".join(item["spelling"] for item in fragments)
         require(declaration.strip(), f"missing declaration {path}")
-        row = dict(graph=name, path=path, source=declaring_file(key), kind=symbol["kind"]["identifier"],
-                   declaration=declaration)
+        row = dict(graph=name, path=path, kind=symbol["kind"]["identifier"], declaration=declaration)
+        if include_source:
+            row["source"] = declaring_file(key)
         # Spelling alone cannot distinguish, for example, A.Result from B.Result
         # when both appear unqualified. Keep each reference at its fragment index.
         references = [(index, item["preciseIdentifier"]) for index, item in enumerate(fragments)
@@ -104,7 +106,7 @@ def records(graph, name, platform):
         yield row
 
 
-def collect(directories):
+def collect(directories, *, include_source=True):
     require(directories.keys() == PLATFORMS.keys(), "expected both macOS and iOS")
     combined = {}
     for platform, directory in directories.items():
@@ -112,7 +114,7 @@ def collect(directories):
         require(paths == {f"{name}.symbols.json" for name in GRAPHS}, f"review {platform} graph set")
         for name in GRAPHS:
             data = read_object(directory / f"{name}.symbols.json")
-            for row in records(data, name, platform):
+            for row in records(data, name, platform, include_source=include_source):
                 platforms = combined.setdefault(canonical(row), [])
                 require(platform not in platforms, f"duplicate declaration {row['path']}")
                 platforms.append(platform)

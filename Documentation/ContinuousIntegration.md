@@ -134,6 +134,14 @@ without persisted credentials. It does not run contributor code with publication
 or signing credentials. A PR template requires fixture/profile, compatibility,
 benchmark, provenance, consumer, and review evidence.
 
+## Release rehearsal
+
+The manual [release workflow](../.github/workflows/release-dry-run.yml)
+checks a proposed version and tag, exercises two clients against the
+extracted package and builds documentation. It retains only the receipt.
+Follow the [rehearsal procedure](Release/README.md) to reproduce and
+compare the review bundles locally. Publication requires owner approval.
+
 ## Deferred evidence
 
 Physical microphone paths, route/device lifecycle, real-time deadline/allocation
