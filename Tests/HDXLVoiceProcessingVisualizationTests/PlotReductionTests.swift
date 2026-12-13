@@ -12,20 +12,20 @@ import Testing
             xUnit: .seconds, yUnit: .normalizedAmplitude, xOrigin: 0, xStep: 1.0 / 16000,
             values: [1, 1, 1, 1])
         let curve = InspectionCurve(samples, explanation: "Constant")
-        var full: [Path.Element] = []
-        curve.path(in: CGSize(width: 100, height: 100)).forEach { full.append($0) }
-        #expect(
-            full == [
-                .move(to: .init(x: 12.5, y: 50)), .line(to: .init(x: 37.5, y: 50)),
-                .line(to: .init(x: 62.5, y: 50)), .line(to: .init(x: 87.5, y: 50)),
-            ])
-        var dense: [Path.Element] = []
-        curve.path(in: CGSize(width: 2, height: 100)).forEach { dense.append($0) }
-        #expect(
-            dense == [
-                .move(to: .init(x: 0.5, y: 50)), .line(to: .init(x: 0.5, y: 51)),
-                .move(to: .init(x: 1.5, y: 50)), .line(to: .init(x: 1.5, y: 51)),
-            ])
+        let full = Path { path in
+            path.move(to: .init(x: 12.5, y: 50))
+            path.addLine(to: .init(x: 37.5, y: 50))
+            path.addLine(to: .init(x: 62.5, y: 50))
+            path.addLine(to: .init(x: 87.5, y: 50))
+        }
+        #expect(curve.path(in: CGSize(width: 100, height: 100)) == full)
+        let dense = Path { path in
+            path.move(to: .init(x: 0.5, y: 50))
+            path.addLine(to: .init(x: 0.5, y: 51))
+            path.move(to: .init(x: 1.5, y: 50))
+            path.addLine(to: .init(x: 1.5, y: 51))
+        }
+        #expect(curve.path(in: CGSize(width: 2, height: 100)) == dense)
     }
 
     @Test func clippedExtremaAndStatusMatchAnIndependentScanAtEveryResolution() throws {
