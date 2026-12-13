@@ -1,0 +1,11 @@
+let input = try FrozenInspectionInput(
+    samples: pcm, source: source,
+    context: InspectionContext(origin: .synthesizedDemonstration, configurationEpoch: 0))
+let bins = try spectrum(input)
+let experiment = try FrozenInspectionExperiment(
+    input: input, recipe: .cpps(reference, frame: 20))
+let comparison = try experiment.compare(.cpps(alternative, frame: 20))
+for curve in comparison.original.curves {
+    let data = curve.samples
+    print(data.stage.name, data.xUnit.rawValue, data.yUnit.rawValue)
+}

@@ -1,0 +1,51 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Compare two recordings with an explicit alignment") {
+        Open [Comparison.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceGuide/Sources/VoiceGuide/Comparison.swift) and run `swift run --package-path Examples/VoiceGuide VoiceGuide`. The example writes two synthetic mono WAVs in a temporary directory. The second has half the amplitude. Nothing is recorded.
+    }
+
+    @Section(title: "Analyze each recording independently") {
+        @ContentAndMedia {
+            Use the audio product to import files and the visualization product for aligned selections. The example creates both takes off the main actor. Each actor serializes work on its own asset.
+        }
+
+        @Steps {
+            @Step {
+                Bound the source, import through a private scratch directory and check the decoded format. This recipe asks for unweighted RMS in nonoverlapping 160-sample windows. Keep the assets and their backing storage alive through the last read. Stop outstanding work before discarding the private copies.
+
+                @Code(name: "Comparison.swift", file: "take.txt")
+            }
+            @Step {
+                On the main actor, begin a request for the chosen lane. Compute on the take’s actor and publish only a current result. Beginning a new request invalidates the old one, even for the same recipe. Publication uses the current selection. The host signals cancellation and cleans up its own pending request.
+
+                @Code(name: "Comparison.swift", file: "publish.txt")
+            }
+            @Step {
+                Align by elapsed time because these are separate recordings. Select 3,840 samples on A and inspect both summaries. Each has 24 windows. The check verifies the expected factor of two in digital RMS. Find `unreportedConditions` in the output. Unknown recording conditions prevent the workspace from offering a difference as a matched comparison.
+
+                @Code(name: "Comparison.swift", file: "compare.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            What can you conclude about the speaker from the lower RMS?
+
+            @Choice(isCorrect: false) {
+                The second speaker used less vocal effort.
+
+                @Justification {
+                    An identical source with a different digital gain already explains this example. Distance and automatic processing can also change recorded amplitude.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                The second file has lower digital amplitude. Physiological effort remains unknown.
+
+                @Justification {
+                    For a voice comparison, match the task, microphone, distance, gain and processing, document the conditions and check coverage.
+                }
+            }
+        }
+    }
+}

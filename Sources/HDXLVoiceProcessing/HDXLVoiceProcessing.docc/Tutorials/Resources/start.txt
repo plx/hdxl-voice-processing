@@ -1,0 +1,11 @@
+let lease = try await audio.activateInput()
+try Task.checkCancellation()
+try await capture.start(
+    intent: intent,
+    request: CaptureRequest(
+        channelSelection: .arithmeticMean, processing: .measurement),
+    buffering: CaptureBuffering(), workerLimits: CaptureLifecycleWorkerLimits(),
+    lease: lease, analysis: Settings.live)
+// No polling task or unbounded event queue. Finish also covers
+// a stop while awaiting permission, activation or driver startup.
+for await _ in events {}

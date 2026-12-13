@@ -1,0 +1,30 @@
+actor Take {
+    let overview: ReplayOverview
+    let recipe: ReplayRecipe
+    private let asset: ReplayAudioAsset
+
+    init(file: URL, scratch: URL) throws {
+        let asset = try ReplayAudioAsset.importFile(
+            at: file, scratchDirectory: scratch,
+            limits: SessionArchiveReplayLimits(
+                maximumSourceSamples: 16_000, maximumSourceSeconds: 1),
+            maximumMediaBytes: 128_000, shouldContinue: { !Task.isCancelled })
+        let format = asset.recording.decoder.decodedPCM
+        guard format.sampleRate == 16_000, format.channelCount == 1 else {
+            throw ReplayError.incompatibleProfile
+        }
+        let level = try LevelConfiguration(
+            sampleRate: 16_000, inputPrecision: format.encoding == .float32 ? .float32 : .float64,
+            windowLength: 160, hopLength: 160, accumulation: .direct, weighting: .none)
+        let schedule = try AnalysisScheduleProfile(
+            inputFormat: format, channels: .arithmeticMean, levels: level)
+        self.asset = asset
+        overview = try ReplayOverview(asset.recording)
+        recipe = try ReplayRecipe(profile: schedule, metric: .rms)
+    }
+
+    func analyze(_ request: ReplayRequest) throws -> ReplayTrack {
+        let series = try asset.analyze(request, shouldContinue: { !Task.isCancelled })
+        return try ReplayTrack(series, overview: overview)
+    }
+}

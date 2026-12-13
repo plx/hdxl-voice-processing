@@ -105,6 +105,7 @@ struct Settings: Sendable {
                 prominence: CPPConfiguration(fitMethod: .leastSquares)))
     }
 
+    // guide: live-profile
     static func live(format: PCMFormat, channels: PCMChannelSelection) throws
         -> AnalysisScheduleProfile
     {
@@ -113,4 +114,5 @@ struct Settings: Sendable {
             inputFormat: format, channels: channels, levels: setup.levels(),
             pitch: YINProfile(estimator: setup.yin()), cpps: setup.prominence(preview: true))
     }
+    // end-guide
 }

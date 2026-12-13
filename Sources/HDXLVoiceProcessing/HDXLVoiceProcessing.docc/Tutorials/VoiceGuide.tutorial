@@ -1,0 +1,25 @@
+@Tutorials(name: "Voice Processing") {
+    @Intro(title: "What can this recording tell you?") {
+        Measure a generated sound, inspect the steps behind a number and decide when a comparison is meaningful. Then try the optional native host, including a demonstration of personal feedback that can decline to give an answer.
+
+        Start in a fresh [repository checkout](https://github.com/plx/hdxl-voice-processing/blob/main/README.md) on macOS 27 with Xcode 27.0, Swift 6.4 and Python 3.14.8. Run the commands from the repository root. The exercises need no microphone permission or private recordings.
+    }
+
+    @Chapter(name: "Follow one signal") {
+        Start with 240 milliseconds of generated samples. Keep the source fixed as you change one setting and examine the effect on a single frame.
+
+        @Image(source: "Window.svg", alt: "Part of a repeating waveform with a short window selected inside the full input.")
+        @TutorialReference(tutorial: "doc:OfflinePCM")
+        @TutorialReference(tutorial: "doc:ChangeSmoothing")
+        @TutorialReference(tutorial: "doc:InspectStages")
+    }
+
+    @Chapter(name: "Build a host that explains its decisions") {
+        Compare recordings, manage a foreground microphone session and walk through a synthetic preference model. In each case, identify the information needed before showing a result.
+
+        @Image(source: "Continuity.svg", alt: "Two time-aligned series. One has a break where input is missing. No line crosses the gap.")
+        @TutorialReference(tutorial: "doc:CompareTakes")
+        @TutorialReference(tutorial: "doc:ForegroundCapture")
+        @TutorialReference(tutorial: "doc:PersonalFeedback")
+    }
+}

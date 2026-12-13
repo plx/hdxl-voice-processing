@@ -1,0 +1,8 @@
+awaitingPermission = false
+let completion = await capture.finish()
+let final = capture.latestResultSnapshot
+report = final
+feed?.publisher.finish()
+feed = nil
+owner = nil
+await audio.releaseInput()

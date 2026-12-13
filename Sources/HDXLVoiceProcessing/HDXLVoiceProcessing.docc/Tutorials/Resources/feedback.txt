@@ -1,0 +1,6 @@
+let value = (2...3).contains(index) ? other : matching
+let analysis = try syntheticAnalysis(
+    take: take, cpps: value, pitch: pitch, level: level)
+let result = try policy.update(
+    PersonalTargetFeedbackEvidence(
+        take: take, analysis: analysis, sourceEndHostNanoseconds: end))

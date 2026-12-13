@@ -1,0 +1,14 @@
+try Task.checkCancellation()
+let intent = try capture.prepareStart()
+let access = try await authorize()
+awaitingPermission = false
+permission = access
+try Task.checkCancellation()
+guard access == .authorized else {
+    problem = .permissionIssue(access)
+    throw CancellationError()
+}
+guard audio.active else {
+    problem = .message("Start again with this window active.")
+    throw CancellationError()
+}

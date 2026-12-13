@@ -1,5 +1,8 @@
 # Examples
 
+[VoiceGuide](VoiceGuide/README.md) runs the offline DocC exercises with
+generated PCM, a short unavailable case, inspection and two replay takes.
+
 [Voice Workbench](VoiceWorkbench/README.md) is the native macOS and iOS
 example for public-file analysis, comparison, inspection, personal feedback
 and session export. Its live microphone path requires explicit opt-in.

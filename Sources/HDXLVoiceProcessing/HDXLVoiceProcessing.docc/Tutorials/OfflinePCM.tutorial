@@ -1,0 +1,78 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Read a result from mono PCM") {
+        Open [Offline.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceGuide/Sources/VoiceGuide/Offline.swift) in the independent VoiceGuide package. Run `swift run --package-path Examples/VoiceGuide VoiceGuide`. Look for the first CPPS value, its warning and the count of available frames. Then find the short input in the same run.
+    }
+
+    @Section(title: "Give each sample a position") {
+        @ContentAndMedia {
+            The only library import in this file is `HDXLVoiceProcessing`. Foundation supplies `UUID`. The example uses normalized mono `Double` samples.
+        }
+
+        @Steps {
+            @Step {
+                Generate a 180 Hz sine and a quieter second harmonic. A sample rate of 16,000 Hz gives 3,840 samples in 240 ms. Give each new stream its own epoch. Keep that epoch when splitting a continuous source, and advance the starting sample by each chunk’s exact length.
+
+                @Code(name: "Offline.swift", file: "signal.txt")
+            }
+            @Step {
+                Prepare one processor for the entire declared interval on a worker. This whole-interval recipe needs the final boundary. Append the matching samples once, then finish. The callback borrows intermediate buffers. Keep the owned `result` only. This small finite exercise collects all frames. For long recordings, consume them incrementally and bound retained history.
+
+                @Code(name: "Offline.swift", file: "offline.txt")
+            }
+        }
+    }
+
+    @Section(title: "Distinguish a warning from an absence") {
+        @ContentAndMedia {
+            Smoothed cepstral peak prominence (CPPS) describes the height of a peak above a fitted trend after smoothing. The result carries an algorithm identity, a source interval, timing and an outcome.
+        }
+
+        @Steps {
+            @Step {
+                Switch on the outcome before formatting. This function accepts only a CPPS frame, whose estimate is a dB ratio. A general reader must consult the measurement’s unit. Keep warnings with an available value and show the reason when there is no estimate.
+
+                @Code(name: "Offline.swift", file: "outcome.txt")
+            }
+            @Step {
+                Use the reference recipe from `profiles()` in the same file. The exercise yields 71 available frames. The first carries `partialCoverage` because the smoothing window reaches an edge. A complete count of estimates does not guarantee full support for every estimate.
+
+                @Code(name: "Offline.swift", file: "run-offline.txt")
+            }
+            @Step {
+                Now keep only the first 320 samples, or 20 ms. This recipe cannot form a complete frame. Check that the tail reports `insufficientData` and `partial.meanDB` is absent. Distinguish this case from a valid zero and from an error thrown while preparing invalid input.
+
+                @Code(name: "Offline.swift", file: "short-input.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            How should the readout represent the 20 ms take?
+
+            @Choice(isCorrect: false) {
+                Show 0 dB so the series stays continuous.
+
+                @Justification {
+                    Zero is a measurement. It would introduce a fabricated point into the next summary.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                Report insufficient data and retain the source extent.
+
+                @Justification {
+                    The tail identifies the input that could not support an estimate. A consumer can display the interval as a gap.
+                }
+            }
+
+            @Choice(isCorrect: false) {
+                Keep the last estimate from the longer take.
+
+                @Justification {
+                    That measurement belongs to another source epoch.
+                }
+            }
+        }
+    }
+}

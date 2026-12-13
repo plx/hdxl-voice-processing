@@ -1,0 +1,13 @@
+struct StageDetail: View {
+    let snapshot: AlgorithmInspection
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(snapshot.status)
+            if let reason = snapshot.unavailability {
+                Text("Unavailable (\(reason.rawValue))")
+            }
+            AlgorithmInspectorView(snapshot)
+        }
+    }
+}

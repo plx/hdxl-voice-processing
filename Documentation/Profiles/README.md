@@ -30,7 +30,7 @@ Family | Review scope | Public settings and adapters
 [Cycle amplitude perturbation](#shimmer) | Exploratory | `ShimmerConfiguration`
 [Burg resonances and bandwidths](#formants) | Limited | `BurgFormantProfile`, `SessionArchiveProfile`
 [Raw H1−H2](#harmonics) | Exploratory | `HarmonicFitProfile`
-[Measured-formant H1*−H2*](#correction) | Exploratory | `HarmonicCorrectionProfile`
+[Measured-formant H1\*−H2\*](#correction) | Exploratory | `HarmonicCorrectionProfile`
 [Shared PCM schedule](#schedule) | Defined | `AnalysisScheduleProfile`
 
 ## Reading an outcome
@@ -519,7 +519,7 @@ Exact recipe | Public type | Profile ID | SHA-256 prefix
 
 <a id="correction"></a>
 
-## Measured-formant H1*−H2* · Exploratory
+## Measured-formant H1\*−H2\* · Exploratory
 
 Subtract the modeled F1 and F2 pole-pair gains in dB at each harmonic before differencing. The digital Iseli correction uses measured bandwidths. It does not establish a physiological state.
 

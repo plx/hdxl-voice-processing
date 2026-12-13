@@ -1,0 +1,3 @@
+let (changed, _) = try measure(pcm, source: source, profile: alternative)
+print("Reference", summary.profile.sha256)
+print("Wider smoothing", changed.profile.sha256)

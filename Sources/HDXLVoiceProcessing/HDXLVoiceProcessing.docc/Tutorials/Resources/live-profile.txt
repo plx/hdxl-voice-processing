@@ -1,0 +1,8 @@
+static func live(format: PCMFormat, channels: PCMChannelSelection) throws
+    -> AnalysisScheduleProfile
+{
+    let setup = try Self(format)
+    return try AnalysisScheduleProfile(
+        inputFormat: format, channels: channels, levels: setup.levels(),
+        pitch: YINProfile(estimator: setup.yin()), cpps: setup.prominence(preview: true))
+}

@@ -1,0 +1,12 @@
+func examplePCM() -> [Double] {
+    (0..<3_840).map { index in
+        let phase = 2 * Double.pi * 180 * Double(index) / 16_000
+        return 0.2 * sin(phase) + 0.05 * sin(2 * phase)
+    }
+}
+
+func interval(for pcm: [Double]) throws -> SourceInterval {
+    try SourceInterval(
+        epoch: StreamEpoch(streamID: UUID()), startSample: 0,
+        sampleCount: Int64(pcm.count), sampleRate: 16_000)
+}

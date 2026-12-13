@@ -1,0 +1,11 @@
+func readout(_ frame: CPPSFrameResult) throws -> String {
+    let result = try frame.measurementResult()
+    switch result.outcome {
+    case .available(let estimate):
+        let warnings = estimate.warnings.map(\.rawValue).joined(separator: ", ")
+        let value = "\(estimate.value) dB"
+        return warnings.isEmpty ? value : "\(value) (\(warnings))"
+    case .unavailable(let reason):
+        return "Unavailable (\(reason.rawValue))"
+    }
+}

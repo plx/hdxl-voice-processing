@@ -4,9 +4,10 @@ These checks add to the root `REVIEW.md` for changes under `Documentation/`.
 That covers the per-algorithm guides, the ADRs in `Architecture/`, and the
 point-in-time evidence records in `Evidence/`. The guides are the
 specification that users and tests rely on. The evidence records support the
-project's scientific claims. No tool compiles doc snippets, checks links, or
-verifies the hashes and counts quoted in prose, so this review is the only
-check.
+project's scientific claims. The DocC gate checks the tutorial listings
+against compiled examples and follows local archive and repository links.
+Review other snippets, external links and claims in prose independently,
+including quoted hashes and counts.
 
 ## What Important means here
 

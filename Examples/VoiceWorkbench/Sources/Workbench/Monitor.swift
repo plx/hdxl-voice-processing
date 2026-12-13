@@ -162,6 +162,7 @@ final class Monitor {
         }
     }
 
+    // guide: permission
     private static func requestAccess() async -> MicrophoneAuthorization {
         if SystemMicrophoneAuthorization().microphoneAuthorization() == .undetermined {
             #if os(iOS)
@@ -172,6 +173,7 @@ final class Monitor {
         }
         return SystemMicrophoneAuthorization().microphoneAuthorization()
     }
+    // end-guide
 
     /// Only the explicit Start microphone action can reserve input.
     func start() {
@@ -196,14 +198,17 @@ final class Monitor {
     }
 
     private func run() async {
+        // guide: owner
         let (events, terminal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let capture = CaptureLifecycle(diagnostics: diagnostics) { [weak self] event in
             self?.receive(event)
             if case .completed = event { terminal.finish() }
         }
         owner = capture
+        // end-guide
         var problem: InputStatus?
         do {
+            // guide: intent
             try Task.checkCancellation()
             let intent = try capture.prepareStart()
             let access = try await authorize()
@@ -218,7 +223,9 @@ final class Monitor {
                 problem = .message("Start again with this window active.")
                 throw CancellationError()
             }
+            // end-guide
             state = .message("Preparing the input and analysis worker…")
+            // guide: start
             let lease = try await audio.activateInput()
             try Task.checkCancellation()
             try await capture.start(
@@ -230,9 +237,11 @@ final class Monitor {
             // No polling task or unbounded event queue. Finish also covers
             // a stop while awaiting permission, activation or driver startup.
             for await _ in events {}
+            // end-guide
         } catch {
             if problem == nil && !Task.isCancelled { problem = InputStatus.issue(error) }
         }
+        // guide: finish
         awaitingPermission = false
         let completion = await capture.finish()
         let final = capture.latestResultSnapshot
@@ -241,6 +250,7 @@ final class Monitor {
         feed = nil
         owner = nil
         await audio.releaseInput()
+        // end-guide
         if let failure = completion.failures.first {
             problem = InputStatus.issue(failure)
         }
@@ -256,6 +266,7 @@ final class Monitor {
     }
 
     private func receive(_ event: CaptureLifecycleEvent) {
+        // guide: events
         switch event {
         case .configured(let config):
             profile = config.analysis
@@ -271,5 +282,6 @@ final class Monitor {
             report = owner?.latestResultSnapshot
         default: break
         }
+        // end-guide
     }
 }

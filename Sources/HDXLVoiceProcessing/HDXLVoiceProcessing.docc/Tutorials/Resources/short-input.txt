@@ -1,0 +1,5 @@
+let short = Array(pcm.prefix(320))
+let (partial, tail) = try measure(short, source: interval(for: short), profile: reference)
+if let frame = tail.last {
+    print("Short input", try readout(frame))
+}
