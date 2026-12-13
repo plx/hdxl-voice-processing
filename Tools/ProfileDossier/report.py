@@ -7,8 +7,12 @@ import os
 from pathlib import Path
 import re
 import sys
+from uuid import UUID
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "Tools"))
+from Scheduling.workloads import expected_cases
+
 MODULE = "HDXLVoiceProcessing"
 SOURCES = ROOT / "Sources" / MODULE
 DIRECTORY = ROOT / "Documentation/Profiles"
@@ -86,16 +90,19 @@ def recipe_hash(item):
     return hashlib.sha256(data.encode()).hexdigest()
 
 
+def swift_code(path):
+    return re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", path.read_text())
+
+
 def source_inventory():
     # Fast gate for ordinary tooling runs. Release checks also use the compiled
     # symbol graph, which includes conditional exports on the selected platform.
     declaration = re.compile(
-        r"\b(?:public|open)\s+(?:(?:final|nonisolated|distributed)\s+)*"
+        r"\b(?:public|open)\s+(?:(?:final|nonisolated|distributed|indirect)\s+)*"
         r"(?:struct|enum|class|actor)\s+(\w+(?:Profile|Configuration))\b")
     names = set()
     for path in SOURCES.rglob("*.swift"):
-        text = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", "", path.read_text())
-        names.update(declaration.findall(text))
+        names.update(declaration.findall(swift_code(path)))
     return names
 
 
@@ -115,7 +122,7 @@ def exported(native, graph=None):
         return
     require(graph["module"]["name"] == MODULE, "wrong module")
     types, methods = set(), []
-    profile_id = None
+    enums, type_ids = set(), {}
     expected = {
         "MeasurementKind": set(native["acceptedUnits"]),
         "MeasurementUnit": set(native["units"]),
@@ -123,21 +130,25 @@ def exported(native, graph=None):
         "MeasurementOutcome": {"available", "unavailable"},
         "UnavailabilityReason": set(native["unavailable"]),
     }
-    cases = {key: set() for key in expected}
+    cases = {key: [] for key in expected}
     for symbol in graph["symbols"]:
         if symbol["accessLevel"] not in ("public", "open"):
             continue
         path, kind = symbol["pathComponents"], symbol["kind"]["identifier"]
         if kind in ("swift.struct", "swift.class", "swift.enum", "swift.actor"):
             types.add(".".join(path))
-            if path == ["ProfileIdentity"]:
-                profile_id = symbol["identifier"]["precise"]
-        elif kind == "swift.enum.case" and path[0] in cases:
-            cases[path[0]].add(path[-1].split("(")[0])
+            if kind == "swift.enum" and len(path) == 1:
+                enums.add(path[0])
+            if len(path) == 1 and path[0] in ("ProfileIdentity", "SpectrogramLayout"):
+                type_ids[path[0]] = symbol["identifier"]["precise"]
+        elif kind == "swift.enum.case" and len(path) == 2 and path[0] in cases:
+            cases[path[0]].append(path[1].split("(")[0])
         elif kind == "swift.method" and path[-1].startswith("identity("):
             methods.append((path, symbol["functionSignature"]))
     for key in cases:
-        compare(cases[key], expected[key], key)
+        require(key in enums, f"missing exported enum {key}")
+        compare(set(cases[key]), expected[key], key)
+        require(len(cases[key]) == len(expected[key]), f"duplicate case {key}")
     compare({name for name in types if name.endswith(("Profile", "Configuration"))},
             settings, "compiled profiles")
     require(profiles <= types, "unexported recipe type")
@@ -145,26 +156,54 @@ def exported(native, graph=None):
     # and the product enum transports the underlying layout or cepstrogram.
     owners = (profiles | {"AnalysisProfile"}) - {
         "EnergyEligibilityConfiguration", "SpectrogramLayout", "SpectralProductConfiguration"}
-    require(profile_id, "missing ProfileIdentity symbol")
+    require(set(type_ids) == {"ProfileIdentity", "SpectrogramLayout"}
+            and all(type_ids.values()) and len(set(type_ids.values())) == 2, "missing exported type ID")
     identities = set()
     for path, signature in methods:
         returns = signature["returns"]
         if (len(returns) != 1 or returns[0]["kind"] != "typeIdentifier"
                 or returns[0]["spelling"] != "ProfileIdentity"
-                or returns[0].get("preciseIdentifier") != profile_id):
+                or returns[0].get("preciseIdentifier") != type_ids["ProfileIdentity"]):
             continue
         parameters = []
         for parameter in signature.get("parameters", []):
-            decl = "".join(part["spelling"] for part in parameter["declarationFragments"])
-            parameters.append((parameter["name"], decl.partition(":")[2].strip()))
+            fragments = parameter["declarationFragments"]
+            decl = "".join(part["spelling"] for part in fragments)
+            identifiers = tuple(part.get("preciseIdentifier") for part in fragments
+                                if part["kind"] == "typeIdentifier")
+            parameters.append((parameter["name"], decl.partition(":")[2].strip(), identifiers))
         identities.add((".".join(path[:-1]), path[-1], tuple(parameters)))
     required = {(name, "identity()", ()) for name in owners - {"SpectralShapeProfile"}}
     required.add(("SpectralShapeProfile", "identity(for:selectionProfile:)",
-                  (("for", "SpectrogramLayout"), ("selectionProfile", "ProfileIdentity?"))))
+                  (("for", "SpectrogramLayout", (type_ids["SpectrogramLayout"],)),
+                   ("selectionProfile", "ProfileIdentity?", (type_ids["ProfileIdentity"],)))))
     compare(identities, required, "public profile identity methods")
 
 
-def workloads():
+def schedule_workloads(registration):
+    # The schedule postdates the shared catalog. Bind the recorded Run IDs to
+    # the unchanged registration and matrix sources from both measured modes.
+    sources = {BENCHMARKS, OPERATIONS, "Benchmarks/Package.swift",
+               "Benchmarks/Sources/ScheduleWorkload/ScheduleWorkload.swift"}
+    require(registration["sourceSHA256"] == {name: fingerprint(file(name)) for name in sources},
+            "schedule sources differ from the recorded workload registration")
+    manifests = registration["manifestSHA256"]
+    require(re.fullmatch("[0-9a-f]{40}", registration["sourceCommit"])
+            and set(manifests) == {"timing", "allocation"}
+            and all(re.fullmatch("[0-9a-f]{64}", sha) for sha in manifests.values()),
+            "missing schedule evidence versions")
+    expected = sorted("Schedule.Run." + key for key in expected_cases())
+    require(len(expected) == 24 and registration["runIDs"] == expected, "incomplete schedule inventory")
+    operation = swift_code(file(OPERATIONS))
+    benchmark = swift_code(file(BENCHMARKS))
+    require(re.search(r'enum ScheduleOperation\b[^{]*\{[^}]*\bcase\s+run\s*=\s*"Run"', operation)
+            and 'for item in try! ScheduleCase.matrix()' in benchmark
+            and 'for operation in ScheduleOperation.allCases' in benchmark
+            and r'Benchmark("Schedule.\(operation.rawValue).\(item.name)"' in benchmark
+            and 'workload.run()' in benchmark, "missing Schedule.Run registration")
+
+
+def workloads(registration):
     keys = set()
     for family in read(file(CATALOG))["families"]:
         for group in family["operationGroups"]:
@@ -174,9 +213,7 @@ def workloads():
                     keys.update("Kernel." + name.split(".")[0] for name in group["cases"])
                 else:
                     keys.add(operation)
-    # The shared schedule was added after the archived algorithm catalog.
-    require(r'Schedule.\(operation.rawValue).\(item.name)' in file(BENCHMARKS).read_text()
-            and 'case run = "Run"' in file(OPERATIONS).read_text(), "missing Schedule.Run")
+    schedule_workloads(registration)
     keys.add("Schedule.Run")
     return keys
 
@@ -185,7 +222,14 @@ def examples(native):
     recipe = native["recipes"]["levels.example"]
     vectors = {item["id"]: item for item in read(file(PRIMITIVES))["vectors"]}
     epochs = {name: item["timing"]["source"]["epoch"] for name, item in native["results"].items()}
-    require(epochs["missing"] == epochs["zero"] != epochs["impulse"], "inconsistent example epochs")
+    require(set(epochs) == {"impulse", "zero", "missing"}, "unexpected example inventory")
+    for epoch in epochs.values():
+        require(isinstance(epoch, dict) and set(epoch) == {"streamID", "sequence"}
+                and type(epoch["sequence"]) is int and epoch["sequence"] == 0
+                and isinstance(epoch["streamID"], str)
+                and str(UUID(epoch["streamID"])).upper() == epoch["streamID"], "invalid example epochs")
+    require(epochs["missing"] == epochs["zero"]
+            and epochs["zero"]["streamID"] != epochs["impulse"]["streamID"], "inconsistent example epochs")
     for name, source, kind in (("impulse", "impulse", "meanSquare"), ("zero", "silence", "rms"),
                                ("missing", "silence", "levelDBFS")):
         record, vector = native["results"][name], vectors[source]
@@ -195,7 +239,9 @@ def examples(native):
                 and measurement["kind"] == kind and [measurement["unit"]] == recipe["outputs"][kind],
                 f"wrong {name} provenance")
         clock = timing["source"]
-        require(clock["sampleCount"] == timing["includedSampleCount"] == len(vector["samples"])
+        require(all(type(value) is int for value in (clock["startSample"], clock["sampleCount"],
+                                                      timing["includedSampleCount"]))
+                and clock["sampleCount"] == timing["includedSampleCount"] == len(vector["samples"])
                 == recipe["settings"]["windowLength"] == 8
                 and clock["sampleRate"] == vector["sampleRate"] == recipe["settings"]["sampleRate"] == 8000
                 and clock["startSample"] == 0 and timing["effectiveDelaySeconds"] == 0.0005,
@@ -203,6 +249,8 @@ def examples(native):
         if name == "missing":
             outcome = {"status": "unavailable", "reason": "silence"}
         else:
+            require(type(record["outcome"].get("estimate", {}).get("value")) in (int, float),
+                    f"expected numeric {name} value")
             outcome = {"status": "available", "estimate": {"warnings": [], "value": vector[kind]}}
         require(record["outcome"] == outcome, f"wrong {name} outcome")
 
@@ -281,7 +329,7 @@ def validate(registry, native, graph=None):
                     and set(units) <= set(accepted[kind]), f"unsupported descriptor {name}/{kind}")
         groups[key][name] = item
 
-    operations = workloads()
+    operations = workloads(registry["scheduleRegistration"])
     observed = set()
     for key, row in families.items():
         require(re.fullmatch("[a-z-]+", key) and row["claim"] in CLAIMS
@@ -434,6 +482,7 @@ def verify_links(path, text, generated=None):
         if target.startswith("https://"):
             continue
         relative, _, anchor = target.partition("#")
+        require(not Path(relative).is_absolute(), f"absolute link {target}")
         destination = Path(os.path.normpath(path.parent / relative)) if relative else path
         if destination == OUTPUT:
             content = generated if generated is not None else text

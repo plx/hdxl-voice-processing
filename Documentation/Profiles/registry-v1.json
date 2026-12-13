@@ -5,6 +5,45 @@
     "spectralKurtosis",
     "spectralSkewness"
   ],
+  "scheduleRegistration": {
+    "sourceCommit": "3db5c2f2cf5d4a08cd37ba447ff05756d1a12277",
+    "sourceSHA256": {
+      "Benchmarks/Benchmarks/ScheduleBenchmarks/ScheduleBenchmarks.swift": "ec6d8f0671368170e24abb03ba3f56cf5cc56f3d24fa5a8774022da38668ad0c",
+      "Benchmarks/Sources/ScheduleWorkload/ScheduleCase.swift": "c23311fb6357134f5ea2926782d93ad290516a8ffefe947874c5dc1b46829409",
+      "Benchmarks/Sources/ScheduleWorkload/ScheduleWorkload.swift": "8aa6a199f3a773a206eed8b25cd9ef2ddaa480bbc2594d1600354be5a14ebb09",
+      "Benchmarks/Package.swift": "dd4e768c1fd2bbbe383b172df8fa06a8ab4cd704a798062110d65e8c26a605a7"
+    },
+    "manifestSHA256": {
+      "timing": "2d61cb43ce80fc3c7dca9bf6a32ee6cd0cbca089a24e614b0de90ea3231d03ef",
+      "allocation": "027ec6f61156841db50d6d44f0d3a5852bffafd935944ad491f067cfb43b0027"
+    },
+    "runIDs": [
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.selected",
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.whole",
+      "Schedule.Run.full.float32.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c2.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c2.planar.preview",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview.chunk16000",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview.chunk7",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.selected",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.whole",
+      "Schedule.Run.full.float64.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c2.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c2.planar.preview",
+      "Schedule.Run.light.float32.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float32.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float32.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview.chunk16000",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview.chunk7",
+      "Schedule.Run.light.float64.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.48000Hz.c1.interleaved.preview"
+    ]
+  },
   "families": {
     "framing": {
       "name": "Window and sample grid",

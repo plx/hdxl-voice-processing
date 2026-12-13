@@ -41,6 +41,10 @@ class MeasurementDossierTests(unittest.TestCase):
             with self.subTest(target=target), self.assertRaises(ValueError):
                 report.verify_links(report.OUTPUT, f"[broken]({target})")
 
+    def test_absolute_link_to_existing_checkout_file_is_invalid(self):
+        with self.assertRaisesRegex(ValueError, "absolute link"):
+            report.verify_links(report.OUTPUT, f"[guide]({report.ROOT / report.INTERPRETATION})")
+
     def test_rejects_empty_fixture_and_duplicate_fields(self):
         row = self.registry["families"]["levels"]
         with patch.object(report, "read", return_value={row["tally"]: []}):
@@ -106,12 +110,13 @@ class MeasurementDossierTests(unittest.TestCase):
                 @available(macOS 27, *) public final class AddedProfile {}
                 nonisolated public enum OtherConfiguration {}
                 open class OpenProfile {}
+                public indirect enum IndirectProfile {}
                 private struct HiddenProfile {}
                 // public struct ExampleProfile {}
             """)
             with patch.object(report, "SOURCES", source.parent):
                 self.assertEqual(report.source_inventory(), {
-                    "AddedConfiguration", "AddedProfile", "OtherConfiguration", "OpenProfile"})
+                    "AddedConfiguration", "AddedProfile", "OtherConfiguration", "OpenProfile", "IndirectProfile"})
         with patch.object(report, "source_inventory",
                           return_value=report.source_inventory() | {"AnotherConfiguration"}):
             with self.assertRaisesRegex(ValueError, "AnotherConfiguration"):
@@ -120,14 +125,21 @@ class MeasurementDossierTests(unittest.TestCase):
     def test_explicit_invalid_graph_cannot_skip_compiled_check(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "symbols.json"
-            for payload in ("null", "[]", "{}", "false", '"not a graph"'):
-                path.write_text(payload)
-                with self.subTest(payload=payload), patch.object(
-                        sys, "argv", ["report.py", "--symbols", path.name]), patch.object(
-                            report, "ROOT", path.parent), redirect_stderr(StringIO()):
-                    with self.assertRaises(SystemExit) as rejected:
-                        report.main()
-                    self.assertEqual(rejected.exception.code, 2)
+            linked = report.file
+
+            def lookup(name):
+                return path if name == path.name else linked(name)
+
+            with patch.object(sys, "argv", ["report.py", "--symbols", path.name]), patch.object(
+                    report, "file", side_effect=lookup):
+                path.write_text(json.dumps(self.example_graph()))
+                report.main()  # The same CLI and complete evidence must pass first.
+                for payload in ("null", "[]", "{}", "false", '"not a graph"'):
+                    path.write_text(payload)
+                    with self.subTest(payload=payload), redirect_stderr(StringIO()):
+                        with self.assertRaises(SystemExit) as rejected:
+                            report.main()
+                        self.assertEqual(rejected.exception.code, 2)
 
     def test_graph_paths_are_repository_relative_and_unaliased(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -182,6 +194,25 @@ class MeasurementDossierTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "epochs"):
                 report.examples(native)
 
+    def test_incomplete_or_reused_stream_ids_are_invalid(self):
+        records = self.native["results"]
+        impulse = records["impulse"]["timing"]["source"]
+        silent = records["zero"]["timing"]["source"]["epoch"]
+        for epoch in (None, {}, {"sequence": 0}, {"sequence": 0, "streamID": "invalid"},
+                      dict(impulse["epoch"], sequence=False), dict(silent, sequence=1)):
+            records["impulse"]["timing"]["source"]["epoch"] = epoch
+            with self.subTest(epoch=epoch), self.assertRaises(ValueError):
+                report.examples(self.native)
+
+    def test_numeric_zeros_do_not_admit_boolean_fields(self):
+        for field in ("startSample", "value"):
+            native = deepcopy(self.native)
+            record = native["results"]["zero"]
+            target = record["timing"]["source"] if field == "startSample" else record["outcome"]["estimate"]
+            target[field] = False
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                report.examples(native)
+
     def test_all_reserved_kinds_must_exist_in_native_contract(self):
         for kind in report.RESERVED:
             native = deepcopy(self.native)
@@ -213,6 +244,29 @@ class MeasurementDossierTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "grid"):
             report.validate(self.registry, self.native)
 
+    def test_schedule_requires_observed_cases_and_unchanged_registration(self):
+        record = self.registry["scheduleRegistration"]
+        report.schedule_workloads(record)
+        for ids in ([], record["runIDs"][:-1], record["runIDs"][1:] + [record["runIDs"][-1]]):
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                report.schedule_workloads(dict(record, runIDs=ids))
+        with patch.object(report, "expected_cases", return_value={}):
+            with self.assertRaisesRegex(ValueError, "inventory"):
+                report.schedule_workloads(record)
+        for name, declaration in [(report.OPERATIONS, 'case run = "Run"'),
+                                  (report.BENCHMARKS, 'Benchmark("Schedule.')]:
+            linked = report.file
+            with tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / "changed.swift"
+                source.write_text(linked(name).read_text().replace(declaration, "// " + declaration))
+                with patch.object(report, "file", side_effect=lambda key: source if key == name else linked(key)):
+                    with self.assertRaisesRegex(ValueError, "sources differ"):
+                        report.schedule_workloads(record)
+                    revised = deepcopy(record)
+                    revised["sourceSHA256"][name] = report.fingerprint(source)
+                    with self.assertRaisesRegex(ValueError, "missing Schedule.Run"):
+                        report.schedule_workloads(revised)
+
     def example_graph(self):
         # A minimal valid graph exercises the exact compiled checks on hosts
         # without Xcode. The release command reads the actual compiler output.
@@ -237,7 +291,9 @@ class MeasurementDossierTests(unittest.TestCase):
         types = report.source_inventory() | {
             "WindowSpecification", "SpectrogramLayout", "MaskProvenance", "PulseF0Contour"}
         for name in types:
-            add("struct", name)
+            declaration = add("struct", name)
+            if name == "SpectrogramLayout":
+                declaration["identifier"] = {"precise": "test-layout"}
             if name not in {"CPPConfiguration", "CPPSConfiguration", "PersonalTargetFeedbackConfiguration",
                             "EnergyEligibilityConfiguration", "SpectralProductConfiguration", "SpectrogramLayout"}:
                 signature = {"returns": [{"kind": "typeIdentifier", "spelling": "ProfileIdentity",
@@ -246,15 +302,22 @@ class MeasurementDossierTests(unittest.TestCase):
                 if name == "SpectralShapeProfile":
                     function = "identity(for:selectionProfile:)"
                     signature["parameters"] = [
-                        {"name": "for", "declarationFragments": [{"spelling": "layout: SpectrogramLayout"}]},
-                        {"name": "selectionProfile",
-                         "declarationFragments": [{"spelling": "selectionProfile: ProfileIdentity?"}]},
+                        {"name": "for", "declarationFragments": [
+                            {"kind": "identifier", "spelling": "layout: "},
+                            {"kind": "typeIdentifier", "spelling": "SpectrogramLayout",
+                             "preciseIdentifier": "test-layout"}]},
+                        {"name": "selectionProfile", "declarationFragments": [
+                            {"kind": "identifier", "spelling": "selectionProfile: "},
+                            {"kind": "typeIdentifier", "spelling": "ProfileIdentity",
+                             "preciseIdentifier": "test-profile-identity"},
+                            {"kind": "text", "spelling": "?"}]},
                     ]
                 add("method", name, function)["functionSignature"] = signature
         return {"module": {"name": report.MODULE}, "symbols": symbols}
 
     def test_incompatible_identity_methods_do_not_count(self):
-        for mode in ("ownerOnly", "parameterLabel", "parameterType", "resultType", "anotherModule"):
+        for mode in ("ownerOnly", "parameterLabel", "parameterType", "resultType", "anotherModule",
+                     "foreignGrid", "foreignSelection"):
             graph = self.example_graph()
             method = next(item for item in graph["symbols"] if item["pathComponents"] ==
                           ["SpectralShapeProfile", "identity(for:selectionProfile:)"])
@@ -265,7 +328,10 @@ class MeasurementDossierTests(unittest.TestCase):
             elif mode == "parameterLabel":
                 signature["parameters"][0]["name"] = "using"
             elif mode == "parameterType":
-                signature["parameters"][0]["declarationFragments"][0]["spelling"] = "layout: Int"
+                signature["parameters"][0]["declarationFragments"][1]["spelling"] = "Int"
+            elif mode in ("foreignGrid", "foreignSelection"):
+                parameter = signature["parameters"][0 if mode == "foreignGrid" else 1]
+                parameter["declarationFragments"][1]["preciseIdentifier"] = "unrelated-type"
             elif mode == "resultType":
                 signature["returns"][0]["spelling"] = "Int"
             else:
@@ -273,10 +339,19 @@ class MeasurementDossierTests(unittest.TestCase):
             with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "identity methods"):
                 report.exported(self.native, graph)
 
+    def test_nested_cases_cannot_substitute_for_direct_cases(self):
+        graph = self.example_graph()
+        case = next(item for item in graph["symbols"] if item["pathComponents"] ==
+                    ["MeasurementKind", "levelDBFS"])
+        case["pathComponents"].insert(1, "Nested")
+        with self.assertRaisesRegex(ValueError, "MeasurementKind"):
+            report.exported(self.native, graph)
+
     def test_compiled_inventory_rejects_missing_types_methods_and_cases(self):
         graph = self.example_graph()
         report.exported(self.native, graph)
         for path, diagnostic in [
+                (["MeasurementKind"], "MeasurementKind"),
                 (["MeasurementKind", "levelDBFS"], "MeasurementKind"),
                 (["UnavailabilityReason", "silence"], "UnavailabilityReason"),
                 (["MeasurementWarning", "lowConfidence"], "MeasurementWarning"),

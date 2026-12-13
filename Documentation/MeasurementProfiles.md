@@ -130,6 +130,15 @@ named **7.0.02** recipe. Historical 6.x parity remains unestablished.
   [worker distributions and missed deadlines](Evidence/worker-performance.md)
   before drawing timing conclusions. Neither result predicts another device.
 
+The [shared schedule](../Tools/Scheduling/README.md) postdates the algorithm
+catalog. The registry's `scheduleRegistration` binds its 24 Run IDs to
+the source files and the two workload manifest hashes from the local
+[timing and allocation checks for #290](https://github.com/plx/hdxl-voice-processing/pull/290)
+at `3db5c2f2cf5d4a08cd37ba447ff05756d1a12277`. The registration sources
+are unchanged. This records case membership only. After a registration
+change, compare both fresh manifests and the independent expected cases
+before revising these pins.
+
 
 ## Verify or propose a revision
 
