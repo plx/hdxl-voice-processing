@@ -224,4 +224,4 @@ class DocumentationTests(unittest.TestCase):
                 {"module": {"name": module}, "symbols": symbols}))
             (work / f"{module}.json").write_text(json.dumps({"diagnostics": [{"severity": "warning"}]}))
             with patch.object(build, "invoke"), self.assertRaisesRegex(ValueError, fragment):
-                build.convert(module, self.root, work)
+                build.convert(module, {"macOS": self.root}, work)

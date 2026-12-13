@@ -9,9 +9,10 @@ OS image itself is maintained by GitHub, so its exact image/build is recorded on
 every run rather than presented as immutable.
 
 The debug job also runs `python3 Tools/Documentation/build.py` from the
-root. This builds a fresh local DocC archive, checks the three public
-symbol graphs, recipe links, tutorial excerpts and destinations, and
-runs VoiceGuide. It checks repository links in the checkout. External
+root. This builds a fresh local DocC archive, verifies the [API inventory](API/Inventory.md)
+against both platform builds, checks recipe links, tutorial excerpts and
+destinations, and compares the Core and VoiceGuide results in strict
+concurrency builds. It checks repository links in the checkout. External
 method and paper sites require separate review. The
 [iOS host job](../.github/workflows/ios-capture-host.yml) builds and
 tests VoiceWorkbench, the source for the capture and feedback excerpts.

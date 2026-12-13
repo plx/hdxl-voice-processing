@@ -77,7 +77,7 @@ private func hnrCompareSchedule<Sample: BinaryFloatingPoint & Sendable>(
             pcm, configuration: c, origin: origin, mode: .continuous, chunks: [19, 2, 41])
         #expect(stream.0 == batch.0 && stream.1 == batch.1)
         let native = try PreparedHNRStream<Sample>(configuration: c, epoch: local.epoch)
-        try pcm.withUnsafeBufferPointer {
+        _ = try pcm.withUnsafeBufferPointer {
             try native.process($0, interval: local) { direct.append($0.frame.result) }
         }
         let completion = try native.finish { direct.append($0.frame.result) }
@@ -196,7 +196,7 @@ private func hnrCompareSchedule<Sample: BinaryFloatingPoint & Sendable>(
         epoch: origin.source.epoch, startSample: 0,
         sampleCount: Int64(pcm.count), sampleRate: Double(c.sampleRate))
     var times: [UInt64?] = []
-    try pcm.withUnsafeBufferPointer {
+    _ = try pcm.withUnsafeBufferPointer {
         try worker.process($0, interval: interval) {
             times.append($0.frame.result.dependencyTiming.hostStartNanoseconds)
         }
@@ -262,7 +262,7 @@ private func hnrCompareSchedule<Sample: BinaryFloatingPoint & Sendable>(
         let resumed = try SourceInterval(
             epoch: next.source.epoch, startSample: next.source.startSample,
             sampleCount: 200, sampleRate: 4000)
-        try Array(repeating: 0.0, count: 200).withUnsafeBufferPointer {
+        _ = try Array(repeating: 0.0, count: 200).withUnsafeBufferPointer {
             try worker.processInterleaved($0, interval: resumed) { frames.append($0) }
         }
         let completion = try worker.finish { frames.append($0) }
@@ -315,7 +315,7 @@ private func hnrCompareSchedule<Sample: BinaryFloatingPoint & Sendable>(
                 let values = (start..<start + count).map {
                     0.3 * sin(Double($0) * 2 * .pi / 7) + 0.04 * cos(Double($0) * 2 * .pi / 3.2)
                 }
-                try values.withUnsafeBufferPointer {
+                _ = try values.withUnsafeBufferPointer {
                     try worker.processInterleaved(
                         $0, interval: source(Int64(start), Int64(count)),
                         emit: { frames.append($0) }, regionCompleted: { regions.append($0) })

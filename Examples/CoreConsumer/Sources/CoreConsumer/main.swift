@@ -1,6 +1,8 @@
 import Foundation
 import HDXLVoiceProcessing
 
+try scalarCPPS()
+
 let source = try PCMFormat(sampleRate: 48_000, channelCount: 1)
 print("PCM: \(source.sampleRate) Hz, \(source.channelCount) channel(s)")
 
@@ -123,7 +125,7 @@ for method in HNRMethod.allCases {
                 precondition(output.dependencyTiming.source.sampleCount > 0)
             } catch { exportError = error }
         }
-        try hnrPCM.withUnsafeBufferPointer {
+        _ = try hnrPCM.withUnsafeBufferPointer {
             try worker.processInterleaved($0, interval: hnrSource, emit: observe)
         }
         let completion = try worker.finish(emit: observe)

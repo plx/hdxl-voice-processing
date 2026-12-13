@@ -45,8 +45,14 @@ func checkInspection(
         comparison.original.curves.allSatisfy({ $0.samples.xUnit == .seconds }),
         comparison.original.profile != comparison.changed.profile,
         comparison.original.measurements.map(\.measurement.kind) == [.cpp, .cpps],
+        let measured = comparison.original.measurements.last,
+        measured.measurement.unit == .decibelsRatio, let value = measured.outcome.estimate?.value,
+        comparison.original.curves.allSatisfy({ !$0.samples.values.isEmpty }),
         comparison.original.dependency == source
     else { throw GuideError.check("Frozen spectrum or prominence") }
+    print(
+        "CPPS frame 20", measured.profile.sha256, value, "dB", comparison.original.curves.count,
+        "curves")
     print(
         "Inspection", power.values.count, "spectrum bins and", comparison.original.curves.count,
         "CPPS stages")

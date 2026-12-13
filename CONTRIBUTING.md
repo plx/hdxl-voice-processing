@@ -32,6 +32,11 @@ Format with `bash Tools/format.sh --write`; check with `--check`. The formatter
 is the `swift-format` bundled with the declared Xcode, configured by `.swift-format`.
 Only Git-visible Swift files are formatted, excluding build products and dependencies.
 
+Run `python3 Tools/Documentation/build.py` from a clean checkout for
+the client, API and DocC checks. Follow the
+[API review procedure](Documentation/Architecture/0005-public-api.md)
+for changes to a public contract, profile or schema.
+
 Keep each implementation PR tied to one leaf roadmap issue with `Closes #N`.
 Describe behavior, verification, numerical/profile impact, and known limitations.
 Run local `codex review --base origin/main` and request the GitHub Codex reviewer.

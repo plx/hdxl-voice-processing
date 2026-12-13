@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Tools"))
 
 import ci
+from API import clients, inventory
+from API.clients import invoke
 from Documentation import verify
-from Performance.command import run
 from ProfileDossier import report
 
 
@@ -21,27 +22,26 @@ def destination(name):
     if not re.fullmatch(r"\.build/[\w-]+\.doccarchive", name):
         raise ValueError("choose .build/NAME.doccarchive")
     path = ROOT / name
-    if path.parent.is_symlink() or path.is_symlink() or path.exists():
+    sidecar = path.with_suffix(".api.json")
+    if path.parent.is_symlink() or any(p.is_symlink() or p.exists() for p in (path, sidecar)):
         raise ValueError("use a fresh archive under the local .build directory")
     return path
 
 
-def invoke(*command):
-    return run(list(map(str, command)), cwd=ROOT, timeout=900).stdout
-
-
-def convert(module, graphs, work):
+def convert(module, platforms, work):
     inputs = work / module
-    inputs.mkdir()
-    primary = graphs / f"{module}.symbols.json"
     symbols = []
-    for graph in [primary, *sorted(graphs.glob(f"{module}@*.symbols.json"))]:
-        data = report.read_object(graph)
-        report.require(data["module"]["name"] == module and data["symbols"], f"empty or wrong graph {graph.name}")
-        if module == report.MODULE and graph == primary:
-            report.check(data)
-        symbols.extend(symbol["identifier"]["precise"] for symbol in data["symbols"])
-        shutil.copyfile(graph, inputs / graph.name)
+    for platform, graphs in platforms.items():
+        output = inputs / platform
+        output.mkdir(parents=True)
+        primary = graphs / f"{module}.symbols.json"
+        for graph in [primary, *sorted(graphs.glob(f"{module}@*.symbols.json"))]:
+            data = report.read_object(graph)
+            report.require(data["module"]["name"] == module and data["symbols"], f"empty or wrong graph {graph.name}")
+            if module == report.MODULE and graph == primary:
+                report.check(data)
+            symbols.extend(symbol["identifier"]["precise"] for symbol in data["symbols"])
+            shutil.copyfile(graph, output / graph.name)
 
     output = work / f"{module}.doccarchive"
     diagnostics = work / f"{module}.json"
@@ -58,23 +58,20 @@ def generate(output):
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent, prefix="guide-") as temporary:
         work = Path(temporary)
-        scratch = work / "package"
-        invoke("swift", "package", "--scratch-path", scratch, "dump-symbol-graph",
-               "--skip-synthesized-members", "--minimum-access-level", "public")
-        graphs, = scratch.rglob(f"symbolgraph/{report.MODULE}.symbols.json")
+        visual, platforms = clients.exercise(work)
+        verify.sample(visual)
+        inventory.verify(platforms, output.with_suffix(".api.json"))
         archives, expected = [], set()
         for module in verify.MODULES:
-            archive, symbols = convert(module, graphs.parent, work)
+            archive, symbols = convert(module, platforms, work)
             archives.append(archive)
             expected.update(symbols)
         combined = work / "VoiceProcessing.doccarchive"
         invoke("xcrun", "docc", "merge", *archives, "--synthesized-landing-page-name", "Voice Processing",
                "--output-path", combined)
         verify.archive(combined, expected)
-        verify.rendered_catalog(combined / "data", verify.catalog(report.read_object(graphs)))
-        result = invoke("swift", "run", "--package-path", "Examples/VoiceGuide",
-                        "--scratch-path", work / "client", "-Xswiftc", "-warnings-as-errors", "VoiceGuide")
-        verify.sample(result)
+        graph = platforms["macOS"] / f"{report.MODULE}.symbols.json"
+        verify.rendered_catalog(combined / "data", verify.catalog(report.read_object(graph)))
         combined.rename(output)
         print(f"Verified {len(expected)} public symbols and the VoiceGuide tutorials in {output.relative_to(ROOT)}")
 

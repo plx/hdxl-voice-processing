@@ -8,7 +8,14 @@ let package = Package(
         .executableTarget(
             name: "MacOSCaptureHost",
             dependencies: [
-                .product(name: "HDXLVoiceProcessingAudio", package: "HDXLVoiceProcessing")
+                .product(name: "HDXLVoiceProcessing", package: "HDXLVoiceProcessing"),
+                .product(name: "HDXLVoiceProcessingAudio", package: "HDXLVoiceProcessing"),
             ]),
-        .testTarget(name: "MacOSCaptureHostTests", dependencies: ["MacOSCaptureHost"]),
+        .testTarget(
+            name: "MacOSCaptureHostTests",
+            dependencies: [
+                "MacOSCaptureHost",
+                .product(name: "HDXLVoiceProcessing", package: "HDXLVoiceProcessing"),
+                .product(name: "HDXLVoiceProcessingAudio", package: "HDXLVoiceProcessing"),
+            ]),
     ], swiftLanguageModes: [.v6])

@@ -46,7 +46,7 @@ jobs:
       - name: Verify algorithm conformance and declared profile differences
         if: matrix.lane == 'debug'
         run: python3 Tools/Equivalence/regressions.py .build/ci-artifacts/debug
-      - name: Build the three DocC catalogs and run the independent tutorial
+      - name: Check independent clients, both public API surfaces and DocC
         if: matrix.lane == 'debug'
         run: python3 Tools/Documentation/build.py
       - name: Retain public correctness evidence

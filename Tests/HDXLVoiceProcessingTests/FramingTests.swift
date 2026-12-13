@@ -260,7 +260,7 @@ private func captureFrames(
 
 @Test func framingCancellationKeepsActiveBorrowAliveAndRejectsReentry() throws {
     let framer = try PCMFramer<Double>(configuration: framingConfiguration(), epoch: framingEpoch)
-    weak var borrowedWindow = framer.preparedWindow
+    let windowIsAlive = { [weak window = framer.preparedWindow] in window != nil }
     let values = Array(0..<30).map(Double.init)
     let interval = try SourceInterval(
         epoch: framingEpoch, startSample: 0, sampleCount: 30, sampleRate: 16_000)
@@ -273,18 +273,18 @@ private func captureFrames(
             framer.cancel()
             #expect(Array(buffer) == [0, 1, 2, 3])
             #expect(framer.preparedWindow == nil)
-            #expect(borrowedWindow != nil)
+            #expect(windowIsAlive())
         }
     }
     #expect(report.consumedSampleCount == 4)
     #expect(report.emittedFrameCount == 1)
     #expect(report.isCancelled)
-    #expect(borrowedWindow == nil)
+    #expect(!windowIsAlive())
 }
 
 @Test func framingCancellationDuringTailEmissionKeepsBorrowAlive() throws {
     let framer = try PCMFramer<Double>(configuration: framingConfiguration(), epoch: framingEpoch)
-    weak var borrowedWindow = framer.preparedWindow
+    let windowIsAlive = { [weak window = framer.preparedWindow] in window != nil }
     _ = try [3.0, 4].withUnsafeBufferPointer {
         try framer.process(
             $0,
@@ -296,10 +296,10 @@ private func captureFrames(
         framer.cancel()
         #expect(Array(buffer) == [3, 4])
         #expect(support.unavailability == .insufficientData)
-        #expect(borrowedWindow != nil)
+        #expect(windowIsAlive())
     }
     #expect(completion.disposition == .unavailablePartial)
-    #expect(borrowedWindow == nil)
+    #expect(!windowIsAlive())
 }
 
 @Test func framingRejectsMismatchedMetadataAndAcceptsEmptyNoOp() throws {

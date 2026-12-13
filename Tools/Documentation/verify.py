@@ -5,10 +5,10 @@ import re
 import textwrap
 from urllib.parse import unquote, urlsplit
 
+from API.clients import MODULES
 from ProfileDossier import report
 from ProfileDossier.report import ROOT, MODULE, file, read_object, require
 
-MODULES = (MODULE, MODULE + "Audio", MODULE + "Visualization")
 CATALOG = report.SOURCES / f"{MODULE}.docc"
 ARTICLES = ("SamplesAndLevels", "FrequencyAndProminence", "PeriodicityAndCycles", "ResonancesAndHarmonics")
 LESSONS = {
