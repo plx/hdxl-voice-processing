@@ -323,14 +323,18 @@ public final class PreparedHNR<Sample: BinaryFloatingPoint & Sendable> {
                 continue
             }
             pending = nil
-            let lags = SIMD2(candidates[first].integerLag, candidates[i].integerLag)
-            if let pair = HNRPairedSearch.maxima(curve, valid: valid, integerLags: lags) {
-                try record(first, (pair.lag[0], pair.correlation[0]))
-                try record(i, (pair.lag[1], pair.correlation[1]))
-            } else {
-                try refineSingle(first)
-                try refineSingle(i)
-            }
+            // Without optimization the vector operations cost more than two
+            // scalar searches. Keep the same bracket and term order in both.
+            #if !DEBUG
+                let lags = SIMD2(candidates[first].integerLag, candidates[i].integerLag)
+                if let pair = HNRPairedSearch.maxima(curve, valid: valid, integerLags: lags) {
+                    try record(first, (pair.lag[0], pair.correlation[0]))
+                    try record(i, (pair.lag[1], pair.correlation[1]))
+                    continue
+                }
+            #endif
+            try refineSingle(first)
+            try refineSingle(i)
         }
         if let pending { try refineSingle(pending) }
     }

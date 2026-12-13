@@ -45,12 +45,15 @@ enum CPPSelection {
             var high = right
             // Before each pair of stores high - low is at least the number
             // of inputs remaining. Only the strict sides are read afterwards.
-            for index in left..<right {
+            // Explicit indexing avoids the range iterator in unoptimized builds.
+            var index = left
+            while index < right {
                 let value = source[index]
                 target[low] = value
                 target[high - 1] = value
                 low += value < pivot ? 1 : 0
                 high -= value > pivot ? 1 : 0
+                index += 1
             }
             if upperRank < low {
                 right = low
