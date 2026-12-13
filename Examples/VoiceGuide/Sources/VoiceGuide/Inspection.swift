@@ -47,6 +47,9 @@ func checkInspection(
         comparison.original.measurements.map(\.measurement.kind) == [.cpp, .cpps],
         comparison.original.dependency == source
     else { throw GuideError.check("Frozen spectrum or prominence") }
+    print(
+        "Inspection", power.values.count, "spectrum bins and", comparison.original.curves.count,
+        "CPPS stages")
 }
 
 // guide: view

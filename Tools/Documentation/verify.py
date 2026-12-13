@@ -1,4 +1,5 @@
 """Check the shipped DocC content offline, against the same checkout as the public graphs."""
+from dataclasses import dataclass, field
 from pathlib import Path
 import re
 import textwrap
@@ -19,6 +20,12 @@ LESSONS = {
     "PersonalFeedback": "candidate clock feedback gap stale reasons",
 }
 BLOB = "https://github.com/plx/hdxl-voice-processing/blob/main/"
+
+
+@dataclass
+class Entry:
+    links: set[tuple[str, str]] = field(default_factory=set)
+    details: list[str] = field(default_factory=list)
 
 
 def catalog(graph):
@@ -47,7 +54,6 @@ def catalog(graph):
             require(f"[{label}]({BLOB}{target})" in body, f"stale {label} for {key}")
         targets = {(label.strip("`"), BLOB + target) for label, target in links.items()}
         targets.add((symbol[1], f"/documentation/{MODULE}/{symbol[1]}".lower()))
-        required[row["name"]] = targets
         names = row["variants"]
         outputs = []
         for kind in row["kinds"]:
@@ -58,7 +64,21 @@ def catalog(graph):
             expected.insert(0, f"**Recorded scalars** {', '.join(outputs)}.")
         require([line for line in body.splitlines() if line.startswith(("**Registered", "**Recorded"))]
                 == expected, f"stale recipes or units for {key}")
+        required[row["name"]] = Entry(targets, expected)
     return required
+
+
+def details(items):
+    """Recover the register's two formatted lines, preserving scalar-unit grouping."""
+    parts = []
+    for item in items:
+        if item["type"] == "text":
+            parts.append(item["text"])
+        elif item["type"] == "codeVoice":
+            parts.append(f"`{item['code']}`")
+        elif item["type"] == "strong":
+            parts.append(f"**{details(item['inlineContent'])}**")
+    return "".join(parts)
 
 
 def rendered_catalog(data, required):
@@ -73,15 +93,20 @@ def rendered_catalog(data, required):
                     heading = block["text"]
                     if heading in required:
                         require(heading not in seen, f"duplicate rendered section {heading}")
-                        seen[heading] = set()
+                        seen[heading] = Entry()
                 if heading in seen and block["type"] == "paragraph":
+                    text = details(block["inlineContent"])
+                    if text.startswith(("**Registered", "**Recorded")):
+                        seen[heading].details.append(text)
                     for ref in block["inlineContent"]:
                         if ref["type"] == "reference" and ref["isActive"]:
                             target = page["references"][ref["identifier"]]
-                            seen[heading].add((ref.get("overridingTitle", target["title"]), target["url"]))
-    for heading, links in required.items():
-        missing = links - seen.get(heading, set())
+                            seen[heading].links.add((ref.get("overridingTitle", target["title"]), target["url"]))
+    for heading, entry in required.items():
+        section = seen.get(heading, Entry())
+        missing = entry.links - section.links
         require(not missing, f"missing rendered link in {heading}: {sorted(missing)}")
+        require(entry.details == section.details, f"missing or stale rendered recipes or units in {heading}")
 
 
 def listing(ref, name):
@@ -176,7 +201,11 @@ def archive(root, expected):
 def sample(output):
     lines = output.splitlines()
     messages = ["Available frames 71 of 71", "Short input Unavailable (insufficientData)",
+                "Inspection 2049 spectrum bins and 7 CPPS stages",
                 'Comparison withheld ["unreportedConditions"]',
                 "Passed offline, unavailable, profiles, spectrum, cepstrum and replay"]
     require(all(lines.count(line) == 1 for line in messages) and lines[-1] == messages[-1],
             "incomplete VoiceGuide run")
+    profiles = re.findall(r"^(Reference|Wider smoothing) ([0-9a-f]{64})$", output, re.M)
+    require([name for name, _ in profiles] == ["Reference", "Wider smoothing"]
+            and profiles[0][1] != profiles[1][1], "missing or identical example profiles")

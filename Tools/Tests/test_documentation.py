@@ -73,7 +73,7 @@ class DocumentationTests(unittest.TestCase):
                     {"type": "heading", "level": 2, "text": "First"},
                     {"type": "paragraph", "inlineContent": [link]},
                     {"type": "heading", "level": 2, "text": "Second"}, block]}]}
-        required = {name: {("Evidence", "/evidence")} for name in ("First", "Second")}
+        required = {name: verify.Entry({("Evidence", "/evidence")}) for name in ("First", "Second")}
         path = output / "guide.json"
         with patch.object(verify, "ARTICLES", ("Guide",)):
             path.write_text(json.dumps(page))
@@ -86,6 +86,36 @@ class DocumentationTests(unittest.TestCase):
                 with self.subTest(change=change), self.assertRaisesRegex(ValueError, "link in Second"):
                     verify.rendered_catalog(self.root, required)
 
+    def test_hidden_or_regrouped_catalog_details_fail(self):
+        output = self.root / "documentation" / verify.MODULE.lower()
+        output.mkdir(parents=True)
+        path = output / "guide.json"
+        required = {"Example": verify.Entry(details=[
+            "**Recorded scalars** `pitch` (`hertz`).", "**Registered recipes** `preset`."])}
+        heading = {"type": "heading", "level": 2, "text": "Example"}
+        scalars = {"type": "paragraph", "inlineContent": [
+            {"type": "strong", "inlineContent": [{"type": "text", "text": "Recorded scalars"}]},
+            {"type": "text", "text": " "}, {"type": "codeVoice", "code": "pitch"},
+            {"type": "text", "text": " ("}, {"type": "codeVoice", "code": "hertz"},
+            {"type": "text", "text": ")."}]}
+        recipes = {"type": "paragraph", "inlineContent": [
+            {"type": "strong", "inlineContent": [{"type": "text", "text": "Registered recipes"}]},
+            {"type": "text", "text": " "}, {"type": "codeVoice", "code": "preset"},
+            {"type": "text", "text": "."}]}
+
+        def render(blocks):
+            path.write_text(json.dumps({"primaryContentSections": [{"content": [heading, *blocks]}]}))
+            verify.rendered_catalog(self.root, required)
+
+        with patch.object(verify, "ARTICLES", ("Guide",)):
+            render([scalars, recipes])
+            for bad in ([], [recipes], [scalars], [scalars, recipes, recipes]):
+                with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "rendered recipes"):
+                    render(bad)
+            scalars["inlineContent"][3]["text"] = " "
+            with self.assertRaisesRegex(ValueError, "rendered recipes"):
+                render([scalars, recipes])
+
     def test_link_requires_a_page_and_anchor(self):
         url = verify.BLOB + "Documentation/Profiles/README.md#cpps"
         verify.link(url, set())
@@ -96,10 +126,15 @@ class DocumentationTests(unittest.TestCase):
 
     def test_sample_requires_all_outcomes_and_a_complete_run(self):
         lines = ["Available frames 71 of 71", "Short input Unavailable (insufficientData)",
+                 "Reference " + "a" * 64, "Wider smoothing " + "b" * 64,
+                 "Inspection 2049 spectrum bins and 7 CPPS stages",
                  'Comparison withheld ["unreportedConditions"]',
                  "Passed offline, unavailable, profiles, spectrum, cepstrum and replay"]
         verify.sample("\n".join(lines))
-        for bad in ([], lines[:-1], lines[1:], lines + lines, lines + ["truncated"], lines[:1] + lines[2:]):
+        missing = [lines[:i] + lines[i + 1:] for i in range(len(lines))]
+        duplicate = lines.copy()
+        duplicate[3] = "Wider smoothing " + "a" * 64
+        for bad in [[], duplicate, lines + lines, lines + ["truncated"], *missing]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 verify.sample("\n".join(bad))
 
