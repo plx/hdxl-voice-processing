@@ -1,0 +1,13 @@
+func measure(_ pcm: [Double], source: SourceInterval, profile: CPPSProfile) throws
+    -> (CPPSCompletion, [CPPSFrameResult])
+{
+    let processor = try PreparedIntervalCPPS<Double>(profile: profile, source: source)
+    try pcm.withUnsafeBufferPointer { samples in
+        try processor.append(samples, interval: source)
+    }
+    var frames: [CPPSFrameResult] = []
+    let completion = try processor.finish { output in
+        frames.append(output.result)
+    }
+    return (completion, frames)
+}

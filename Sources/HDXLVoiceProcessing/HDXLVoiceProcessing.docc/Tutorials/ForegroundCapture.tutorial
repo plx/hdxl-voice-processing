@@ -1,0 +1,94 @@
+@Tutorial(time: 15) {
+    @Intro(title: "Own a foreground capture session") {
+        Open the [VoiceWorkbench project](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/README.md) and choose the shared VoiceWorkbench scheme on My Mac or an iPhone simulator. Follow the actual control path in [Monitor.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/Monitor.swift). Test without granting access. The snippets are excerpts from one host, with app state and error handling in the linked files.
+    }
+
+    @Section(title: "Set up the host before touching input") {
+        @ContentAndMedia {
+            Provide a microphone usage description. A sandboxed Mac host also needs the audio-input entitlement. Keep signing local. On a fresh simulator, run `Examples/VoiceWorkbench/script/test_denied_input.sh` from the checkout to automate denial and reopening a demo archive. This path needs the iOS 27.0 runtime.
+        }
+
+        @Steps {
+            @Step {
+                In Live, select “Enable microphone for live analysis” and choose “Start microphone”. Only an explicit request may prompt. The host checks the current authorization again after the platform-specific request. With denial, expect an explanation and a return path to Recordings. Do not activate input or loop on prompts.
+
+                @Code(name: "Monitor.swift", file: "permission.txt")
+            }
+            @Step {
+                Reserve input exclusively and keep a single capture owner alive. Its event sink runs on the control actor. The stream here signals completion and buffers at most one value. The tap must never build UI, wait for an actor or create a task for every buffer.
+
+                @Code(name: "Monitor.swift", file: "owner.txt")
+            }
+            @Step {
+                Prepare the start intent before suspending for permission. The prompt can outlive the window. Check cancellation, the returned permission and foreground state after the wait. A stop must retire the old intent.
+
+                @Code(name: "Monitor.swift", file: "intent.txt")
+            }
+        }
+    }
+
+    @Section(title: "Configure from what the host actually observes") {
+        @ContentAndMedia {
+            Read [AudioPolicy.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/AudioPolicy.swift) and [Recipes.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/Recipes.swift). The following successful path can be built without opening a microphone. Live device checks are [pending physical validation](https://github.com/plx/hdxl-voice-processing/issues/74).
+        }
+
+        @Steps {
+            @Step {
+                The example owns the iOS audio session. It reserves input against playback, selects a category and mode, activates the session and returns an active lease. On macOS there is no iOS lease. The session owner is also responsible for cleanup after failed starts.
+
+                @Code(name: "AudioPolicy.swift", file: "activation.txt")
+            }
+            @Step {
+                Build settings from the negotiated format. The example accepts integral rates from 16 through 96 kHz, averages channels and schedules levels, YIN pitch and preview CPPS. Never relabel this finite-filter preview as an interval result. Verify what processing the route actually provided.
+
+                @Code(name: "Recipes.swift", file: "live-profile.txt")
+            }
+            @Step {
+                Use a fresh request and the lease from activation. Handle thrown errors, including missing input and unsupported formats, before presenting measurements. The capture worker receives ordered native input. The control task waits for completion without polling.
+
+                @Code(name: "Monitor.swift", file: "start.txt")
+            }
+        }
+    }
+
+    @Section(title: "Stop and restart without bridging a gap") {
+        @ContentAndMedia {
+            Run the app tests from Xcode to exercise supported and interrupted states using synthetic events. See the [host checklist](https://github.com/plx/hdxl-voice-processing/blob/main/Documentation/VoiceWorkbench.md#physical-mac-and-iphone-checklist) for real routes.
+        }
+
+        @Steps {
+            @Step {
+                Show warmup until supported frames arrive. Clear the plot history on a gap, reset or discontinuity. Use source timing for the horizontal axis. A coalesced display update is distinct from lost acquisition. Inspect the snapshot for loss before summarizing a take.
+
+                @Code(name: "Monitor.swift", file: "events.txt")
+            }
+            @Step {
+                On departure, request stop or report background entry and cancel the control task. Even on errors, await `finish()`, inspect completion failures, finish observation and release the session. Start a new operation on explicit user action after interruption, route or settings changes. Compare the resulting profile and acquisition conditions before reusing calibration.
+
+                @Code(name: "Monitor.swift", file: "finish.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            A user closes the window while the permission sheet is visible. What happens after the prompt returns?
+
+            @Choice(isCorrect: true) {
+                Discard the cancelled start and finish its operation.
+
+                @Justification {
+                    Permission and host intent are separate. A late response cannot authorize a new operation after closure.
+                }
+            }
+
+            @Choice(isCorrect: false) {
+                Automatically start on whatever route is now present.
+
+                @Justification {
+                    The route and foreground state may have changed while the request was suspended.
+                }
+            }
+        }
+    }
+}

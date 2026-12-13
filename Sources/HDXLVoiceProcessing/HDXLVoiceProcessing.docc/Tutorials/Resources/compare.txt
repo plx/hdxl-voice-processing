@@ -1,0 +1,12 @@
+let workspace = try ReplayWorkspace(
+    primary: first.overview, secondary: second.overview, alignment: .elapsed)
+guard let other = workspace.secondary else { throw ReplayError.invalidAlignment }
+try await publish(first, in: workspace.primary)
+try await publish(second, in: other)
+let selection = try workspace.primary.clip.interval(offset: 0, count: 3_840)
+try workspace.select(selection, on: .primary)
+if let difference = workspace.meanDifference {
+    print("B minus A", difference)
+} else {
+    print("Comparison withheld", workspace.differences.map(\.rawValue))
+}

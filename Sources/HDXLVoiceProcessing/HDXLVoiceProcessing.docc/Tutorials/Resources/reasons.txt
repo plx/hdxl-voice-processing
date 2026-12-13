@@ -1,0 +1,26 @@
+Label {
+    Text(snapshot.state.text)
+} icon: {
+    Image(systemName: symbol).foregroundStyle(signal)
+}
+.font(.title3.weight(.semibold))
+.accessibilityAddTraits(.isHeader)
+ForEach(snapshot.reasons, id: \.self) { reason in
+    Text(description(reason)).font(.callout)
+}
+if let feature = snapshot.responsibleFeature {
+    Text("Responsible feature · \(feature.rawValue)").font(.caption)
+}
+if let values = snapshot.values {
+    Text(
+        "CPPS \(values.cppsDB.formatted()) dB · F0 \(values.fundamentalFrequencyHz.formatted()) Hz · Level \(values.levelDBFS.formatted()) dBFS"
+    )
+    .monospacedDigit()
+} else {
+    Text("No eligible values").foregroundStyle(.primary.opacity(0.76))
+}
+if let fraction = snapshot.coverage.qualifiedFraction {
+    Text(
+        "Cumulative qualified coverage · \(fraction.formatted(.percent.precision(.fractionLength(1))))"
+    )
+}

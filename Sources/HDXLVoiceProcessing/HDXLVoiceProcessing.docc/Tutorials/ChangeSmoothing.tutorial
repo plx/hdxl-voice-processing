@@ -1,0 +1,46 @@
+@Tutorial(time: 6) {
+    @Intro(title: "Change one part of a CPPS recipe") {
+        Return to [Offline.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceGuide/Sources/VoiceGuide/Offline.swift). The example runs one source through two recipes. Keep both results even if their rounded numbers look the same.
+    }
+
+    @Section(title: "Hold the signal and fit constant") {
+        @ContentAndMedia {
+            [Praat’s CPPS settings](https://praat.org/manual/PowerCepstrogram__Get_CPPS___.html) distinguish smoothing in time from smoothing along quefrency. CPP fits a peak on one column. CPPS smooths the power grid before estimating prominence. Averaging scalar CPP values answers a different question.
+        }
+
+        @Steps {
+            @Step {
+                Start with `murtonRecipePraat7`. It uses a 2 ms hop, 10 ms of temporal smoothing and 1 ms of quefrency smoothing. Double just the temporal width. Keep the same cepstrogram, trend policy, tolerance and prominence settings. The declared 8 kHz bandwidth is appropriate for this synthetic 16 kHz source. A resampled file can have a lower effective input bandwidth.
+
+                @Code(name: "Offline.swift", file: "profile.txt")
+            }
+            @Step {
+                Run the example and compare the complete SHA-256 strings. They differ even with the same samples. Save the full settings and identity beside each result. Refuse to apply a target validated for the first recipe to the second. A live finite-filter preview also has its own identity.
+
+                @Code(name: "Offline.swift", file: "compare-profiles.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            A colleague wants to reproduce your reference result. Which information matters?
+
+            @Choice(isCorrect: true) {
+                Send the exact recipe, input and selection, plus the implementation and reference versions.
+
+                @Justification {
+                    The example follows a Praat 7.0.02 recipe. It makes no claim of historical binary equivalence. Timing, population and coverage matter too.
+                }
+            }
+
+            @Choice(isCorrect: false) {
+                Send only the rounded dB value and the label CPPS.
+
+                @Justification {
+                    A single number cannot identify smoothing, fit, task, conditioning or excluded input.
+                }
+            }
+        }
+    }
+}

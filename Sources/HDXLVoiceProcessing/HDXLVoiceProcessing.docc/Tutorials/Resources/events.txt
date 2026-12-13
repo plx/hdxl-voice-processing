@@ -1,0 +1,15 @@
+switch event {
+case .configured(let config):
+    profile = config.analysis
+    feed = try? LiveFeed(profile: config.analysis)
+    state = .message("Listening · waiting for supported frames")
+case .analysis(.frame(let value)):
+    if feed?.receive(value.frame) == true {
+        report = owner?.latestResultSnapshot
+        state = .message("Listening · streaming preview")
+    }
+case .analysis(.gap), .analysis(.reset), .discontinuity:
+    feed?.clear()
+    report = owner?.latestResultSnapshot
+default: break
+}

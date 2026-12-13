@@ -1,0 +1,51 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Inspect a spectrum and a cepstral peak") {
+        Open [Inspection.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceGuide/Sources/VoiceGuide/Inspection.swift). The visualization product can freeze a bounded input and report how a measurement was obtained. Keep the computation on a worker and pass finished snapshots to SwiftUI.
+    }
+
+    @Section(title: "Read the horizontal axis") {
+        @ContentAndMedia {
+            Revisit the 3,840 generated samples. This exercise uses two independent calculations on that interval. The demonstration spectrum has its own window and transform. The CPPS implementation prepares its own input.
+        }
+
+        @Steps {
+            @Step {
+                Use a periodic Hann window and a 4,096-point transform to inspect one complete row. Copy the borrowed frame inside the callback. The one-sided spectrum has 2,049 bins, including DC and Nyquist. Its 3.90625 Hz spacing comes from 16,000 divided by 4,096. Padding adds grid points without adding information.
+
+                @Code(name: "Inspection.swift", file: "spectrum.txt")
+            }
+            @Step {
+                Freeze the original PCM and mark it as synthetic. Compare frame index 20 under the two smoothing settings. Run `swift run --package-path Examples/VoiceGuide VoiceGuide` and find the raw power, smoothed power, fitted background and residual. The horizontal coordinate is now quefrency in seconds. A peak near 1/180 s would correspond to the period of the fundamental in this signal.
+
+                @Code(name: "Inspection.swift", file: "freeze.txt")
+            }
+            @Step {
+                Display the inspection’s status and any reason beside the chart. For an interactive example, run Voice Workbench and choose Inspector. Compare pitch settings or examine a power cepstrogram. Keep the dependency interval and profile with each snapshot. A diagnostic trace can explain an unstable peak even when the frame is unsuitable for feedback.
+
+                @Code(name: "Inspection.swift", file: "view.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            Why can a spectral peak at 180 Hz and a cepstral peak near 5.56 ms describe the same repeating pattern?
+
+            @Choice(isCorrect: false) {
+                The two axes differ only in decimal formatting.
+
+                @Justification {
+                    Frequency and quefrency have different definitions and dimensions.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                One axis measures frequency and the other can reveal its period.
+
+                @Justification {
+                    The reciprocal of 180 cycles per second is about 0.00556 seconds per cycle. In real speech several candidates can compete.
+                }
+            }
+        }
+    }
+}

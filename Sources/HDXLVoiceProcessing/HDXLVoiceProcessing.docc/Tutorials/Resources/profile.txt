@@ -1,0 +1,10 @@
+func profiles() throws -> (CPPSProfile, CPPSProfile) {
+    let reference = try CPPSProfile.murtonRecipePraat7(
+        sourceSampleRate: 16_000, declaredInputBandwidthHz: 8_000, inputPrecision: .float64)
+    let settings = reference.settings
+    let alternative = try CPPSConfiguration(
+        timeWindowSeconds: 0.020, quefrencyWindowSeconds: settings.quefrencyWindowSeconds,
+        subtractTrendBeforeSmoothing: settings.subtractTrendBeforeSmoothing,
+        pitchTolerance: settings.pitchTolerance, prominence: settings.prominence)
+    return (reference, CPPSProfile(cepstrogram: reference.cepstrogram, settings: alternative))
+}

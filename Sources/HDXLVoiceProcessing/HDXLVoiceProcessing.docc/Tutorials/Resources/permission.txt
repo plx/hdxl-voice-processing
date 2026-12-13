@@ -1,0 +1,10 @@
+private static func requestAccess() async -> MicrophoneAuthorization {
+    if SystemMicrophoneAuthorization().microphoneAuthorization() == .undetermined {
+        #if os(iOS)
+            _ = await AVAudioApplication.requestRecordPermission()
+        #else
+            _ = await AVCaptureDevice.requestAccess(for: .audio)
+        #endif
+    }
+    return SystemMicrophoneAuthorization().microphoneAuthorization()
+}

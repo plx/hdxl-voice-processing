@@ -1,0 +1,75 @@
+@Tutorial(time: 10) {
+    @Intro(title: "Let a personal target withhold feedback") {
+        Open Target lab in [Voice Workbench](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/README.md), choose a set of preferred examples and run the synthetic lesson. Follow [TargetLesson.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/TargetLesson.swift) with the stepper. Every label, time and acoustic summary in this exercise is fabricated. Never apply these preferences to a person.
+    }
+
+    @Section(title: "Fit before testing the rule") {
+        @ContentAndMedia {
+            The lesson uses a checked profile and independent synthetic examples. The app verifies the bundled digests before opening them. A real integration must retain the exact eligible task, acquisition context, measurement recipe and evidence behind activation.
+        }
+
+        @Steps {
+            @Step {
+                Fit using the training recordings, then inspect the held-out recordings and later sessions separately. Only an accepted candidate produces an activated model. Invert the preferred examples to see why even the direction of a personal preference must come from the person’s evidence.
+
+                @Code(name: "TargetLesson.swift", file: "candidate.txt")
+            }
+            @Step {
+                Give the policy a monotonic clock. The exercise advances a virtual clock. The initial state has no evidence. Read the warmup, two-observation minimum and persistence windows as settings for this exercise. A single frame cannot stand in for the required whole-take statistic.
+
+                @Code(name: "TargetLesson.swift", file: "clock.txt")
+            }
+        }
+    }
+
+    @Section(title: "Explain each transition") {
+        @ContentAndMedia {
+            Use [LessonView.swift](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/VoiceWorkbench/Sources/Workbench/LessonView.swift) to inspect the state, qualified coverage and reason codes. Reproduce the [held-out evidence](https://github.com/plx/hdxl-voice-processing/blob/main/Examples/PersonalTargetWorkflow/README.md) independently of the UI.
+        }
+
+        @Steps {
+            @Step {
+                Advance through matching observations and then observations outside the preferred range. The policy consumes a take, its analysis and the time the source ended. Compare the visible state before and after persistence is satisfied. Continue through the silence tag and the incompatible preview. Neither should receive a positive judgment.
+
+                @Code(name: "TargetLesson.swift", file: "feedback.txt")
+            }
+            @Step {
+                Advance to the lost interval. Record the actual source span as a gap. It interrupts continuity and remains separate from deliberately excluded samples. Do not fabricate a low reading or carry a prior match through the gap.
+
+                @Code(name: "TargetLesson.swift", file: "gap.txt")
+            }
+            @Step {
+                Advance beyond the freshness deadline. Poll even in the absence of a fresh update. Inspect the stale reason, then finish the policy and its deliveries. Start over with compatible evidence after a session change.
+
+                @Code(name: "TargetLesson.swift", file: "stale.txt")
+            }
+            @Step {
+                Use words, symbols and explanations alongside color. Display qualified coverage and missing values. In a real application, make feedback optional, show the basis for its direction and let people remove their data. A high CPPS measurement alone says nothing about a person’s preferences or health.
+
+                @Code(name: "LessonView.swift", file: "reasons.txt")
+            }
+        }
+    }
+
+    @Assessments {
+        @MultipleChoice {
+            Should a live preview receive the same feedback as a validated whole-take result with a similar number?
+
+            @Choice(isCorrect: false) {
+                Yes, if both round to the same dB value.
+
+                @Justification {
+                    A display rounding rule cannot establish equivalent conditioning, aggregation, support or evidence.
+                }
+            }
+
+            @Choice(isCorrect: true) {
+                Withhold feedback until the task, profile and evidence match.
+
+                @Justification {
+                    Only compatible, fresh, sufficiently supported evidence can be used by the activated policy.
+                }
+            }
+        }
+    }
+}

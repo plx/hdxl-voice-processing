@@ -1,0 +1,8 @@
+let pcm = examplePCM()
+let source = try interval(for: pcm)
+let (reference, alternative) = try profiles()
+let (summary, frames) = try measure(pcm, source: source, profile: reference)
+if let first = frames.first {
+    print("First CPPS", try readout(first))
+}
+print("Available frames", summary.availableFrameCount, "of", summary.frameCount)

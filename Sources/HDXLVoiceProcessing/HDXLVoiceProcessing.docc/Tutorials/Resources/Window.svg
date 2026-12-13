@@ -1,0 +1,22 @@
+<svg id="window" xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" role="img" aria-labelledby="title">
+  <title id="title">A short window sits inside a longer sequence of samples</title>
+  <defs>
+    <pattern id="grid" x="60" y="30" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M 80 0 H 0 V 80" fill="none" stroke="#466576" stroke-width="2"/>
+    </pattern>
+    <path id="period" d="M 0 190 C 8 190 8 88 18 88 S 29 207 40 190 S 51 129 61 213 S 73 252 80 190"
+          stroke-width="6" stroke-linecap="round" stroke="currentColor" fill="none"/>
+  </defs>
+  <rect width="760" height="380" rx="32" fill="#102e40"/>
+  <rect x="60" y="30" width="640" height="320" fill="url(#grid)"/>
+  <path d="M 41 190 H 719" stroke="#93a8bd" stroke-width="2"/>
+  <rect x="300" y="50" width="160" height="280" rx="6" fill="#154c5b" stroke="#ffca69" stroke-width="3"/>
+  <g color="#91d8ee">
+    <use href="#period" x="60"/><use href="#period" x="140"/><use href="#period" x="220"/>
+    <use href="#period" x="460"/><use href="#period" x="540"/><use href="#period" x="620"/>
+  </g>
+  <g color="#ffda82">
+    <use href="#period" x="300"/><use href="#period" x="380"/>
+    <path d="M 312 305 H 448 M 312 296 V 314 M 448 296 V 314" stroke="currentColor" stroke-width="4"/>
+  </g>
+</svg>

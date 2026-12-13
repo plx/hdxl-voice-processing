@@ -1,0 +1,14 @@
+let name = scenario == .separated ? "separated" : "inverted"
+guard fixture.syntheticOnly, fixture.schemaVersion == 1,
+    let example = fixture.cases.first(where: { $0.name == name }), example.activated
+else { throw ExampleError.invalidInput }
+self.scenario = scenario
+profile = evidence.profile
+inputs = try PreparedInputs(rows: example.rows, evidence: evidence)
+evaluation = try inputs.evaluate(inputs.fit())
+guard let accepted = evaluation.activated else { throw ExampleError.verificationFailed }
+model = accepted
+settings = try PersonalTargetFeedbackConfiguration(
+    warmupSeconds: 0.2, entryPersistenceSeconds: 0.4,
+    exitPersistenceSeconds: 0.4, minimumObservations: 2, cooldownSeconds: 0)
+steps = try Self.simulate(accepted, profile: profile, settings: settings)

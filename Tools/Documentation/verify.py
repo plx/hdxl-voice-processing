@@ -1,0 +1,161 @@
+"""Check the shipped DocC content offline, against the same checkout as the public graphs."""
+from pathlib import Path
+import re
+import textwrap
+from urllib.parse import unquote, urlsplit
+
+from ProfileDossier import report
+from ProfileDossier.report import ROOT, MODULE, file, read_object, require
+
+MODULES = (MODULE, MODULE + "Audio", MODULE + "Visualization")
+CATALOG = report.SOURCES / f"{MODULE}.docc"
+ARTICLES = ("SamplesAndLevels", "FrequencyAndProminence", "PeriodicityAndCycles", "ResonancesAndHarmonics")
+LESSONS = {
+    "OfflinePCM": "signal offline outcome run-offline short-input",
+    "ChangeSmoothing": "profile compare-profiles",
+    "InspectStages": "spectrum freeze view",
+    "CompareTakes": "take publish compare",
+    "ForegroundCapture": "permission owner intent activation live-profile start events finish",
+    "PersonalFeedback": "candidate clock feedback gap stale reasons",
+}
+BLOB = "https://github.com/plx/hdxl-voice-processing/blob/main/"
+
+
+def catalog(graph):
+    """Use the register's names, native output units and evidence, plus the compiler's source locations."""
+    rows = report.read(report.REGISTRY)["families"]
+    recipes = report.read(report.NATIVE)["recipes"]
+    sources = {symbol["pathComponents"][0]: unquote(urlsplit(symbol["location"]["uri"]).path)
+               for symbol in graph["symbols"] if len(symbol["pathComponents"]) == 1 and "location" in symbol}
+    sections = {}
+    for name in ARTICLES:
+        for section in (CATALOG / f"{name}.md").read_text().split("\n## ")[1:]:
+            heading, _, body = section.partition("\n")
+            require(heading not in sections, f"duplicate catalog entry {heading}")
+            sections[heading] = body
+    require(set(sections) == {r["name"] for r in rows.values()}, "catalog and register disagree")
+    for key, row in rows.items():
+        body = sections[row["name"]]
+        symbol = re.search(r"``(\w+)``", body)
+        require(symbol and symbol[1] in sources, f"missing public implementation for {key}")
+        source = Path(sources[symbol[1]]).relative_to(ROOT).as_posix()
+        links = {"Profiles": f"Documentation/Profiles/README.md#{key}", "Source": source,
+                 "Method": row["guide"], "Tests": row["check"], "Evidence": row["evidence"],
+                 f"`{row['benchmark']}`": report.BENCHMARKS if key == "schedule" else report.CATALOG}
+        for label, target in links.items():
+            require(f"[{label}]({BLOB}{target})" in body, f"stale {label} for {key}")
+        names = row["variants"]
+        outputs = []
+        for kind in row["kinds"]:
+            units = {unit for name in names for unit in recipes[f"{key}.{name}"]["outputs"].get(kind, [])}
+            outputs.append(f"`{kind}` ({report.codes(sorted(units))})")
+        expected = [f"**Registered recipes** {report.codes(names)}."]
+        if outputs:
+            expected.insert(0, f"**Recorded scalars** {', '.join(outputs)}.")
+        require([line for line in body.splitlines() if line.startswith(("**Registered", "**Recorded"))]
+                == expected, f"stale recipes or units for {key}")
+
+
+def listing(ref, name):
+    """A listing is a verbatim, dedented range of the compiled file named by the reader's step."""
+    filename = ref["fileName"]
+    host = filename in {"Monitor.swift", "Recipes.swift", "AudioPolicy.swift", "TargetLesson.swift", "LessonView.swift"}
+    require(host or filename in {"Comparison.swift", "Inspection.swift", "Offline.swift"}, f"unknown file {filename}")
+    folder = "VoiceWorkbench/Sources/Workbench" if host else "VoiceGuide/Sources/VoiceGuide"
+    source = file(f"Examples/{folder}/{filename}").read_text()
+    code = "\n".join(ref["content"])
+    require(ref["type"] == "file" and ref["syntax"] == "swift" and code.strip(), f"invalid listing {name}")
+    if host:
+        lines = source.splitlines()
+        length = len(ref["content"])
+        matches = any(textwrap.dedent("\n".join(lines[i:i + length])) == code
+                      for i in range(len(lines) - length + 1))
+    else:
+        blocks = re.findall(rf"^ *// guide: {re.escape(name)}\n(.*?)^ *// end-guide$", source, re.M | re.S)
+        matches = len(blocks) == 1 and textwrap.dedent(blocks[0]).rstrip("\n") == code
+    require(matches, f"{name}.txt differs from {filename}")
+
+
+def tutorial(data):
+    overview = read_object(data / "tutorials/voiceguide.json")
+    require(overview["kind"] == "overview", "missing tutorial overview")
+    chapters = [c for group in overview["sections"] if group["kind"] == "volume" for c in group["chapters"]]
+    lessons = [link.split("/")[-1] for chapter in chapters for link in chapter["tutorials"]]
+    require(lessons == list(LESSONS), "unexpected tutorial order or missing lesson")
+    for chapter in chapters:
+        image = overview["references"][chapter["image"]]
+        require(image["alt"] and image["variants"], "missing chapter image or description")
+        for variant in image["variants"]:
+            require((data.parent / variant["url"].lstrip("/")).is_file(), "missing chapter illustration")
+    for lesson in lessons:
+        path = data / "tutorials" / MODULE.lower() / f"{lesson.lower()}.json"
+        page = read_object(path)
+        require(page["kind"] == "project", f"wrong page for {lesson}")
+        steps = [step["code"] for group in page["sections"] if group["kind"] == "tasks"
+                 for task in group["tasks"] for step in task["stepsSection"]]
+        require(steps == [f"{name}.txt" for name in LESSONS[lesson].split()], f"wrong listings in {lesson}")
+        for key in steps:
+            listing(page["references"][key], Path(key).stem)
+        questions = [question for group in page["sections"] if group["kind"] == "assessments"
+                     for question in group["assessments"]]
+        require(questions and all(len(q["choices"]) > 1 and sum(c["isCorrect"] is True for c in q["choices"]) == 1
+                                  for q in questions), f"missing or ambiguous assessment in {lesson}")
+    # DocC chapter headings are navigation targets without standalone render nodes.
+    return {"/tutorials/voiceguide/" + c["name"].lower().replace(" ", "-") for c in chapters}
+
+
+def link(url, targets):
+    if url.startswith("/"):
+        require(url in targets, f"missing DocC destination {url}")
+        return
+    parsed = urlsplit(url)
+    require(parsed.scheme == "https" and parsed.hostname, f"invalid link {url}")
+    if url.startswith(BLOB):
+        path = file(url[len(BLOB):].split("#")[0])
+        if anchor := parsed.fragment:
+            content = path.read_text()
+            headings = re.findall(r"^#+ (.+)$", content, re.M)
+            require(f'<a id="{anchor}"></a>' in content or anchor in
+                    {s.lower().replace(" ", "-") for s in headings}, f"missing repository anchor {anchor}")
+
+
+def archive(root, expected):
+    data = root / "data"
+    require((root / "index.html").stat().st_size > 0, "empty archive")
+    landing = read_object(data / "documentation.json")
+    products = [url.split("/")[-1] for group in landing["topicSections"] for url in group["identifiers"]]
+    require(sorted(products) == sorted((*MODULES, "VoiceGuide")), "missing or unexpected landing page")
+    targets = tutorial(data)
+    links, symbols = set(), set()
+    for path in data.rglob("*.json"):
+        page = read_object(path)
+        route = "/" + path.relative_to(data).with_suffix("").as_posix()
+        targets.add(route)
+        if identifier := page["metadata"].get("externalID"):
+            symbols.add(identifier)
+        for section in page["sections"]:
+            for item in [section, *section.get("tasks", [])]:
+                if "anchor" in item:
+                    targets.add(route + "#" + item["anchor"])
+        for ref in page["references"].values():
+            if ref["type"] in ("topic", "link", "section"):
+                links.add(ref["url"])
+            elif ref["type"] == "unresolvable":
+                # Synthesized protocol relationships for system modules have no local archive.
+                require(ref["title"].startswith(("Swift.", "SwiftUICore.", "Observation.", "_Concurrency.")),
+                        f"unresolved reference {ref['title']}")
+    require(expected and expected <= symbols, f"{len(expected - symbols)} missing public symbols")
+    for name in (*ARTICLES, "ReadingMeasurements"):
+        route = f"/documentation/{MODULE}/{name}".lower()
+        require(route in links and route in targets, f"missing guide article {name}")
+    for url in sorted(links):
+        link(url, targets)
+
+
+def sample(output):
+    lines = output.splitlines()
+    messages = ["Available frames 71 of 71", "Short input Unavailable (insufficientData)",
+                'Comparison withheld ["unreportedConditions"]',
+                "Passed offline, unavailable, profiles, spectrum, cepstrum and replay"]
+    require(all(lines.count(line) == 1 for line in messages) and lines[-1] == messages[-1],
+            "incomplete VoiceGuide run")

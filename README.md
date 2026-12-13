@@ -4,6 +4,10 @@ A Swift package for reproducible acoustic voice measurements on macOS 27 and
 iOS 27. Analyze PCM directly or use the native audio adapters and optional
 visualizations. Physical capture validation remains pending.
 
+Follow the [developer guide](Documentation/DeveloperGuide.md) to build the
+three DocC catalogs and work through six tutorials. The standalone
+[VoiceGuide example](Examples/VoiceGuide/README.md) generates its own PCM.
+
 Start with the [measurement guide](Documentation/MeasurementProfiles.md)
 to interpret values, missing data and coverage. The
 [v1 register](Documentation/Profiles/README.md) links each family to exact

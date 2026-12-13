@@ -1,0 +1,6 @@
+let (events, terminal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+let capture = CaptureLifecycle(diagnostics: diagnostics) { [weak self] event in
+    self?.receive(event)
+    if case .completed = event { terminal.finish() }
+}
+owner = capture

@@ -1,0 +1,126 @@
+"""Exercise failures in the DocC gate without invoking Swift, DocC, or network services."""
+import json
+from pathlib import Path
+import re
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from Documentation import build, verify
+
+
+class DocumentationTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+
+    def test_destination_is_local_and_fresh(self):
+        with patch.object(build, "ROOT", self.root):
+            path = build.destination(".build/Guide.doccarchive")
+            path.mkdir(parents=True)
+            for value in (".build/Guide.doccarchive", ".build/../A.doccarchive", "/tmp/A.doccarchive"):
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    build.destination(value)
+            path.rmdir()
+            path.symlink_to(self.root / "absent")
+            with self.assertRaises(ValueError):
+                build.destination(".build/Guide.doccarchive")
+            path.unlink()
+            path.parent.rmdir()
+            path.parent.symlink_to(self.root)
+            with self.assertRaises(ValueError):
+                build.destination(".build/Guide.doccarchive")
+
+    def test_rendered_listing_must_match_the_compiled_source(self):
+        resources = verify.CATALOG / "Tutorials/Resources"
+        for name, source in (("signal", "Offline.swift"), ("permission", "Monitor.swift")):
+            ref = dict(type="file", syntax="swift", fileName=source,
+                       content=(resources / f"{name}.txt").read_text().splitlines())
+            verify.listing(ref, name)
+            ref["content"][0] += " changed"
+            with self.assertRaisesRegex(ValueError, "differs"):
+                verify.listing(ref, name)
+            with self.assertRaisesRegex(ValueError, "invalid listing"):
+                verify.listing({**ref, "content": []}, name)
+
+    def test_link_requires_a_page_and_anchor(self):
+        url = verify.BLOB + "Documentation/Profiles/README.md#cpps"
+        verify.link(url, set())
+        verify.link("/lesson#here", {"/lesson#here"})
+        for missing in (url + "-unknown", verify.BLOB + "missing.md", "/lesson#gone", "relative.md"):
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                verify.link(missing, {"/lesson#here"})
+
+    def test_sample_requires_all_outcomes_and_a_complete_run(self):
+        lines = ["Available frames 71 of 71", "Short input Unavailable (insufficientData)",
+                 'Comparison withheld ["unreportedConditions"]',
+                 "Passed offline, unavailable, profiles, spectrum, cepstrum and replay"]
+        verify.sample("\n".join(lines))
+        for bad in ([], lines[:-1], lines[1:], lines + lines, lines + ["truncated"], lines[:1] + lines[2:]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                verify.sample("\n".join(bad))
+
+    def test_catalog_requires_the_registered_profiles_and_symbols(self):
+        symbols = []
+        for page in verify.ARTICLES:
+            name = f"{page}.md"
+            text = (verify.CATALOG / name).read_text()
+            (self.root / name).write_text(text)
+            for section in text.split("\n## ")[1:]:
+                api = re.search(r"``(\w+)``", section)[1]
+                source = section.split(f"[Source]({verify.BLOB}")[1].split(")")[0]
+                symbols.append(dict(pathComponents=[api], location={"uri": (verify.ROOT / source).as_uri()}))
+        with patch.object(verify, "CATALOG", self.root):
+            verify.catalog({"symbols": symbols})
+            with self.assertRaisesRegex(ValueError, "implementation"):
+                verify.catalog({"symbols": symbols[1:]})
+            path = self.root / "FrequencyAndProminence.md"
+            text = path.read_text()
+            for field in ("Registered recipes", "Recorded scalars", "[Evidence]", "[Tests]", "[Source]"):
+                path.write_text(text.replace(field, "changed", 1))
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    verify.catalog({"symbols": symbols})
+
+    def test_missing_archive_content(self):
+        data = self.root / "data"
+        data.mkdir()
+        (self.root / "index.html").write_text("DocC")
+        landing = data / "documentation.json"
+        with self.assertRaises(OSError):
+            verify.archive(self.root, {"public"})
+        page = {"topicSections": [{"identifiers": list(verify.MODULES)}],
+                "metadata": {}, "sections": [], "references": {}}
+        landing.write_text(json.dumps(page))
+        with self.assertRaisesRegex(ValueError, "landing page"):
+            verify.archive(self.root, {"public"})
+        page["topicSections"][0]["identifiers"].append("VoiceGuide")
+        landing.write_text(json.dumps(page))
+        with patch.object(verify, "tutorial", return_value=set()):
+            with self.assertRaisesRegex(ValueError, "missing public symbols"):
+                verify.archive(self.root, {"public"})
+            with self.assertRaisesRegex(ValueError, "missing public symbols"):
+                verify.archive(self.root, set())
+
+    def test_missing_or_misordered_tutorial(self):
+        folder = self.root / "tutorials"
+        folder.mkdir()
+        path = folder / "voiceguide.json"
+        for lessons in ([], list(reversed(verify.LESSONS))):
+            path.write_text(json.dumps({"kind": "overview", "sections": [
+                {"kind": "volume", "chapters": [{"tutorials": lessons}]}]}))
+            with self.assertRaisesRegex(ValueError, "missing lesson"):
+                verify.tutorial(self.root)
+
+    def test_empty_graph_and_docc_diagnostics_fail_the_build(self):
+        for symbols, fragment in (([], "empty"), ([{"identifier": {"precise": "member"}}], "diagnostics")):
+            module = verify.MODULES[1]
+            work = self.root / fragment
+            work.mkdir()
+            (self.root / f"{module}.symbols.json").write_text(json.dumps(
+                {"module": {"name": module}, "symbols": symbols}))
+            (work / f"{module}.json").write_text(json.dumps({"diagnostics": [{"severity": "warning"}]}))
+            with patch.object(build, "invoke"), self.assertRaisesRegex(ValueError, fragment):
+                build.convert(module, self.root, work)

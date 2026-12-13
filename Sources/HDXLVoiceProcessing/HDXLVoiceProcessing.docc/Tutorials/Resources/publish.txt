@@ -1,0 +1,12 @@
+@MainActor
+func publish(_ take: Take, in lane: ReplayLane) async throws {
+    let request = try lane.begin(take.recipe)
+    do {
+        let track = try await take.analyze(request)
+        try Task.checkCancellation()
+        guard try lane.publish(track) else { throw CancellationError() }
+    } catch {
+        lane.cancel(request)
+        throw error
+    }
+}

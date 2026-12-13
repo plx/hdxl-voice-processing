@@ -1,0 +1,8 @@
+if index == 6 {
+    steps.append(
+        Step(
+            title: "Lost interval",
+            result: try policy.recordGap(
+                source, sourceEndHostNanoseconds: end)))
+    continue
+}

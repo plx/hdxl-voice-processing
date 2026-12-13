@@ -1,0 +1,14 @@
+func activateInput() async throws -> IOSCaptureHostLease? {
+    guard active && inputReserved else { throw CancellationError() }
+    #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .measurement, options: [])
+        attemptedActivation = true
+        guard try await session.activate() else {
+            throw CaptureIntegrationError.inputUnavailable
+        }
+        return IOSCaptureHostLease(activity: .active)
+    #else
+        return nil
+    #endif
+}

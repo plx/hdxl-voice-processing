@@ -8,6 +8,15 @@ must be changed deliberately together with their provenance records. The runner
 OS image itself is maintained by GitHub, so its exact image/build is recorded on
 every run rather than presented as immutable.
 
+The debug job also runs `python3 Tools/Documentation/build.py` from the
+root. This builds a fresh local DocC archive, checks the three public
+symbol graphs, recipe links, tutorial excerpts and destinations, and
+runs VoiceGuide. It checks repository links in the checkout. External
+method and paper sites require separate review. The
+[iOS host job](../.github/workflows/ios-capture-host.yml) builds and
+tests VoiceWorkbench, the source for the capture and feedback excerpts.
+See the [developer guide](DeveloperGuide.md) for both commands.
+
 The hosted label currently has preview status. GitHub documents its macOS 27 host
 in the [runner announcement](https://github.com/actions/runner-images/issues/14404)
 and the installed Xcode paths in the
