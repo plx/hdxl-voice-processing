@@ -1,12 +1,14 @@
 # HDXLVoiceProcessing
 
-A Swift package under development for reproducible acoustic voice measurements
-on macOS 27 and iOS 27. It will provide PCM analysis, native audio adapters, and
-optional visualizations. Deterministic PCM framing, windows, Fourier transforms, spectrum conversions, profile-specific conditioning, digital levels with K-weighted energy, and power-cepstral pipelines are implemented;
-voice-measurement algorithms and native capture adapters are being brought up
-through the roadmap; physical capture validation remains pending.
-Measurements will retain units, validity, timing,
-and numerical-profile identity; they are not universal voice-quality or health scores.
+A Swift package for reproducible acoustic voice measurements on macOS 27 and
+iOS 27. Analyze PCM directly or use the native audio adapters and optional
+visualizations. Physical capture validation remains pending.
+
+Start with the [measurement guide](Documentation/MeasurementProfiles.md)
+to interpret values, missing data and coverage. The
+[v1 register](Documentation/Profiles/README.md) links each family to exact
+settings, units, sample timing, numerical tests and known discrepancies.
+Acoustic measurements alone cannot establish vocal health or pleasantness.
 
 Requires Xcode 27.0 / Swift 6.4, using Swift 6 language mode.
 

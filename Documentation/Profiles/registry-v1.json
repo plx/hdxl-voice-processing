@@ -1,0 +1,973 @@
+{
+  "schemaVersion": 1,
+  "contractOnly": [
+    "calibratedSPL",
+    "spectralKurtosis",
+    "spectralSkewness"
+  ],
+  "scheduleRegistration": {
+    "sourceCommit": "3db5c2f2cf5d4a08cd37ba447ff05756d1a12277",
+    "sourceSHA256": {
+      "Benchmarks/Benchmarks/ScheduleBenchmarks/ScheduleBenchmarks.swift": "ec6d8f0671368170e24abb03ba3f56cf5cc56f3d24fa5a8774022da38668ad0c",
+      "Benchmarks/Sources/ScheduleWorkload/ScheduleCase.swift": "c23311fb6357134f5ea2926782d93ad290516a8ffefe947874c5dc1b46829409",
+      "Benchmarks/Sources/ScheduleWorkload/ScheduleWorkload.swift": "8aa6a199f3a773a206eed8b25cd9ef2ddaa480bbc2594d1600354be5a14ebb09",
+      "Benchmarks/Package.swift": "dd4e768c1fd2bbbe383b172df8fa06a8ab4cd704a798062110d65e8c26a605a7"
+    },
+    "manifestSHA256": {
+      "timing": "2d61cb43ce80fc3c7dca9bf6a32ee6cd0cbca089a24e614b0de90ea3231d03ef",
+      "allocation": "027ec6f61156841db50d6d44f0d3a5852bffafd935944ad491f067cfb43b0027"
+    },
+    "runIDs": [
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.selected",
+      "Schedule.Run.full.float32.16000Hz.c1.interleaved.whole",
+      "Schedule.Run.full.float32.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c2.interleaved.preview",
+      "Schedule.Run.full.float32.48000Hz.c2.planar.preview",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview.chunk16000",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.preview.chunk7",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.selected",
+      "Schedule.Run.full.float64.16000Hz.c1.interleaved.whole",
+      "Schedule.Run.full.float64.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c2.interleaved.preview",
+      "Schedule.Run.full.float64.48000Hz.c2.planar.preview",
+      "Schedule.Run.light.float32.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float32.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float32.48000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview.chunk16000",
+      "Schedule.Run.light.float64.16000Hz.c1.interleaved.preview.chunk7",
+      "Schedule.Run.light.float64.44100Hz.c1.interleaved.preview",
+      "Schedule.Run.light.float64.48000Hz.c1.interleaved.preview"
+    ]
+  },
+  "families": {
+    "framing": {
+      "name": "Window and sample grid",
+      "claim": "Defined",
+      "guide": "Documentation/Framing.md",
+      "evidence": "Documentation/Evidence/framing.md",
+      "check": "Tests/HDXLVoiceProcessingTests/FramingTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Framing/gaussian2.json",
+      "tally": "cases",
+      "benchmark": "Kernel.windowInPlace",
+      "signposts": [
+        "FrameAssembly"
+      ],
+      "definition": "Multiply sample n by the declared rectangular, periodic or symmetric Hann/Hamming, Praat Gaussian 2 or Burg Gaussian coefficient (dimensionless). A singleton has weight one. The hop advances the start on an integer grid.",
+      "support": "Finite mono samples, declared rate and precision. Supply the physical window length, including both halves of a Gaussian. At 16 kHz the 512-sample witness spans 32 ms and its 160-sample hop spans 10 ms. A complete frame needs the last sample.",
+      "selection": "Offsets, partial tails, resets and actual acquisition intervals stay visible. Discard and emit-unavailable are distinct tail policies. A gap starts a new grid.",
+      "accuracy": "Require exact integer positions. The seven Gaussian vectors allow 5e−15 absolute error for binary64 coefficient arithmetic. Other windows have their own equation checks. A fixed rounded hop can differ from the requested duration.",
+      "types": [
+        "FramingConfiguration",
+        "WindowSpecification"
+      ],
+      "kinds": [],
+      "variants": {
+        "grid": {
+          "algorithm": "sample-grid-framing",
+          "recipeSHA256": "ed1c40d5f19d60d6056790988c93a2cf53ba294cb9d3293661b5f8b82f999039"
+        },
+        "hamming-periodic": {
+          "algorithm": "hamming-periodic",
+          "recipeSHA256": "80072b1041ada23494ee3c849f996971b31c7e05d46316aba67ac050a4c50628"
+        },
+        "hamming-symmetric": {
+          "algorithm": "hamming-symmetric",
+          "recipeSHA256": "dff4da81008da093b2890bb99f6afcf85b6ef54e03bedcc84c102a633c2f8d1c"
+        },
+        "hann-periodic": {
+          "algorithm": "hann-periodic",
+          "recipeSHA256": "e71d6c80a69e1e1cd28a6863023879271c44a49d04f06c25751a8fac79e47a90"
+        },
+        "hann-symmetric": {
+          "algorithm": "hann-symmetric",
+          "recipeSHA256": "9cc9c7c8cd543f4dba8db6062bbd78014c11340973cda8a2114db593aff96995"
+        },
+        "praat-burg-gaussian-physical": {
+          "algorithm": "praat-burg-gaussian-physical",
+          "recipeSHA256": "4d759337d4e9681a0d788c4102e71a01c32359f78cef99676f4a3fc98c9a653e"
+        },
+        "praat-gaussian-2-physical": {
+          "algorithm": "praat-gaussian-2-physical",
+          "recipeSHA256": "e2d1d5e8095ff4caf8223999c2af1b204bd734dd9c05e5616863f38e2a34f33e"
+        },
+        "rectangular": {
+          "algorithm": "rectangular",
+          "recipeSHA256": "be65b1742ef2c7f169624c0e6c462e7f441d05816684f74d6941ade4a336a5e1"
+        }
+      }
+    },
+    "fourier": {
+      "name": "Fourier transform and one-sided spectrum",
+      "claim": "Defined",
+      "guide": "Documentation/FourierTransforms.md",
+      "evidence": "Documentation/Evidence/fourier.md",
+      "check": "Tests/HDXLVoiceProcessingTests/FourierTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Fourier/oracles.json",
+      "tally": "cases",
+      "benchmark": "Kernel.fftForward",
+      "signposts": [
+        "FFT"
+      ],
+      "definition": "Use a negative-exponent unscaled forward transform and a 1/N inverse. For real one-sided energy, combine conjugate pairs once. DC and Nyquist are singletons. The window and transform length determine the power normalization. The unscaled coefficients are in input amplitude units.",
+      "support": "The transform accepts powers of two from 2 through 4,194,304 at the stated sample rate. The example uses 512 real samples at 16 kHz. One observed window suffices, with no future frames. Explicit padding changes the grid spacing.",
+      "selection": "Retain the input precision. Reject unsupported lengths, nonfinite data and inconsistent inverse endpoints. A valid zero coefficient is data.",
+      "accuracy": "The component bounds scale with input L2 norm and log₂ N for butterfly rounding, with an additional 1/N on inverse. The 192 oracle cases cover 22 lengths. The direct-sum checks and round-trip checks answer different questions.",
+      "types": [
+        "FourierConfiguration",
+        "SpectrumConfiguration"
+      ],
+      "kinds": [],
+      "variants": {
+        "fft": {
+          "algorithm": "fourier-negative-forward-inverse-over-n",
+          "recipeSHA256": "3c4f03238da6f7983e89f71a5e466662020a9085eafd44b9907657ff2b6dcecb"
+        },
+        "power": {
+          "algorithm": "one-sided-window-spectrum",
+          "recipeSHA256": "85b1c8b2e5066ae250eb3d1d2ce88d7764dc99b19ca3fb468f296a7871ac2eba"
+        }
+      }
+    },
+    "spectra": {
+      "name": "Spectrogram, rolling products and long-term spectrum",
+      "claim": "Defined",
+      "guide": "Documentation/SpectralProducts.md",
+      "evidence": "Tools/SpectralProducts/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/SpectralProductTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Reference/primitives.json",
+      "tally": "vectors",
+      "benchmark": "SpectralProducts.LTAS",
+      "signposts": [
+        "Spectrogram",
+        "LongTermSpectrum",
+        "SpectralRetention",
+        "SpectralExport"
+      ],
+      "definition": "Average one-sided linear bin power in FS² using equal-frame or newly covered sample weights. The 512-point, 16 kHz witness has 31.25 Hz bin spacing. Density divides by spacing to give FS²/Hz. Log display also needs a positive power reference.",
+      "support": "Use one complete window at a time up to the smaller of source bandwidth and Nyquist. The power-cepstrogram variant uses the separate quefrency grid and support below. History capacity controls retention, without adding estimator lookahead.",
+      "selection": "Selection is explicit. Report weight, included rows, gaps, partial columns and eviction. An empty reduction has no numeric vector. Above-band queries return unsupportedRange. Maximum and mean display columns cannot substitute for the measurement.",
+      "accuracy": "The primitive fixture anchors transform scaling. The product tests check energy conservation to 1e−12 in their analytic case. The platform comparison bounds Float32 error per bin relative to the row peak, including an underflow term.",
+      "types": [
+        "SpectralProductConfiguration",
+        "SpectrogramLayout"
+      ],
+      "kinds": [],
+      "variants": {
+        "columns": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "a46f554ecc23f6cb12693e154a1b2ed83f810e3de673de651e3eef898c70f688"
+        },
+        "duration": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "0a63c558b4941d246ed980b58553279c9ea6791fe105d13179e7a46c1b542a34"
+        },
+        "frames": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "ccdb146e169c8fed92593ae54b2954c488f4525eb8e40afb95ddd8607b63717a"
+        }
+      }
+    },
+    "shape": {
+      "name": "Spectral shape",
+      "claim": "Defined",
+      "guide": "Documentation/SpectralShape.md",
+      "evidence": "Documentation/Evidence/algorithm-equivalence.md",
+      "check": "Tests/HDXLVoiceProcessingTests/SpectralShapeTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/SpectralShapeTests.swift",
+      "tally": null,
+      "benchmark": "SpectralShape.SharedFrame",
+      "signposts": [
+        "SpectralShape"
+      ],
+      "definition": "Centroid and spread are the weighted mean and population deviation of frequency. Flatness compares geometric and arithmetic means. Roll-off locates cumulative mass. The band ratio uses 10 log₁₀ of a linear power quotient with cell overlap. Fit slope in dB against Hz or log₂ Hz.",
+      "support": "One complete frame or a nonempty long-term spectrum. Use power or bin RMS weights and the declared DC, fit band, regression weight, relative floor and 0.85 roll-off settings. The examples require three fit bins and inherit their upstream grid and timing.",
+      "selection": "Keep zero spread for a single line distinct from absent mass. Missing band support, zero denominators and degenerate fits can invalidate individual outputs. A configured floor affects log operations. Do not extrapolate to missing bandwidth.",
+      "accuracy": "Analytic lines, fractional band cells and known slopes check the definitions. The cross-platform Float32 limits include 0.001 dB/octave for the slope and 0.05 dB for the ratio because small power errors propagate through logs. Roll-off and status must match exactly.",
+      "types": [
+        "SpectralShapeProfile"
+      ],
+      "kinds": [
+        "spectralBandEnergyRatio",
+        "spectralCentroid",
+        "spectralFlatness",
+        "spectralRollOff",
+        "spectralSlope",
+        "spectralSpread"
+      ],
+      "variants": {
+        "frame": {
+          "algorithm": "spectral-shape-frame-power",
+          "recipeSHA256": "35d3004cd22cad6f61b463998faf54e3b6b40c38642b54d42a4fc149ede59a8f"
+        },
+        "longTermSpectrum": {
+          "algorithm": "spectral-shape-longTermSpectrum-binRMSMagnitude",
+          "recipeSHA256": "9d6236dd40ba2dfd621d85bb898ca27970a5bc28481e93b7adcc5356d2f83731"
+        }
+      }
+    },
+    "conditioning": {
+      "name": "Resampling and pre-emphasis",
+      "claim": "Limited",
+      "guide": "Documentation/Conditioning.md",
+      "evidence": "Documentation/Evidence/conditioning.md",
+      "check": "Tests/HDXLVoiceProcessingTests/ConditioningReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Conditioning/praat.json",
+      "tally": "cases",
+      "benchmark": "Kernel.resample",
+      "signposts": [
+        "Resample",
+        "PreEmphasis"
+      ],
+      "definition": "Convert the source grid without peak normalization. The interval path uses Praat-style interpolation. Preview uses a Blackman polyphase FIR. Optional pre-emphasis subtracts the preceding unfiltered resampled sample scaled by exp(−2π f / rate).",
+      "support": "Declare finite mono precision, source and target rates and available bandwidth. The 16 to 10 kHz witnesses require 5 kHz input bandwidth. Full-interval output depends on the entire region. Preview exposes FIR lookahead and preceding-sample support.",
+      "selection": "Carry boundary extension and actual source timing into downstream validity. Reject insufficient bandwidth or incompatible clocks. Distinct filter methods and gain policies must keep separate identities.",
+      "accuracy": "The 184-case comparison uses Praat 7.0.02 resampling with an independent raw gain equation. Maximum budget fractions were 0.017529 Float and 0.021067 Double. Long cases use selected positions. Preview is checked against direct convolution. Praat menu peak scaling is excluded.",
+      "types": [
+        "ConditioningConfiguration"
+      ],
+      "kinds": [],
+      "variants": {
+        "interval": {
+          "algorithm": "praat7-whole-interval-conditioning",
+          "recipeSHA256": "7abaa3f8dd82c56c2c7bf86e5029268ebc0e97d38fb7ad000cef96b1cb26c805"
+        },
+        "preview": {
+          "algorithm": "blackman-polyphase-preview-conditioning",
+          "recipeSHA256": "2432e885d2fba48d80ff16b181364c66ff3474a2d2375e378ea6e73f1cbbaa1e"
+        }
+      }
+    },
+    "levels": {
+      "name": "Digital levels and K-weighted energy",
+      "claim": "Defined",
+      "guide": "Documentation/DigitalLevels.md",
+      "evidence": "Documentation/Evidence/levels.md",
+      "check": "Tests/HDXLVoiceProcessingTests/LevelReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Levels/k-weighting.json",
+      "tally": "cases",
+      "benchmark": "Level.Analyze",
+      "signposts": [
+        "LevelEnergy",
+        "KWeighting"
+      ],
+      "definition": "From rectangular windows compute mean square, its square root, peak absolute amplitude, peak/RMS, 20 log₁₀ RMS relative to unit peak and the fraction at or beyond unit magnitude. The optional BS.1770-5 filter precedes weighted mean square.",
+      "support": "Use finite selected mono PCM at the declared rate and full-scale convention. One complete window suffices for direct levels. The weighted example uses a 400-sample window, 160-sample hop and 480-sample warm-up at 16 kHz. On a fresh grid its first complete eligible weighted window covers [480, 880). The causal filter has history and frequency-dependent phase delay.",
+      "selection": "Silence has zero RMS. Its scalar dBFS result is unavailable. Clipping can accompany a finite estimate. A disabled weighted channel yields inapplicableTask when requested as a scalar. Reset filter history on gaps. No microphone calibration is inferred.",
+      "accuracy": "Closed-form vectors check raw energy. The 240 weighted cases span ten rates. Independent high-precision filtering bounds coefficient error at 2e−12 and normalized mean square at 2e−9. Largest observed mean-square error was 5.4576e−12. These are digital quantities.",
+      "types": [
+        "LevelConfiguration"
+      ],
+      "kinds": [
+        "clippingFraction",
+        "crestFactor",
+        "kWeightedEnergy",
+        "levelDBFS",
+        "meanSquare",
+        "peakAmplitude",
+        "rms"
+      ],
+      "variants": {
+        "direct": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "03fe7b868788c416981f85b566f393a8bf5b902c01cbe117f7b2a4d548c1d801"
+        },
+        "example": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "5ed7fc9e15c8997f5571869ae4e8a045c9c61ef733a7d57cf8288698ba231dac"
+        },
+        "weighted": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "84587e12d4b909e1e20e89b3c960a8a277dd76c6bfc8985328470bcc95b427c8"
+        }
+      }
+    },
+    "selection": {
+      "name": "Annotation and population masks",
+      "claim": "Defined",
+      "guide": "Documentation/Masks.md",
+      "evidence": "Documentation/Evidence/masks.md",
+      "check": "Tests/HDXLVoiceProcessingTests/MaskTimelineTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/MaskTimelineTests.swift",
+      "tally": null,
+      "benchmark": "Mask.Run",
+      "signposts": [
+        "MaskIntervals",
+        "MaskResolution",
+        "MaskRouting"
+      ],
+      "definition": "Resolve sample intervals using explicit selection sources and all/any combination. Within a source, rejection takes precedence over positive votes. Independent tags can veto selection.",
+      "support": "Use the same acquisition epoch, sample rate and half-open source interval as the consumer. Retain source identities, model version where applicable, and effective delay. The resolver adds no audio classifier.",
+      "selection": "Missing acquisition is always ineligible. No selected sources means all acquired samples subject to vetoes. With a selected source, absent votes cannot establish inclusion. Count excluded, missing and eligible support separately.",
+      "accuracy": "Hand-worked overlaps and boundary tests require exact integer counts and decisions. Different masks define different populations. A selected mean can rise simply because quiet or unvoiced material was removed.",
+      "types": [
+        "MaskProvenance"
+      ],
+      "kinds": [],
+      "variants": {
+        "annotation": {
+          "algorithm": "example-annotation",
+          "recipeSHA256": "09f66be57011e071e37b72e7ea9384241194d02c709ddd8a2c2b39bb841be64a"
+        }
+      }
+    },
+    "energy": {
+      "name": "Energy eligibility",
+      "claim": "Defined",
+      "guide": "Documentation/Masks.md",
+      "evidence": "Documentation/Evidence/masks.md",
+      "check": "Tests/HDXLVoiceProcessingTests/EnergyEligibilityTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/EnergyEligibilityTests.swift",
+      "tally": null,
+      "benchmark": "Mask.Run",
+      "signposts": [
+        "EnergyEligibility"
+      ],
+      "definition": "Use the rectangular RMS level relative to unit peak. The example turns on after two windows at or above −40 dBFS and off after three strictly below −45 dBFS.",
+      "support": "One disjoint 160-sample window at 16 kHz gives a 10 ms decision delay. Confirmation needs consecutive qualifying windows. The detector is causal and operates on the selected mono channel.",
+      "selection": "Start ineligible and change state on the confirming window. A partial tail is insufficient. No retroactive selection. A loud noise can pass the level gate without being speech or voiced.",
+      "accuracy": "Threshold equality, interrupted runs, precision, gaps and resets are discrete tests. Exact decisions protect the population denominator. The two thresholds are engineering settings for this example.",
+      "types": [
+        "EnergyEligibilityConfiguration"
+      ],
+      "kinds": [],
+      "variants": {
+        "gate": {
+          "algorithm": "absolute-rms-eligibility-confirmed-windows",
+          "recipeSHA256": "0eaaa59d46aec73e8740f1d4103e7b27c1e475490d7bd11addc746f118e9386e"
+        }
+      }
+    },
+    "activity": {
+      "name": "Temporal flatness activity",
+      "claim": "Limited",
+      "guide": "Documentation/Masks.md",
+      "evidence": "Documentation/Evidence/masks.md",
+      "check": "Tests/HDXLVoiceProcessingTests/LTSFReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Masks/manifest.json",
+      "tally": "cases",
+      "benchmark": "Mask.Run",
+      "signposts": [
+        "SpeechActivity"
+      ],
+      "definition": "Compare temporal spectral flatness to a strict threshold, optionally combined with relative intensity and short-interval cleanup. The example uses −10 for flatness and −35 dB for relative intensity.",
+      "support": "Supply a complete finite interval with the required band. The 16 kHz example requests 70–6000 Hz, a 10 ms hop, a 20 ms physical Hann window and 100/300 ms history. The centered grid and global maximum require finalization.",
+      "selection": "Use the effective bin bounds and rounded source boundaries. Unsupported short or degenerate grids and reference failures stay separate. Activity alone cannot supply the external voice-only label.",
+      "accuracy": "The 35 supported Praat 7.0.02 cases require exact source boundaries. Flatness allows 1e−8 absolute plus 1e−10 relative error for its log operations. Maximum observed budget use was 0.009483. Three pinned negative probes remain characterization only.",
+      "types": [
+        "LTSFConfiguration"
+      ],
+      "kinds": [],
+      "variants": {
+        "flatness": {
+          "algorithm": "praat-7.0.02-ltsf-supported-domain",
+          "recipeSHA256": "62e1249ffcf08a7bed887be9b80020fb99d5d660be765b8cee0be2538d893e7d"
+        }
+      }
+    },
+    "cepstrum": {
+      "name": "Power cepstrum and cepstrogram",
+      "claim": "Reference",
+      "guide": "Documentation/Cepstrum.md",
+      "evidence": "Documentation/Evidence/cepstrum.md",
+      "check": "Tests/HDXLVoiceProcessingTests/CepstrumReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Cepstrum/manifest.json",
+      "tally": "cases",
+      "benchmark": "Cepstrum.Run",
+      "signposts": [
+        "Cepstrum",
+        "FFT"
+      ],
+      "definition": "Remove the frame mean, apply Gaussian 2 and transform. Form natural log spectral power and square the rate-scaled inverse to obtain power in s⁻² on the quefrency axis. Preserve the signed stage separately.",
+      "support": "With a 60 Hz construction floor the example uses 1,000 samples at 10 kHz, a 1,024-point FFT and 513 output bins. Require 5 kHz bandwidth. PCM recipes add 50 Hz pre-emphasis and 2 ms steps. Preview and whole conditioning have different support.",
+      "selection": "Retain undefined bins, partial prefixes and true timing. Zero input can have zero Nyquist power and undefined downstream values. An unobserved suffix contributes no energy estimate.",
+      "accuracy": "Praat 7.0.02 and decomposed operations cover 197 selected frames. The 2,898 native stage comparisons used at most 0.521791 of budget with no availability mismatch. Propagate signed error through squaring. The fixture retains 7,182 undefined bins. The reference scope excludes preview filtering.",
+      "types": [
+        "CepstrogramConfiguration",
+        "PowerCepstrumConfiguration",
+        "SpectralProductConfiguration"
+      ],
+      "kinds": [],
+      "variants": {
+        "columns": {
+          "algorithm": "finite-fir-preview-cepstrogram",
+          "recipeSHA256": "2b225c37d04fb391bac163633c76c10e0130967210cbe2d6d4028d9e0a0c9738"
+        },
+        "frame": {
+          "algorithm": "praat-7.0.02-power-cepstrum",
+          "recipeSHA256": "4fd5c877bc710e08d5f15c85c6de27390453a2ed52748e4856c45c7ccc28d4ee"
+        },
+        "interval": {
+          "algorithm": "praat-7.0.02-cepstrogram",
+          "recipeSHA256": "57e438f0a91f1b62347cdb0864f31fa649e4125ccec8d5dfc08d99fcb6fc49ac"
+        },
+        "preview": {
+          "algorithm": "finite-fir-preview-cepstrogram",
+          "recipeSHA256": "ad3ffee17561a3a3c83c181d8b2053d244174c5c1a56353d44a116a65cd1c2af"
+        }
+      }
+    },
+    "cpp": {
+      "name": "Cepstral peak prominence",
+      "claim": "Limited",
+      "guide": "Documentation/CPP.md",
+      "evidence": "Documentation/Evidence/cpp.md",
+      "check": "Tests/HDXLVoiceProcessingTests/CPPReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/CPP/manifest.json",
+      "tally": "cases",
+      "benchmark": "CPP.Run",
+      "signposts": [
+        "CPP"
+      ],
+      "definition": "Find a peak of 10 log₁₀(power + 1e−30) and subtract the fitted straight background at that quefrency. Compare no interpolation with parabolic interpolation, least squares with the pinned Robust variant, complete Theil–Sen and complete Siegel.",
+      "support": "One compatible power frame suffices. Require a supported pitch search and at least three fit points. The published-recipe witness searches 60–330 Hz. On its 10 kHz grid the 0.001–0 s autowindow fits bins 1–512. No extra temporal smoothing.",
+      "selection": "Require neither an F0 value nor successful voicing. Propagate the upstream status. Distinguish unsupported fit range from insufficient points. A negative dB residual is meaningful.",
+      "accuracy": "Of 216 inputs, 14 remain unavailable. The other 202 provide 1,414 comparisons. Isolated prominence tolerance is 1e−8 dB to cover numerical fitting error. The 32 randomized Theil exceptions remain visible. Complete medians have separate mathematical checks. Praat 7.0.02 Robust is a distinct estimator.",
+      "types": [
+        "CPPProfile"
+      ],
+      "kinds": [
+        "cpp"
+      ],
+      "variants": {
+        "completeTheilSen-none": {
+          "algorithm": "complete-theil-sen-cpp-praat7-peak",
+          "recipeSHA256": "731f2ab9fbdb7f2b938b9a93a237a793cc3e0dc303f0ab10c3d7a19d6abe5fd2"
+        },
+        "completeTheilSen-parabolic": {
+          "algorithm": "complete-theil-sen-cpp-praat7-peak",
+          "recipeSHA256": "b688dd46fdf3eaee745a1c57c1598a8333fb96bad2ff3d73a4a8290b3bff6c40"
+        },
+        "interval": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "f9b59a394c7fbd45b12b1fe470b22843d19dfa6d6f9bd1edaf718cceade2608a"
+        },
+        "leastSquares-none": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "231b690e4629702bad30ce730e119e3773b7a30ed2bc7348569c0e71003385db"
+        },
+        "leastSquares-parabolic": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "c3e93a7b79ec441acaf684d6a2cd90d35f1d9d68e2d3836063a57c1afd27317a"
+        },
+        "praat7002Robust-none": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "7da012fa1d38a0f21b90c69151ebeec76b2c302bdd2cb349af758bbee827a571"
+        },
+        "praat7002Robust-parabolic": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "1903494e158a5912c24522dd5a3af1c3adb491bcb794545a449de6fb5f13c2ae"
+        },
+        "preview": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "7e3d08d5169489f002bc1b6bf5541406948fe16b78b73fc48bfb472140158363"
+        },
+        "siegelRepeatedMedian-none": {
+          "algorithm": "siegel-repeated-median-cpp-praat7-peak",
+          "recipeSHA256": "dcf7f68bad094755be1107e4af8584c4fb36421f974d886de44077a7ec2b0595"
+        },
+        "siegelRepeatedMedian-parabolic": {
+          "algorithm": "siegel-repeated-median-cpp-praat7-peak",
+          "recipeSHA256": "6a7e228e5b95cffc74fa77a39ac78b0a47dd4c20520e91c66ed5d5dd9738f636"
+        }
+      }
+    },
+    "cpps": {
+      "name": "Smoothed cepstral peak prominence",
+      "claim": "Limited",
+      "guide": "Documentation/CPPS.md",
+      "evidence": "Documentation/Evidence/cpps.md",
+      "check": "Tests/HDXLVoiceProcessingTests/CPPSReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/CPPS/manifest.json",
+      "tally": "catalog",
+      "benchmark": "CPPS.Run",
+      "signposts": [
+        "CPPSSmoothing",
+        "CPPSFitting"
+      ],
+      "definition": "Smooth linear power in time and quefrency, then estimate prominence. The Murton recipe witness uses 10 ms by 1 ms smoothing, 2 ms hops, a 60–330 Hz peak search, a Robust background fit over the 0.001–0 s autowindow and no pretrend. Enabling trend subtraction changes the result and fingerprint.",
+      "support": "Start with a complete compatible cepstral grid. The 2 ms hop requires an interpolation frame 6 ms ahead in the interior. Normalize by available support at edges. Preview includes filter and delivery dependencies. Whole-interval processing waits for finish.",
+      "selection": "Keep pitch tolerance in the identity even where the pinned matrix ignores it. Never smooth across acquisition gaps. Report an incomplete terminal window separately as unavailable. This is the Praat 7.0.02 route, without historical 6.x parity.",
+      "accuracy": "18 isolated cases use 1e−8 dB fit tolerance. Of 18 PCM cases, 17 pass 12,923 final frame comparisons at 1e−4 dB with upstream conditioning, using ≤0.031161 of budget. The unmasked dropout exceeds a frame budget by 164.036032× despite a passing mean. Report it as failure.",
+      "types": [
+        "CPPSProfile"
+      ],
+      "kinds": [
+        "cpps"
+      ],
+      "variants": {
+        "interval": {
+          "algorithm": "praat-7.0.02-cpps",
+          "recipeSHA256": "c9b4e4ef36adc8c8ee190f30cd5043da90967ae3c140e5848cc4aaa7328f44e8"
+        },
+        "pretrend": {
+          "algorithm": "praat-7.0.02-cpps",
+          "recipeSHA256": "cfb3ece00f2868ebbef367e32f376b7e97b45edf4bd08ca713963c912eab18df"
+        },
+        "preview": {
+          "algorithm": "finite-fir-preview-cpps",
+          "recipeSHA256": "d7994d2bc0c96e9ba7f0a13e5f8d3e8e8e39e4b88658b04a89baa758a64c5b1d"
+        }
+      }
+    },
+    "cpps-summary": {
+      "name": "CPPS region and rolling statistics",
+      "claim": "Defined",
+      "guide": "Documentation/CPPS.md",
+      "evidence": "Documentation/Evidence/cpps.md",
+      "check": "Tests/HDXLVoiceProcessingTests/CPPSAggregationTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/CPPS/manifest.json",
+      "tally": "catalog",
+      "benchmark": "CPPS.Run",
+      "signposts": [
+        "CPPSAggregation"
+      ],
+      "definition": "An equal-frame mean and a mean of regional means weighted by original sample counts have distinct denominators. Rolling queries use an equal-frame window of 1–5 seconds. The per-frame fit has its own recipe.",
+      "support": "The strict completion mean needs every emitted frame. Start conditioning independently for each selected region. For rolling results require mask coverage through the window and arrival of all dependencies through the query.",
+      "selection": "Report eligible, selected, missing, observed and excluded support. Voice-only needs explicit external labels. Old scores expire. A missing or excluded current sample, unavailable latest frame or no valid result since re-entry suppresses the value.",
+      "accuracy": "Require exact sample unions, expiry, status and denominator decisions. Use hand-computed means and the independent PCM cases for upstream accuracy. A passing mean cannot rescue the failed unmasked dropout. Selection changes can mimic acoustic improvement.",
+      "types": [
+        "CPPSStatisticProfile"
+      ],
+      "kinds": [
+        "cpps"
+      ],
+      "variants": {
+        "allEligible": {
+          "algorithm": "cpps-allEligible-equalFrameMean",
+          "recipeSHA256": "2865e58d534c36974d6dd969ee0ada3e1fa4c29ed6ce2cec7a84eeccf5fb7dd3"
+        },
+        "customSelection": {
+          "algorithm": "cpps-customSelection-rollingFrameMean",
+          "recipeSHA256": "f6253c61e4b7fe9b8171b62cd181363d7a0ad4301afdecd9bc67a7ce36828e32"
+        },
+        "silenceExcluded": {
+          "algorithm": "cpps-silenceExcluded-regionDurationWeightedMean",
+          "recipeSHA256": "e72ab35dc8322d8b70dffe885a5a4bb42a6fba45d03ddf8e6f47145b78ee5a3c"
+        },
+        "voiceOnly": {
+          "algorithm": "cpps-voiceOnly-regionDurationWeightedMean",
+          "recipeSHA256": "8f4a7ecf4182de60ca939f0d13461b2a3eb776410e920e2204e8ba7f3a39143d"
+        }
+      }
+    },
+    "yin": {
+      "name": "YIN and continuity tracking",
+      "claim": "Limited",
+      "guide": "Documentation/YIN.md",
+      "evidence": "Documentation/Evidence/yin.md",
+      "check": "Tests/HDXLVoiceProcessingTests/YINReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/YIN/manifest.json",
+      "tally": "cases",
+      "benchmark": "YIN.Run",
+      "signposts": [
+        "Pitch",
+        "PitchTracking"
+      ],
+      "definition": "Minimize cumulative-mean normalized squared difference. Refine the raw difference period and divide sample rate by period. Scalar and FFT backends share the fixed-time definition. The optional tracker reranks eligible candidates by continuity.",
+      "support": "Pass unfiltered mono PCM. The estimator uses internal peak normalization and needs W + ceil(rate / floor) + 1. The 16 kHz, 50–700 Hz example requires 641 samples with W = 320. Earliest delivery is half a window after its center. A 160-sample hop sets spacing.",
+      "selection": "Distinguish voiced, uncertain with a numeric warning, unvoiced and unavailable. A low-confidence frequency retains its warning. A gap resets tracking. No future neighboring-time refinement or invented pitch across a gap.",
+      "accuracy": "The independent route allows 1e−9 CMND and 0.001 Hz for arithmetic and period refinement. In the published adversarial subset, the missing fundamental gave 8/8 voiced complete frames but 8/9 with the tail. The dominant second produced 8/8 octave errors. Native agreement does not establish the true F0.",
+      "types": [
+        "YINConfiguration",
+        "YINProfile",
+        "YINTrackerConfiguration"
+      ],
+      "kinds": [
+        "fundamentalFrequency"
+      ],
+      "variants": {
+        "fft": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "9fda9f7062a563cad581d6437f5e42e10d9d554c8364ebebb481d1bb85a86651"
+        },
+        "matched": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "0a50abdf39095ee0188f58fca27254543302a4e3190c6308196ef854ed0b16df"
+        },
+        "scalar": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "44f29a1a196efdfaff184182ebda7ed5d874848b0f19280c14d74494a5766c95"
+        },
+        "tracked": {
+          "algorithm": "yin-estimator-and-optional-tracker",
+          "recipeSHA256": "4f17c54eeb46c4807f5897518cb1e3adea17e147fada9e2809c4bbceac0a3418"
+        },
+        "tracker": {
+          "algorithm": "causal-yin-candidate-continuity",
+          "recipeSHA256": "444104178b92b8f6d6094d61d33e8e75d8dec1971719cf43d1208fb12412daa2"
+        }
+      }
+    },
+    "swipe": {
+      "name": "SWIPE-prime pitch",
+      "claim": "Limited",
+      "guide": "Documentation/SWIPEPrime.md",
+      "evidence": "Documentation/Evidence/swipe-prime.md",
+      "check": "Tests/HDXLVoiceProcessingTests/SWIPEPrimeReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/SWIPE/manifest.json",
+      "tally": "cases",
+      "benchmark": "SWIPEComparison.SWIPEPrime.Run",
+      "signposts": [
+        "Pitch"
+      ],
+      "definition": "Blend centered Hann spectra on an ERB grid against prime-harmonic kernels. Choose the maximum signed strength, breaking ties toward lower frequency. The witness tests 96 candidates per octave over 50–700 Hz with threshold 0.2.",
+      "support": "Use mono PCM, explicit precision and usable spectrum through Nyquist. Wait for the longest observed window, the smallest power of two ≥ 8 × rate / pitch floor. At 16 kHz and 50 Hz it is 4,096 samples or 256 ms. All shorter windows share its center. The intrinsic delay is half the longest support, independent of hop.",
+      "selection": "Report strength separately from confidence. Preserve numeric zero or negative strength. Below-threshold estimates can be uncertain. Silence and constant input are unvoiced. Short support and unusable windows remain unavailable.",
+      "accuracy": "Stage checks allow 2e−7 absolute strength and 0.01 Hz after interpolation. On the reference tone the voiced count was 3/3 complete or 3/4 with the tail. Dominant-second and dominant-fifth controls each had 3/3 gross errors. Speech agreement with YIN supplies no ground truth.",
+      "types": [
+        "SWIPEPrimeConfiguration"
+      ],
+      "kinds": [
+        "fundamentalFrequency"
+      ],
+      "variants": {
+        "prime": {
+          "algorithm": "hdxl-swipe-prime-centered-2008",
+          "recipeSHA256": "69141cf3bd218b20d46a7f530c5bd8f128f45966013704726118b50e0721ebdc"
+        }
+      }
+    },
+    "hnr": {
+      "name": "Harmonics-to-noise ratio",
+      "claim": "Limited",
+      "guide": "Documentation/HNR.md",
+      "evidence": "Tools/HNR/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/HNRContractTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/HNR/manifest.json",
+      "tally": "catalog",
+      "benchmark": "HNR.Run",
+      "signposts": [
+        "HNR",
+        "HNRNormalization",
+        "HNRCorrelation",
+        "HNRPeriodSearch"
+      ],
+      "definition": "Refine positive peaks of autocorrelation (AC) or forward cross-correlation (CC) and use 10 log₁₀(r / (1−r)) for finite periodicity r. Keep reflected peaks and numerical unity separate. An r of 0.5 is 0 dB.",
+      "support": "Use unfiltered mono PCM. At a 75 Hz floor and 4.5 periods the nominal AC support is 9/75 seconds and CC needs (4.5 + 1)/75 including the forward lag. Each has 10 ms hops. Whole normalization depends on the full interval. Causal analysis uses acquired windows only.",
+      "selection": "Silence competition can reject a retained candidate. Low periodicity can carry warnings. No positive peak, short input and a reporting cap have different meanings. ±150 dB are presentation limits. No external pitch is needed.",
+      "accuracy": "Praat 7.0.02 comparisons retain 4,107 agreements and six proved single-impulse disagreements. Use 1e−4 dB in the moderate range, then compare extreme fractions to avoid log amplification near unity. Separate causal evidence covers 312 windows and 12 partial tails.",
+      "types": [
+        "HNRConfiguration"
+      ],
+      "kinds": [
+        "harmonicToNoiseRatio"
+      ],
+      "variants": {
+        "ac-causalWindowMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-ac-causalWindowMeanRemovedPeak",
+          "recipeSHA256": "1aed2495ad375fb98e695f1c6792d27a41c50064a5cfdd0bf45aca66b7f60af0"
+        },
+        "ac-wholeIntervalMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-ac-wholeIntervalMeanRemovedPeak",
+          "recipeSHA256": "7a00664ac8da6622b9d9b3ef4d35326da739e4df49fe5061987b5f1b565350b6"
+        },
+        "cc-causalWindowMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-cc-causalWindowMeanRemovedPeak",
+          "recipeSHA256": "a1adff299bb0dc3a87ad57fa0c7bf17eec7c11f76578b2ca86eb85c916f1e068"
+        },
+        "cc-wholeIntervalMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-cc-wholeIntervalMeanRemovedPeak",
+          "recipeSHA256": "dc8826fe16d3068c317488e46743e614b17a29d206aee8a6a068b5b8a3fbc2b2"
+        }
+      }
+    },
+    "hnr-summary": {
+      "name": "HNR selection and summaries",
+      "claim": "Defined",
+      "guide": "Documentation/HNR.md",
+      "evidence": "Tools/HNR/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/HNRMaskTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/HNRCausal/manifest.json",
+      "tally": "catalog",
+      "benchmark": "HNR.Run",
+      "signposts": [
+        "HNR",
+        "HNRNormalization"
+      ],
+      "definition": "Give available frames equal weight in the ordinary uncapped dB mean. Keep finite-only and reference-capped summaries separate with their own counts.",
+      "support": "Require the entire normalization dependency inside the selection. Reanalyze each disjoint region independently. Full-region and causal results have different grids, amplitude references and delay.",
+      "selection": "All-eligible, silence-excluded, voice-only and custom selections have distinct identities. Voice-only needs external annotations. Rejection preserves the raw frame. Numerical unity or cancellation suppresses the ordinary mean.",
+      "accuracy": "Check membership, denominator and support unions exactly. A loud excluded middle region can suppress quieter frames if the original normalization is reused. The 12 causal cases check normalized amplitude and periodicity within 2e−14 and ordinary dB within 1e−4.",
+      "types": [
+        "HNRStatisticProfile"
+      ],
+      "kinds": [
+        "harmonicToNoiseRatio"
+      ],
+      "variants": {
+        "allEligible": {
+          "algorithm": "hnr-ac-allEligible-frame-mean",
+          "recipeSHA256": "468bdb8e9b229f67e185dcd2844436ee780c4b9bc1ebdc7bce67a1ad52f1e0dc"
+        },
+        "customSelection": {
+          "algorithm": "hnr-ac-customSelection-frame-mean",
+          "recipeSHA256": "5e74a5a4442c5bcb5e7996539e9cfc94171927f1ffc75d42ebb5d171bbe6fd67"
+        },
+        "silenceExcluded": {
+          "algorithm": "hnr-cc-silenceExcluded-frame-mean",
+          "recipeSHA256": "7a9d0f68414a7b8b856f237e9ac234e1b44a3c40355b0fd45b95450de0c884ff"
+        },
+        "voiceOnly": {
+          "algorithm": "hnr-cc-voiceOnly-frame-mean",
+          "recipeSHA256": "9bfbcf832da1a8264f3da5491ae5151ffc243eb0987f84aafa58855985667c7c"
+        }
+      }
+    },
+    "pulses": {
+      "name": "Acoustic landmarks and cycle evidence",
+      "claim": "Limited",
+      "guide": "Documentation/Pulses.md",
+      "evidence": "Documentation/Evidence/pulses.md",
+      "check": "Tests/HDXLVoiceProcessingTests/PulseReferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Pulses/manifest.json",
+      "tally": "catalog",
+      "benchmark": "Pulse.Run",
+      "signposts": [
+        "Pulses",
+        "PulseMatching",
+        "PulseInterpolation",
+        "PulseSequences"
+      ],
+      "definition": "Anchor in a voiced interval, then match neighboring waveform cycles in both directions using the supplied F0 contour. Retain sample positions, attempts, periods in seconds, pair validity and RMS cycle amplitudes in full-scale units. A landmark does not directly measure glottal closure.",
+      "support": "Use finite mono PCM within ±1 and a matching contour clock, ceiling and sample count. Complete intervals and independently anchored blocks wait for all declared samples. Center delay is at least half the block duration.",
+      "selection": "Contour zero denotes unvoiced. Require intact reliable cycles, in-range periods and matching support. Do not connect across silence, a failed attempt or a new block. Two constant waveforms require zero eligible observations regardless of raw point positions.",
+      "accuracy": "The 110-case supplied-contour catalog checks 8,521 positions within 1e−6 samples and 8,142 amplitudes within 2e−12 + 1e−10 × |RMS|. This checks the algorithm. A generated 16 kHz, 600 Hz source showed up to 1.3797372 samples of timing error against its actual source centers. One endpoint seed retains a −0.25-sample phase bias. A YIN-driven contour adds another source of error.",
+      "types": [
+        "PulseConfiguration",
+        "PulseF0Contour"
+      ],
+      "kinds": [],
+      "variants": {
+        "completeInterval": {
+          "algorithm": "hdxl-acoustic-pulses-waveform-cc-v1-completeInterval",
+          "recipeSHA256": "5642e556e4a3c05ab1c8e86476864621d5aba27058028ac30c93320ed45baaa0"
+        },
+        "contour": {
+          "algorithm": "hdxl-pulse-supplied-f0",
+          "recipeSHA256": "9ba0ccd02ad76b1664d6383830ff2259e384c52057d69234c501ceca43e8a455"
+        },
+        "independentlyAnchoredBlock": {
+          "algorithm": "hdxl-acoustic-pulses-waveform-cc-v1-independentlyAnchoredBlock",
+          "recipeSHA256": "2f4282881fa68641603dcbe4342e66b3615eaed3bb7f8af6b6021a8d95f649f7"
+        }
+      }
+    },
+    "jitter": {
+      "name": "Period perturbation",
+      "claim": "Exploratory",
+      "guide": "Documentation/Jitter.md",
+      "evidence": "Tools/Jitter/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/JitterKernelTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Jitter/manifest.json",
+      "tally": "catalog",
+      "benchmark": "Jitter.Combined",
+      "signposts": [
+        "Perturbation"
+      ],
+      "definition": "Absolute jitter is the mean absolute adjacent period difference in seconds. Local jitter normalizes by mean period. RAP and PPQ5 use center deviations from three- and five-period means. DDP is three times RAP. Relative results are fractions.",
+      "support": "Use supplied periods or matched acoustic pulses. Require 2 consecutive periods for local and absolute, 3 for RAP and DDP, 5 for PPQ5. The examples use 0.1–20 ms periods and a maximum adjacent ratio of 1.3. A one-second rolling query still inherits upstream support.",
+      "selection": "Use sustained phonation for interpretation. Continuous display is exploratory. Never bridge rejected edges. The mean-period denominator has a separate neighbor rule. A valid constant sequence gives zero. Insufficient neighborhoods are unavailable.",
+      "accuracy": "69 pinned point-process cases check membership and availability exactly. The arithmetic bound grows with input count, binary64 roundoff and maximum-to-mean period ratio. Compare acoustic tracking separately. Agreement on supplied periods cannot validate all inferred periods.",
+      "types": [
+        "JitterConfiguration"
+      ],
+      "kinds": [
+        "jitterAbsolute",
+        "jitterDDP",
+        "jitterLocal",
+        "jitterPPQ5",
+        "jitterRAP"
+      ],
+      "variants": {
+        "rolling": {
+          "algorithm": "hdxl-jitter-period-statistics-v1-exploratoryRolling",
+          "recipeSHA256": "18af04e4bcee09c1c98488542f5d0b67864989a0ee991fc345119a5a7791f4c8"
+        },
+        "sustained": {
+          "algorithm": "hdxl-jitter-period-statistics-v1-sustainedPhonation",
+          "recipeSHA256": "032ccf13c1a2adfb505a9d275f6328f17c5c0b595c406ce651a31d4d7f08dcb1"
+        }
+      }
+    },
+    "shimmer": {
+      "name": "Cycle amplitude perturbation",
+      "claim": "Exploratory",
+      "guide": "Documentation/Shimmer.md",
+      "evidence": "Tools/Shimmer/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/ShimmerKernelTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Shimmer/manifest.json",
+      "tally": "catalog",
+      "benchmark": "Shimmer.Combined",
+      "signposts": [
+        "Perturbation"
+      ],
+      "definition": "Local shimmer averages absolute adjacent differences relative to the normalization mean. Local dB averages 20 |log₁₀(A₂/A₁)|. APQ3/5/11 normalize central deviations from neighborhood means. DDA is three times APQ3. Use cycle amplitudes from the declared source.",
+      "support": "Use supplied amplitudes or pulse-derived RMS with compatible period support. Local and dB require two consecutive positive amplitudes. APQs require the named length and DDA needs three. The example amplitude factor is 1.6. Pulse-derived values can require the full source block.",
+      "selection": "Do not reconnect across rejected edges. The pinned mean uses selected amplitudes except the final one and can include zeros. Track this asymmetry separately from numerator eligibility. Missing, zero-energy and insufficient inputs stay unavailable. Rolling speech is exploratory.",
+      "accuracy": "94 supplied cases and 80 PCM cases distinguish arithmetic from RMS extraction. Of the PCM cases, 32 matched populations and neighborhoods for 176 direct scalar comparisons. Another 36 had reliability exclusions, two had gaps, and ten had no executed reference query. The native audit retains 4,030 accepted RMS observations. Propagate extraction error through ratios/logs and require exact membership within each population.",
+      "types": [
+        "ShimmerConfiguration"
+      ],
+      "kinds": [
+        "shimmerAPQ11",
+        "shimmerAPQ3",
+        "shimmerAPQ5",
+        "shimmerDB",
+        "shimmerDDA",
+        "shimmerLocal"
+      ],
+      "variants": {
+        "rolling": {
+          "algorithm": "hdxl-shimmer-amplitude-statistics-v1-exploratoryRolling",
+          "recipeSHA256": "35088d7d289a21b6109d04368cb1d50b99897d6bfc5131cc1932436132c00ede"
+        },
+        "sustained": {
+          "algorithm": "hdxl-shimmer-amplitude-statistics-v1-sustainedPhonation",
+          "recipeSHA256": "745d426ff37e3763f9952f5e194784310167f349356a4ed00cba7e7b87645b28"
+        }
+      }
+    },
+    "formants": {
+      "name": "Burg resonances and bandwidths",
+      "claim": "Limited",
+      "guide": "Documentation/BurgFormants.md",
+      "evidence": "Tools/Formants/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/BurgFormantTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Formants/burg.json",
+      "tally": "cases",
+      "benchmark": "BurgFormants.Analyze",
+      "signposts": [
+        "BurgFormants",
+        "BurgLPC",
+        "FormantRoots",
+        "FormantSelection"
+      ],
+      "definition": "Fit a Burg predictor. Convert conjugate pole angle to frequency and radius to bandwidth. These are untracked model estimates. The reference comparison precedes the package credibility filter.",
+      "support": "Declare usable bandwidth through the ceiling. The example resamples 16 kHz mono to twice the 5.5 kHz ceiling, applies 50 Hz pre-emphasis, uses order 10 and a 50 ms physical Gaussian window with a 10 ms hop. Require a complete window and the whole conditioning interval.",
+      "selection": "Retain the original rank. Missing F1 never relabels F2. Low gain, broad poles, edge rules and support-matched pitch can exclude estimates. Preserve pitch cautions and nonconvergence. Count credible ranks separately from raw poles.",
+      "accuracy": "Seven synthetic signals and three speech excerpts produced 198 frames and 1,165 raw candidates. Require exact counts, <0.01 Hz frequency and <0.02 Hz bandwidth error against Praat 7.0.02 to allow numerical root solving. Of 1,113 edge-filtered poles only 921 passed credibility.",
+      "types": [
+        "BurgFormantProfile",
+        "SessionArchiveProfile"
+      ],
+      "kinds": [
+        "formantBandwidth",
+        "formantFrequency"
+      ],
+      "variants": {
+        "burg": {
+          "algorithm": "burg-formants-untracked",
+          "recipeSHA256": "8a345ea1cd41b03831fb8433ca40cf25cfcf1eb97b10e99a7cb190de4a535a51"
+        },
+        "pitch-bound": {
+          "algorithm": "burg-formants-untracked",
+          "recipeSHA256": "243fe3e43083832ef9e181bef516655b6fbe78c1623a8681ecf66f53a55c898a"
+        }
+      }
+    },
+    "harmonics": {
+      "name": "Raw H1−H2",
+      "claim": "Exploratory",
+      "guide": "Documentation/HarmonicDifference.md",
+      "evidence": "Tools/Harmonics/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/HarmonicDifferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Harmonics/h1-h2.json",
+      "tally": "cases",
+      "benchmark": "HarmonicDifference.RawFit",
+      "signposts": [
+        "HarmonicFit"
+      ],
+      "definition": "Fit a constant and both quadratures at F0 and 2F0 jointly under symmetric Hann weights. Compute 20 log₁₀(A₁/A₂) from resolved peak amplitudes. Equal nonzero amplitudes give 0 dB.",
+      "support": "Use unfiltered PCM and a complete unqualified raw pitch observation on exactly the same source window. The fit requests three or five periods within 250 ms. Require 2F0 strictly below both usable bandwidth and Nyquist. Delivery inherits pitch support.",
+      "selection": "Reject misaligned pitch, inadequate support and unresolved harmonics. Keep an individual resolved amplitude inspectable when the ratio cannot be formed. A tracked history cannot replace the raw frame.",
+      "accuracy": "Eight PCM16 mixtures compare fitted peaks with Praat 7.0.02 whole-period Fourier bins within 4e−6 FS. Off-grid analytic tones are separate checks. Residual and detectability tests can prevent an estimate despite a supplied F0.",
+      "types": [
+        "HarmonicFitProfile"
+      ],
+      "kinds": [
+        "h1MinusH2"
+      ],
+      "variants": {
+        "fit": {
+          "algorithm": "h1-h2-joint-hann",
+          "recipeSHA256": "7c8ae92a9d0176f33ad40a78ddfbc07ed52b4d1cfe61ef4f594d48492f50bad1"
+        }
+      }
+    },
+    "correction": {
+      "name": "Measured-formant H1*−H2*",
+      "claim": "Exploratory",
+      "guide": "Documentation/HarmonicDifference.md",
+      "evidence": "Tools/Harmonics/README.md",
+      "check": "Tests/HDXLVoiceProcessingTests/HarmonicDifferenceTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/Fixtures/Harmonics/h1-h2.json",
+      "tally": "cases",
+      "benchmark": "HarmonicDifference.SuppliedCorrection",
+      "signposts": [
+        "HarmonicCorrection"
+      ],
+      "definition": "Subtract the modeled F1 and F2 pole-pair gains in dB at each harmonic before differencing. The digital Iseli correction uses measured bandwidths. It does not establish a physiological state.",
+      "support": "Require both credible Burg ranks, the pitch-bound identity, matching F0 and observation, and enclosing conditioning support. The example YIN frame spans 800 source samples at 16 kHz to match the physical Burg window. Inherit conditioning delay.",
+      "selection": "Missing rank means excluded. Rejected credibility can yield lowConfidence. Preserve failed upstream reasons and the raw difference. Exclude F0 ≥300 Hz and excessive modeled gain. A near-pole correction can carry a warning.",
+      "accuracy": "Separate complex transfer calculations require per-pole gains within 1e−8 dB. The eligible quantized mixtures allow 0.004 dB on the difference for extraction error. High pitch intentionally retains the raw result only. Supplied-pole checks do not guarantee fitted-formant accuracy.",
+      "types": [
+        "HarmonicCorrectionProfile"
+      ],
+      "kinds": [
+        "correctedH1MinusH2"
+      ],
+      "variants": {
+        "f1-f2": {
+          "algorithm": "h1-h2-iseli-measured-f1-f2",
+          "recipeSHA256": "8df70790f5fed1083604b4ffff3130795aba6974a8e29334262aff3423931a39"
+        }
+      }
+    },
+    "schedule": {
+      "name": "Shared PCM schedule",
+      "claim": "Defined",
+      "guide": "Documentation/SharedScheduling.md",
+      "evidence": "Documentation/Evidence/scheduling.md",
+      "check": "Tests/HDXLVoiceProcessingTests/AnalysisScheduleProcessingTests.swift",
+      "fixture": "Tests/HDXLVoiceProcessingTests/AnalysisScheduleProcessingTests.swift",
+      "tally": null,
+      "benchmark": "Schedule.Run",
+      "signposts": [
+        "FrameAssembly",
+        "AnalysisFrame",
+        "ResultPublication"
+      ],
+      "definition": "Project a declared channel or arithmetic mean onto independent levels, raw or tracked YIN, CPPS with raw CPP, HNR and optional SWIPE-prime. The schedule identity binds the enabled recipes. Each scalar retains its own estimator identity.",
+      "support": "Use a common source rate and precision. Different lanes have different support. Whole-interval recipes require the complete declared source. Keep native lookahead, batching bounds, queue delay and callback timing distinct.",
+      "selection": "Preserve acquisition and continuity clocks, coverage, selection and failed or partial slots. Restart the local grid on discontinuity. Never infer simultaneity from callback order or treat a stale result as a new zero.",
+      "accuracy": "The historical 20-workload comparison required exact native values, support and status across 63/173/whole partitions. The current workload matrix has 24 entries. Cross-platform composition checks are separate from independent accuracy tests and physical timing.",
+      "types": [
+        "AnalysisScheduleProfile"
+      ],
+      "kinds": [
+        "clippingFraction",
+        "cpp",
+        "cpps",
+        "crestFactor",
+        "fundamentalFrequency",
+        "harmonicToNoiseRatio",
+        "kWeightedEnergy",
+        "levelDBFS",
+        "meanSquare",
+        "peakAmplitude",
+        "rms"
+      ],
+      "variants": {
+        "shared": {
+          "algorithm": "shared-pcm-analysis-schedule",
+          "recipeSHA256": "477e8b2f3cae5b5c1ffbe3feeb1e3561d8599ed394b5257c6cb79953b7e86ff2"
+        }
+      }
+    }
+  }
+}

@@ -1,8 +1,9 @@
 # Assigned independent numerical routes
 
 No algorithm leaf may close by generating expected outputs with its own Swift
-implementation. These routes are assigned now; each listed leaf implements its
-bounded oracle/fixtures before validating its native implementation. They feed #66.
+implementation. These initial assignments specify the independent oracle or
+fixtures for each leaf. Follow the [v1 register](../../Documentation/Profiles/README.md)
+for current fixture counts, actual evidence and known discrepancies.
 Original scalar oracles must use a different formulation or execution path from
 optimized code and have closed-form anchors. Algorithm-specific profiles, source
 hashes, conditioning limits and justified tolerances must accompany new goldens.
@@ -10,12 +11,12 @@ hashes, conditioning limits and justified tolerances must accompany new goldens.
 | Issues | Algorithm | Independent route / pinned source |
 | --- | --- | --- |
 | #22, #24 | PCM framing, windows, channels, gaps | Hand-enumerated sample-index/window vectors and closed-form sine/Hann/Hamming definitions; integer-rational source generation; analytical interval algebra |
-| #30 | DFT/FFT, real packing/scaling | Initial `primitives.json` has closed-form N=8 impulse/DC/Nyquist/cosine/sine/silence. Add bounded direct complex DFT and inverse equations in developer tooling, independent of vDSP |
+| #30 | DFT/FFT, real packing/scaling | Closed-form N=8 impulse/DC/Nyquist/cosine/sine/silence in `primitives.json` and [independent transform checks](../../Documentation/FourierTransforms.md) |
 | #31 | Pre-emphasis, bandlimited resampling | Pinned Praat 7.0.02 external operations plus analytic impulse, DC, delay/phase/rate invariants; document any native resampler that intentionally uses a different filter |
 | #32 | RMS, peak, dBFS, clipping, K-weighted energy | Closed-form energy/peak/log checks; ITU-R BS.1770-5 two-stage coefficients independently reconstructed natively, compared to pinned De Man coefficient equations and original 80-digit Decimal filtering. 240 vectors at ten rates and both input precisions, plus independent complex response/phase-difference delay. See [level tooling](../Levels/README.md). |
 | #33 | Power cepstrum and cepstrogram | Pinned Praat 7.0.02 full Sound route plus decomposed public commands, 41 cases / 197 selected frames with all seven stages and every bin; eight licensed speech cases, synthetic/gain/rate/floor/grid variants and frozen conditioning-aware budgets. Independent small cosine-sum DFT anchor. See [cepstral tooling](../Cepstrum/README.md). |
 | #35 | CPP peak/background fit | 216 inputs, 1,414 isolated comparisons and 40 full-PCM speech frames. External peak/LS/pinned-Robust queries, independent complete Theil–Sen median oracle, analytic full-Siegel anchors and explicit pinned-reference exceptions #107. See [CPP tooling](../CPP/README.md). |
-| #37 | CPPS smoothing/fit/aggregation | Implemented pinned Praat 7.0.02 reference recipe and full raw/smoothed matrices/components. Add smoothing/aggregation adversarial fixtures as the leaf lands; historical 6.0.40 parity is a separate identity/decision #86 |
+| #37 | CPPS smoothing/fit/aggregation | Pinned Praat 7.0.02 reference recipe and raw/smoothed matrices. Retain the [failed unmasked dropout](../../Documentation/Evidence/cpps.md). Historical 6.0.40 parity is a separate question under #86. |
 | #34 | Speech/voicing masks and coverage | Hand-labeled original synthetic intervals, exact set union/intersection and non-stitching sums; later licensed human annotations #27/#63. Preserve rejected-frame denominators |
 | #38 | YIN F0 and optional tracker | Independent bounded scalar Python difference/CMND/minimum/interpolation oracle from de Cheveigné & Kawahara 2002, DOI 10.1121/1.1458024; 54 cases / 484 retained frames, closed-form periodic anchors and every intermediate cell. Separately enumerated tracker paths and explicit boundary decision #117. See [YIN tooling](../YIN/README.md). |
 | #39 | AC and CC HNR | Distinct pinned Praat 7.0.02 accurate AC and forward CC recipes: 180 cases with retained PCM/raw output, exact fused timestamp grid, noise/filter/gain/precision/rate/period/floor/hop variants and licensed speech. Independent compensated direct-sum equations, 16 full intermediate anchors and executable flat-impulse disagreement proof; native peak-resolution policy separately identified (#149). See [HNR tooling](../HNR/README.md). |
