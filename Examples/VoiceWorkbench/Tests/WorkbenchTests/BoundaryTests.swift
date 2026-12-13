@@ -113,6 +113,41 @@ struct BoundaryTests {
         await #expect(throws: CancellationError.self) { try await worker.stagingArea() }
     }
 
+    @Test @MainActor func cancelledWorkOccupiesCapacityUntilItReturns() async throws {
+        let worker = FileWorker()
+        let operations = worker.operations
+        let desk = Recordings(audio: AudioPolicy(), worker: worker)
+        desk.demos()
+        await desk.task?.value
+        let pair = try #require(desk.pair)
+        let initial = try #require(pair.workspace.primary.track?.analysis.request.id)
+
+        // No suspension between submissions. Even tasks cancelled before they
+        // start must retain their slots until the main actor drains them.
+        var jobs: [Task<Void, Never>] = []
+        for _ in 0..<FileOperations.limit {
+            let job = try #require(operations.submit { Issue.record("Cancelled work started") })
+            job.cancel()
+            jobs.append(job)
+        }
+        #expect(!operations.acceptsWork)
+        #expect(operations.submit { Issue.record("Exceeded capacity") } == nil)
+        desk.change(to: .pitch, preview: false)
+        #expect(desk.activity == nil && desk.task == nil && desk.message == FileOperations.busy)
+        #expect(pair.workspace.primary.track?.analysis.request.id == initial)
+        #expect(pair.workspace.primary.pending == nil)
+        let reader = SessionReader()
+        reader.open(.success(pair.a.original), using: worker)
+        #expect(reader.message == FileOperations.busy && reader.reading == nil)
+
+        for job in jobs { await job.value }
+        #expect(operations.acceptsWork)
+        desk.change(to: .pitch, preview: false)
+        await desk.task?.value
+        #expect(desk.message == nil && pair.workspace.primary.track != nil)
+        #expect(pair.workspace.primary.track?.analysis.request.id != initial)
+    }
+
     @Test func nonzeroReadingsRetainMagnitude() {
         let locale = Locale(identifier: "en_US")
         #expect(Readout.number(0, locale: locale) == "0")

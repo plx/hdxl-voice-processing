@@ -38,6 +38,7 @@ private struct LessonRun: View {
     let example: PreferenceExample
     @State private var lesson: TargetLesson?
     @State private var failed = false
+    @State private var busy = false
     @State private var index = 0
 
     var body: some View {
@@ -63,6 +64,8 @@ private struct LessonRun: View {
                 ModelDetails(lesson: lesson)
                 SessionExport(
                     contents: .lesson(lesson), worker: worker, title: "Export synthetic lesson…")
+            } else if busy {
+                Notice(FileOperations.busy)
             } else if failed {
                 Notice(
                     "Couldn’t verify the bundled evidence, fit the rule, or confirm holdout performance. Feedback is unavailable."
@@ -72,7 +75,9 @@ private struct LessonRun: View {
             }
         }
         .task {
-            await worker.operations.run {
+            busy = false
+            failed = false
+            let admitted = await worker.operations.run {
                 do {
                     let lesson = try await worker.lesson(example)
                     if !Task.isCancelled { self.lesson = lesson }
@@ -80,6 +85,7 @@ private struct LessonRun: View {
                     if !Task.isCancelled { failed = true }
                 }
             }
+            if !Task.isCancelled { busy = !admitted }
         }
     }
 }

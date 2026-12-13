@@ -119,6 +119,26 @@ struct WorkflowTests {
         }
     }
 
+    @MainActor private func checkReplacement(_ url: URL, using worker: FileWorker) async throws {
+        let reader = SessionReader()
+        reader.open(.success(url), using: worker)
+        await reader.reading?.value
+        #expect(reader.inspection != nil && reader.message == nil)
+
+        reader.open(.success(url), using: worker)
+        let replacement = try #require(reader.reading)
+        #expect(reader.inspection == nil && reader.message == nil)
+        reader.cancel()
+        await replacement.value
+        #expect(reader.inspection == nil && reader.reading == nil && reader.message != nil)
+
+        reader.open(.success(url), using: worker)
+        await reader.reading?.value
+        #expect(reader.inspection != nil && reader.message == nil)
+        reader.open(.failure(CocoaError(.fileReadUnknown)), using: worker)
+        #expect(reader.inspection == nil && reader.message != nil)
+    }
+
     @Test func sessionPreservesMeasurementsAndConsent() async throws {
         let worker = FileWorker()
         let demo = try Recording(demo: .first)
@@ -152,6 +172,7 @@ struct WorkflowTests {
                 ) { replay.append($0) }
                 #expect(replay == analysis.frames)
             }
+            try await checkReplacement(stored, using: worker)
             try data.dropLast(12).write(to: stored)
             await #expect(throws: SessionArchiveError.truncated) {
                 try await worker.inspectSession(at: stored)

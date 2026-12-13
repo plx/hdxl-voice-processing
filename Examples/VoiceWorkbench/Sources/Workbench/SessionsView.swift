@@ -87,15 +87,52 @@ struct SessionExport: View {
             }
             operation = nil
         }
+        if operation == nil { message = FileOperations.busy }
+    }
+}
+
+/// Archive details belong to exactly one completed selection. A replacement
+/// retires the old result synchronously, even if admission or reading fails.
+@MainActor @Observable
+final class SessionReader {
+    private(set) var inspection: SessionInspection?
+    private(set) var message: String?
+    private(set) var reading: Task<Void, Never>?
+
+    func open(_ selection: Result<URL, any Error>, using worker: FileWorker) {
+        cancel()
+        inspection = nil
+        message = nil
+        guard case .success(let url) = selection else {
+            message = "Couldn’t open the selected session."
+            return
+        }
+        reading = worker.operations.submit {
+            do {
+                let item = try await worker.inspectSession(at: url)
+                guard !Task.isCancelled else { return }
+                self.inspection = item
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.message = "Couldn’t read a sealed, supported session within the size limits."
+            }
+            self.reading = nil
+        }
+        if reading == nil { message = FileOperations.busy }
+    }
+
+    func cancel() {
+        guard let reading else { return }
+        reading.cancel()
+        self.reading = nil
+        message = "Inspection cancelled."
     }
 }
 
 struct SessionsView: View {
     let model: Workbench
     @State private var picking = false
-    @State private var inspection: SessionInspection?
-    @State private var failed = false
-    @State private var reading: Task<Void, Never>?
+    @State private var reader = SessionReader()
 
     var body: some View {
         Panel {
@@ -133,37 +170,15 @@ struct SessionsView: View {
             )
             .font(.callout)
             Button("Open session…", systemImage: "folder") { picking = true }
-                .buttonStyle(.borderedProminent).disabled(reading != nil)
-            if reading != nil { ProgressView("Checking archive…") }
-            if failed {
-                Notice(
-                    "Couldn’t read a sealed, supported session within the size limits. Any previous inspection is unchanged."
-                )
-            }
-            if let inspection { ArchiveDetail(item: inspection) }
+                .buttonStyle(.borderedProminent).disabled(reader.reading != nil)
+            if reader.reading != nil { ProgressView("Checking archive…") }
+            if let message = reader.message { Notice(message) }
+            if let inspection = reader.inspection { ArchiveDetail(item: inspection) }
         }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.voiceSession]) { result in
-            guard case .success(let url) = result else {
-                failed = true
-                return
-            }
-            failed = false
-            reading = model.worker.operations.submit {
-                do {
-                    let item = try await model.worker.inspectSession(at: url)
-                    guard !Task.isCancelled else { return }
-                    inspection = item
-                } catch {
-                    guard !Task.isCancelled else { return }
-                    failed = true
-                }
-                reading = nil
-            }
+            reader.open(result, using: model.worker)
         }
-        .onDisappear {
-            reading?.cancel()
-            reading = nil
-        }
+        .onDisappear { reader.cancel() }
     }
 }
 

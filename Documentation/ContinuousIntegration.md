@@ -193,8 +193,9 @@ After the pinned environment and runtime checks, the same workflow runs
 revokes microphone access before testing denial and both archive policies
 in Files. It also builds the unsigned iOS Release destination and runs the
 native tests on Mac and simulator. Each fresh result bundle must contain
-exactly the expected successes (one UI journey or 14 named native tests)
-on the intended destination with no failures, skips or runtime warnings.
+exactly the expected successes (one UI journey or 15 named native tests)
+in the correct UI or unit test bundle on the selected simulator or arm64
+Mac. Failures, skips and runtime warnings fail the check.
 The simulator is deleted on exit. Workbench result bundles, screenshots,
 audio and archives stay out of the evidence upload.
 

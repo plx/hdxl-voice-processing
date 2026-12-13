@@ -7,6 +7,7 @@ import subprocess
 
 JOURNEY = {"DeniedInputJourney/testDeniedThenSaveAndReopenDemo()"}
 NATIVE = {
+    "BoundaryTests/cancelledWorkOccupiesCapacityUntilItReturns()",
     "BoundaryTests/livePreparationUsesCurrentFormat()",
     "BoundaryTests/nonzeroReadingsRetainMagnitude()",
     "BoundaryTests/selectionLimitsAndMissingPitch()",
@@ -27,6 +28,7 @@ NATIVE = {
 def verify(summary, tree, suite, simulator=None):
     expected = JOURNEY if suite == "journey" else NATIVE
     bundle = "VoiceWorkbenchJourney" if suite == "journey" else "VoiceWorkbenchTests"
+    bundle_type = "UI test bundle" if suite == "journey" else "Unit test bundle"
     runs = summary.get("devicesAndConfigurations")
     if not isinstance(runs, list) or len(runs) != 1:
         raise ValueError("Expected one test configuration")
@@ -34,8 +36,9 @@ def verify(summary, tree, suite, simulator=None):
     if not isinstance(device, dict) or tree.get("devices") != [device]:
         raise ValueError("Missing or inconsistent test destination")
     if suite == "mac":
-        if device.get("platform") != "macOS" or simulator is not None:
-            raise ValueError("Expected a native Mac test run")
+        if (device.get("platform") != "macOS" or device.get("architecture") != "arm64"
+                or simulator is not None):
+            raise ValueError("Expected a native arm64 Mac test run")
     elif (suite not in ("journey", "simulator") or not simulator
           or device.get("deviceId") != simulator or device.get("platform") != "iOS Simulator"
           or device.get("osVersion") != "27.0"):
@@ -62,7 +65,7 @@ def verify(summary, tree, suite, simulator=None):
             if node.get("children", []) != [] or node.get("nodeIdentifier") not in expected:
                 raise ValueError("Unexpected test case or repetition")
             yield node["nodeIdentifier"]
-        elif node.get("nodeType") in ("Test Suite", "Unit test bundle", "UI test bundle"):
+        elif node.get("nodeType") == "Test Suite":
             for child in children(node):
                 yield from cases(child)
         else:
@@ -71,8 +74,11 @@ def verify(summary, tree, suite, simulator=None):
     plan, = tree["testNodes"]
     test_bundle, = children(plan)
     if (plan.get("nodeType") != "Test Plan" or plan.get("result") != "Passed"
-            or test_bundle.get("name") != bundle
-            or sorted(cases(test_bundle)) != sorted(expected)):
+            or test_bundle.get("name") != bundle or test_bundle.get("nodeType") != bundle_type
+            or test_bundle.get("result") != "Passed"):
+        raise ValueError("Expected a successful test plan containing the requested bundle")
+    found = [case for child in children(test_bundle) for case in cases(child)]
+    if sorted(found) != sorted(expected):
         raise ValueError("Missing, duplicate or unexpected workbench tests")
 
 

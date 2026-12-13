@@ -60,7 +60,7 @@ Files and checks the policy, measurement count and exact payload size
 The runner uses Python 3.14.8 and Xcode’s `xcresulttool` to require the
 named journey to pass on that simulator. Run with `--all` on an Apple
 silicon Mac to reproduce CI, including an unsigned iOS Release build and
-all 14 native cases on each platform. Results stay in `.build/Journey`.
+all 15 native cases on each platform. Results stay in `.build/Journey`.
 The final command below can also check device compilation separately.
 
 ```sh

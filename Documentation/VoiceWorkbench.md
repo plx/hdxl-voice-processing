@@ -53,6 +53,10 @@ outside this workbench.
    decoded source for analysis and playback. Preserve the decoder, profile,
    media identity and sample clock. Changing a recipe or replacing a take
    invalidates outstanding requests. Only current work can install tracks.
+   The [session](../Examples/VoiceWorkbench/Sources/Workbench/FileOperations.swift)
+   admits up to eight file operations in total, including work that is
+   running, queued or finishing cancellation. If all slots are occupied,
+   the app reports that it is busy. Retry after the earlier work finishes.
    Each successful lane stays available if its partner fails. Comparison
    needs both tracks.
    The waveform shows digital amplitude. It supplies no acoustic estimate.
@@ -226,7 +230,9 @@ The separate Target lab export retains the synthetic dataset, split,
 analysis records, profile, candidate and validation claims. Header notes
 carry the policy settings, policy identity and model identity. To inspect
 either export, open the `.hvps` file. A strict read verifies the archive
-before displaying a summary with any first and last measurements. The seal
+before displaying a summary with any first and last measurements. Choosing
+another archive removes the previous summary immediately, even if the new
+inspection fails or is cancelled. The seal
 establishes structural integrity. Inspection never activates an imported
 target, trusts a validation claim as independent evidence or plays embedded
 media. See [session interchange](SessionInterchange.md) and the

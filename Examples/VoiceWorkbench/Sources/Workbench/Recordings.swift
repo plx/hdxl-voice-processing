@@ -105,8 +105,7 @@ final class Recordings {
 
     private func load(_ operation: @escaping @MainActor () async throws -> (Recording, Recording?))
     {
-        guard !worker.operations.closed else { return }
-        cancel()
+        guard beginOperation() else { return }
         pair?.pause()
         activity = "Preparing waveforms…"
         message = nil
@@ -129,9 +128,20 @@ final class Recordings {
         }
     }
 
-    func change(to newMeasure: Measure, preview usePreview: Bool, alternate: Bool = false) {
-        guard let pair else { return }
+    /// Check admission before mutating either lane. Preparation and submission
+    /// share this MainActor turn, so no other job can take the available slot.
+    private func beginOperation() -> Bool {
+        guard !worker.operations.closed else { return false }
         cancel()
+        guard worker.operations.acceptsWork else {
+            message = FileOperations.busy
+            return false
+        }
+        return true
+    }
+
+    func change(to newMeasure: Measure, preview usePreview: Bool, alternate: Bool = false) {
+        guard let pair, beginOperation() else { return }
         guard let requests = prepare(pair, newMeasure, usePreview, alternate) else { return }
         task = worker.operations.submit { [weak self] in
             guard !Task.isCancelled else { return }

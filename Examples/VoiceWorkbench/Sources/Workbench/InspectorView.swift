@@ -76,6 +76,7 @@ private struct StageView: View {
     let stage: Stage
     @State private var result: StageResult?
     @State private var failed = false
+    @State private var busy = false
     @State private var selection: VisualizationSelection?
 
     var body: some View {
@@ -101,6 +102,8 @@ private struct StageView: View {
                     if let plot { AcousticPlotView(plot, selection: $selection) }
                     AlgorithmInspectorView(report)
                 }
+            } else if busy {
+                Notice(FileOperations.busy)
             } else if failed {
                 Notice(
                     "Insufficient support or incompatible input for this stage. Try a longer interval, another stage, or a demo."
@@ -110,7 +113,9 @@ private struct StageView: View {
             }
         }
         .task {
-            await worker.operations.run {
+            busy = false
+            failed = false
+            let admitted = await worker.operations.run {
                 do {
                     let prepared = try await worker.inspect(take, at: cursor, stage: stage)
                     if !Task.isCancelled { result = prepared }
@@ -118,6 +123,7 @@ private struct StageView: View {
                     if !Task.isCancelled { failed = true }
                 }
             }
+            if !Task.isCancelled { busy = !admitted }
         }
     }
 }
