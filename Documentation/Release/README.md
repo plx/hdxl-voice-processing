@@ -18,6 +18,8 @@ source, numerical and interchange compatibility separately.
    characters. Match the proposed tag exactly, including any prerelease
    suffix. No `v` prefix or `+build` suffix is allowed. The tool also
    rejects a collision with an existing prefixed tag or build variant.
+   A tag under the proposed name, such as `0.1.0-rc.1/review`, also
+   occupies that ref.
    Each of the three numbers must fit in a signed 64-bit Swift integer.
    A [Git ref](https://git-scm.com/docs/git-check-ref-format) cannot
    end in `.lock`.
@@ -28,7 +30,9 @@ source, numerical and interchange compatibility separately.
 3. Place `## 0.1.0-rc.1` (substituting the proposal) first among the
    second-level headings in the [change log](../../CHANGELOG.md). Include
    bullet points for changes, platform limits, profiles, persisted data
-   and migration steps. Keep previous versions. Update the matrix,
+   and migration steps. Use plain `## VERSION` headings, optional `###`
+   subheadings and `- ` bullets. Indent wrapped lines by two spaces.
+   Keep previous versions. Update the matrix,
    evidence links, notices and any manual workflow defaults in the same PR.
 4. Commit and review the inputs. Record the exact SHA. A clean full
    checkout includes the tracked reference material. Ignored, generated

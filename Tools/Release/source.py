@@ -46,17 +46,32 @@ def proposal(version, tag, existing):
         for part in match[1].split("."):
             require(not part.isdigit() or re.fullmatch(NUMBER, part), "leading zero in prerelease")
     require(tag == version, "the proposed bare tag must equal the version")
-    require(not {tag, "v" + tag}.intersection(t.partition("+")[0] for t in existing),
-            "a tag already names this version")
+    require(not any(t.partition("+")[0] in {tag, "v" + tag} or t.startswith(tag + "/") for t in existing),
+            "a tag already names this version or occupies its ref")
 
 
 def changes(data, version):
-    sections = re.split(r"^## ", data.decode(), flags=re.MULTILINE)[1:]
-    require(sections and sections[0].splitlines()[:1] == [version]
-            and sum(section.splitlines()[:1] == [version] for section in sections) == 1,
+    # Use a narrow release-note grammar. Never borrow bullets from a previous
+    # heading or from a fenced example in an otherwise empty section.
+    text = data.decode().splitlines()
+    headings = []
+    for index, line in enumerate(text):
+        if re.match(r"##(?:\s|$)", line.lstrip()):
+            require(line.startswith("## ") and VERSION.fullmatch(line[3:]), "use plain ## VERSION headings")
+            headings.append(index)
+        require(not re.fullmatch(r"[-]+|[=]+", line.strip()), "use plain ## VERSION headings")
+    require(headings and text[headings[0]] == "## " + version and text.count("## " + version) == 1,
             "prepare the current version at the top of CHANGELOG.md")
-    lines = sections[0].splitlines()[1:]
-    require(any(line.startswith("- ") and line[2:].strip() for line in lines), "empty change log")
+    lines = text[headings[0] + 1:headings[1] if len(headings) > 1 else None]
+    bullet = found = False
+    for line in lines:
+        if not line.strip() or line.startswith("### "):
+            bullet = False
+        elif line.startswith("- ") and line[2:].strip():
+            bullet = found = True
+        else:
+            require(bullet and line.startswith("  "), "expected a change log bullet or its continuation")
+    require(found, "empty change log")
     return ("\n".join(lines).strip() + "\n").encode()
 
 

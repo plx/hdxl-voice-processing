@@ -1,5 +1,5 @@
 """Offline controls for the source release rehearsal. Never invoke a build, Git or the network."""
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
 import hashlib
 import io
@@ -42,7 +42,7 @@ class ReleaseTests(unittest.TestCase):
                   "1.0.0/rc", "0.1.0\n", "1.0.0-" + "a" * 75):
             with self.subTest(v=v), self.assertRaises(ValueError):
                 source.proposal(v, v, [])
-        for existing in (VERSION, "v" + VERSION, VERSION + "+old", "v" + VERSION + "+29"):
+        for existing in (VERSION, "v" + VERSION, VERSION + "+old", "v" + VERSION + "+29", VERSION + "/review"):
             with self.assertRaisesRegex(ValueError, "already"):
                 source.proposal(VERSION, VERSION, [existing])
         with self.assertRaisesRegex(ValueError, "equal"):
@@ -57,6 +57,12 @@ class ReleaseTests(unittest.TestCase):
         for data in (previous, previous + section, section * 2, header, b"## ", header + b"-   \n" + previous):
             with self.assertRaises(ValueError):
                 source.changes(data, VERSION)
+        for boundary in (b"  ## 0.0.1", b"##\t0.0.1", b"##", b"0.0.1\n---", b"## 0.0.1 ##", b"~~~"):
+            with self.assertRaises(ValueError):
+                source.changes(header + b"\n" + boundary + b"\n\n- Previous change\n", VERSION)
+        with self.assertRaises(ValueError):
+            source.changes(section + b"  ## " + VERSION.encode() + b"\n- Duplicate\n", VERSION)
+        self.assertIn(b"wrapped", source.changes(header + b"- Changes\n  wrapped\n", VERSION))
 
     def test_valid_semver_must_also_be_a_usable_swiftpm_ref(self):
         last = "9223372036854775807.0.0"
@@ -409,3 +415,50 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual([p.name for p in output.iterdir()], ["result.json"])
         self.assertEqual(json.loads((output / "result.json").read_bytes()),
                          dict(schemaVersion=1, status="failed", mode="dry-run", published=False))
+
+    def offline_rehearsal(self, *, final=None, tag_list="", optimized="struct A"):
+        initial = snapshot({"CHANGELOG.md": b"notes"})
+        metadata = dict(projectLicense=PENDING, registeredExamples={}, fixtureCount=1,
+                        microphoneThermalEnergy={"status": "pending physical validation"})
+        notes = f"## {VERSION}\n\n- Changes\n".encode()
+
+        def generate(archive):
+            data = archive / "data"
+            (data / "tutorials").mkdir(parents=True)
+            for page in (data / "documentation.json", data / "tutorials/voiceguide.json"):
+                page.write_text('{"kind":"article"}')
+            row = {"platforms": ["iOS"], "declaration": "struct A", "source": "A.swift"}
+            archive.with_suffix(".api.json").write_bytes(source.encoded({"schemaVersion": 1, "declarations": [row]}))
+
+        rows = [{"platforms": ["iOS"], "declaration": optimized}]
+        with (
+            redirect_stdout(io.StringIO()),
+            patch.object(source, "git", side_effect=["", tag_list]),
+            patch.object(source.Snapshot, "current", side_effect=[initial, final or initial]),
+            patch.object(source.Snapshot, "read", return_value=notes),
+            patch.object(dry_run.ci, "environment", return_value={"commit": COMMIT}),
+            patch.object(dry_run, "toolchain", return_value={"scope": "pinned"}),
+            patch.object(evidence, "provenance", return_value={"projectLicense": PENDING}),
+            patch.object(evidence, "index", return_value=metadata),
+            patch.object(source, "members", return_value={"Package.swift": b"package"}),
+            patch.object(consume, "exercise", return_value=rows),
+            patch.object(dry_run.build, "generate", side_effect=generate),
+        ):
+            return dry_run.rehearse(self.root, VERSION, VERSION, False)
+
+    def test_stable_rehearsal_promotes_a_draft_with_the_expected_digest(self):
+        result = self.offline_rehearsal()
+        bundle = self.root / "bundle"
+        self.assertEqual(result["status"], "passed")
+        self.assertFalse(result["publicationAuthorized"])
+        self.assertEqual(result["checksumsSHA256"], hashlib.sha256((bundle / "SHA256SUMS").read_bytes()).hexdigest())
+        self.assertIn("Publication is blocked", (bundle / "CHECKLIST.md").read_text())
+        self.assertTrue((self.root / "VoiceProcessing.doccarchive").is_dir())
+
+    def test_no_promotion_after_checkout_or_tag_change(self):
+        for options, message in (({"final": source.Snapshot("c" * 40, TREE, {})}, "checkout changed"),
+                                 ({"tag_list": VERSION + "\n"}, "already names"),
+                                 ({"optimized": "struct B"}, "declarations differ")):
+            with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
+                self.offline_rehearsal(**options)
+            self.assertEqual(list(self.root.iterdir()), [])
