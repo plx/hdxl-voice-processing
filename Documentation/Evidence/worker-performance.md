@@ -376,6 +376,25 @@ unavailable inputs separately. The earlier pinned [hosted corpus retry](https://
 timed out before the first comparison report. It provides no numerical
 result.
 
+## Debug build follow-up
+
+The tables and receipt describe the revisions above. A later comparison
+of debug test durations exposed two costs that the release runs missed.
+In isolated checks, iterating over a range in the partition and processing
+HNR peaks in pairs both slowed the unoptimized build. On 2026-12-13 UTC
+revision `164fa06612c3facf5261fad0b2e2e5aa691c1826` switched the partition
+to explicit indexing in both builds. With `DEBUG` defined, HNR now uses
+the existing individual search for every retained peak. Release builds
+keep the paired search where eligible. The direct numerical tests exercise
+the paired implementation in both configurations.
+
+For the follow-up, run the release reference checks below on that revision.
+In the [block build](worker-blocks.md#build), replace only the revision
+on the `build_core fit` line with that same SHA. Repeat the 48 fit/search
+cases and both previews against the original fitting base. The
+[pull request](https://github.com/plx/hdxl-voice-processing/pull/308)
+records the follow-up results separately.
+
 ## Reproducing the comparison
 
 Use separate checkouts for each pair of revisions and the same compiler, host,
