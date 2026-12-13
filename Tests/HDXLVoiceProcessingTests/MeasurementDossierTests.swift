@@ -39,9 +39,6 @@ private struct PrimitiveExamples: Decodable {
     let vectors: [Vector]
 }
 
-private let exampleEpoch = StreamEpoch(
-    streamID: UUID(uuidString: "00000000-0000-0000-0000-000000000066")!)
-
 private func levelExample() throws -> LevelConfiguration {
     try LevelConfiguration(
         sampleRate: 8000, inputPrecision: .float64, windowLength: 8,
@@ -53,12 +50,13 @@ private func results() throws -> [String: MeasurementResult] {
         Bundle.module.url(
             forResource: "primitives", withExtension: "json", subdirectory: "Fixtures/Reference"))
     let fixture = try JSONDecoder().decode(PrimitiveExamples.self, from: Data(contentsOf: source))
-    func analyze(_ name: String) throws -> LevelWindowResult {
+    func analyze(_ name: String, stream: String) throws -> LevelWindowResult {
         let vector = try #require(fixture.vectors.first { $0.id == name })
+        let epoch = StreamEpoch(streamID: try #require(UUID(uuidString: stream)))
         let worker = try PreparedLevelAnalyzer<Double>(
-            configuration: levelExample(), epoch: exampleEpoch)
+            configuration: levelExample(), epoch: epoch)
         let interval = try SourceInterval(
-            epoch: exampleEpoch, startSample: 0,
+            epoch: epoch, startSample: 0,
             sampleCount: Int64(vector.samples.count), sampleRate: vector.sampleRate)
         var emitted: [LevelWindowResult] = []
         _ = try vector.samples.withUnsafeBufferPointer {
@@ -70,8 +68,8 @@ private func results() throws -> [String: MeasurementResult] {
         #expect(value.unweighted.rms.estimate?.value == vector.rms)
         return value
     }
-    let signal = try analyze("impulse")
-    let silence = try analyze("silence")
+    let signal = try analyze("impulse", stream: "00000000-0000-0000-0000-000000000066")
+    let silence = try analyze("silence", stream: "00000000-0000-0000-0000-000000010066")
     return try [
         "impulse": signal.measurementResult(kind: .meanSquare, unit: .normalizedSquaredAmplitude),
         "zero": silence.measurementResult(kind: .rms, unit: .normalizedAmplitude),
@@ -334,6 +332,9 @@ private struct ProfileExamples {
         }.joined(separator: ",\n")
         let signposts = DiagnosticStage.allCases.map { String(describing: $0.signpostName) }
             .sorted()
+        let warnings: [MeasurementWarning] = [
+            .clipping, .lowConfidence, .partialCoverage, .exploratoryApplicability,
+        ]
         let fixture = try #require(
             Bundle.module.url(
                 forResource: "profile-v1", withExtension: "json", subdirectory: "Fixtures"))
@@ -346,7 +347,9 @@ private struct ProfileExamples {
               "contractExample": \(try json(generic)),
               "feedbackControls": \(try json(PersonalTargetFeedbackConfiguration())),
               "contextMetrics": \(try json(PersonalTargetContextMetric.allCases)),
+              "units": \(try json(MeasurementUnit.allCases)),
               "acceptedUnits": \(try json(acceptedUnits)),
+              "warnings": \(try json(warnings)),
               "unavailable": \(try json(UnavailabilityReason.allCases)),
               "signposts": \(try json(signposts)),
               "recipes": {

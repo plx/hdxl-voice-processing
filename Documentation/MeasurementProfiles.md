@@ -83,7 +83,8 @@ The [native export](Profiles/recipes-v1.json) contains the following fields.
   Recompute through the Swift API when changing a parameter.
 - `outputs` on each recipe for its scalar descriptors. Empty maps identify
   intermediate products or configuration components. `acceptedUnits` is the
-  wider public kind/unit contract. Profile identifiers and file hashes have
+  wider public kind/unit contract. The `units`, `warnings` and `unavailable`
+  arrays give the vocabulary for interpretation. Profile identifiers and file hashes have
   different inputs. Keep both when archiving a run.
 - `contractExample`, the generic [AnalysisProfile fixture](../Tests/HDXLVoiceProcessingTests/Fixtures/profile-v1.json).
   Its invented fixture algorithm exists solely to exercise serialization.

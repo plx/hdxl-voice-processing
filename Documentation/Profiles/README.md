@@ -41,7 +41,7 @@ The generic contract also admits `calibratedSPL`, `spectralKurtosis`, `spectralS
 
 ## Example on the sample clock
 
-The [native results](recipes-v1.json) use `levels.example` over samples [0, 8) of the [8 kHz rectangular fixture](../../Tests/HDXLVoiceProcessingTests/Fixtures/Reference/primitives.json). Eight included samples give a 1 ms window and 0.5 ms effective delay. The profile SHA-256 is `0ad09273fff5d0e24d8404cf6696e58cf972870870b3fc14fdf42ccd68a81b6f`.
+The [native results](recipes-v1.json) use `levels.example` over samples [0, 8) in separate streams for the impulse and silence in the [8 kHz rectangular fixture](../../Tests/HDXLVoiceProcessingTests/Fixtures/Reference/primitives.json). Eight included samples give a 1 ms window and 0.5 ms effective delay. The profile SHA-256 is `0ad09273fff5d0e24d8404cf6696e58cf972870870b3fc14fdf42ccd68a81b6f`.
 
 Input | Scalar | Unit | Status | Value or reason
 --- | --- | --- | --- | ---
@@ -65,14 +65,14 @@ Multiply sample n by the declared rectangular, periodic or symmetric Hann/Hammin
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[framing.grid](recipes-v1.json#L41) | `FramingConfiguration` | `sample-grid-framing` v1 | `f2ddb2bb018c`
-[framing.hamming-periodic](recipes-v1.json#L42) | `WindowSpecification` | `hamming-periodic` v1 | `c8db79eb7cbf`
-[framing.hamming-symmetric](recipes-v1.json#L43) | `WindowSpecification` | `hamming-symmetric` v1 | `2cd52992b08b`
-[framing.hann-periodic](recipes-v1.json#L44) | `WindowSpecification` | `hann-periodic` v1 | `576417bd3c64`
-[framing.hann-symmetric](recipes-v1.json#L45) | `WindowSpecification` | `hann-symmetric` v1 | `a166472eab0f`
-[framing.praat-burg-gaussian-physical](recipes-v1.json#L46) | `WindowSpecification` | `praat-burg-gaussian-physical` v1 | `ee018e69bb4e`
-[framing.praat-gaussian-2-physical](recipes-v1.json#L47) | `WindowSpecification` | `praat-gaussian-2-physical` v1 | `bbbc70daffae`
-[framing.rectangular](recipes-v1.json#L48) | `WindowSpecification` | `rectangular` v1 | `2d53f25a0de1`
+[framing.grid](recipes-v1.json#L43) | `FramingConfiguration` | `sample-grid-framing` v1 | `f2ddb2bb018c`
+[framing.hamming-periodic](recipes-v1.json#L44) | `WindowSpecification` | `hamming-periodic` v1 | `c8db79eb7cbf`
+[framing.hamming-symmetric](recipes-v1.json#L45) | `WindowSpecification` | `hamming-symmetric` v1 | `2cd52992b08b`
+[framing.hann-periodic](recipes-v1.json#L46) | `WindowSpecification` | `hann-periodic` v1 | `576417bd3c64`
+[framing.hann-symmetric](recipes-v1.json#L47) | `WindowSpecification` | `hann-symmetric` v1 | `a166472eab0f`
+[framing.praat-burg-gaussian-physical](recipes-v1.json#L48) | `WindowSpecification` | `praat-burg-gaussian-physical` v1 | `ee018e69bb4e`
+[framing.praat-gaussian-2-physical](recipes-v1.json#L49) | `WindowSpecification` | `praat-gaussian-2-physical` v1 | `bbbc70daffae`
+[framing.rectangular](recipes-v1.json#L50) | `WindowSpecification` | `rectangular` v1 | `2d53f25a0de1`
 
 <a id="fourier"></a>
 
@@ -90,8 +90,8 @@ Use a negative-exponent unscaled forward transform and a 1/N inverse. For real o
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[fourier.fft](recipes-v1.json#L39) | `FourierConfiguration` | `fourier-negative-forward-inverse-over-n` v1 | `849aad4e9dc5`
-[fourier.power](recipes-v1.json#L40) | `SpectrumConfiguration` | `one-sided-window-spectrum` v1 | `1e886a3da3f1`
+[fourier.fft](recipes-v1.json#L41) | `FourierConfiguration` | `fourier-negative-forward-inverse-over-n` v1 | `849aad4e9dc5`
+[fourier.power](recipes-v1.json#L42) | `SpectrumConfiguration` | `one-sided-window-spectrum` v1 | `1e886a3da3f1`
 
 <a id="spectra"></a>
 
@@ -109,9 +109,9 @@ Average one-sided linear bin power in FS² using equal-frame or newly covered sa
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[spectra.columns](recipes-v1.json#L72) | `SpectralProductConfiguration` | `bounded-one-sided-spectral-products` v1 | `2517e182ad78`
-[spectra.duration](recipes-v1.json#L73) | `SpectrogramLayout` | `bounded-one-sided-spectral-products` v1 | `16a6e02b0de0`
-[spectra.frames](recipes-v1.json#L74) | `SpectrogramLayout` | `bounded-one-sided-spectral-products` v1 | `2517e182ad78`
+[spectra.columns](recipes-v1.json#L74) | `SpectralProductConfiguration` | `bounded-one-sided-spectral-products` v1 | `2517e182ad78`
+[spectra.duration](recipes-v1.json#L75) | `SpectrogramLayout` | `bounded-one-sided-spectral-products` v1 | `16a6e02b0de0`
+[spectra.frames](recipes-v1.json#L76) | `SpectrogramLayout` | `bounded-one-sided-spectral-products` v1 | `2517e182ad78`
 
 <a id="shape"></a>
 
@@ -131,8 +131,8 @@ Centroid and spread are the weighted mean and population deviation of frequency.
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[shape.frame](recipes-v1.json#L68) + [spectra.frames](recipes-v1.json#L74) | `SpectralShapeProfile` | `spectral-shape-frame-power` v1 | `f1abf44512c3`
-[shape.longTermSpectrum](recipes-v1.json#L69) + [spectra.duration](recipes-v1.json#L73) | `SpectralShapeProfile` | `spectral-shape-longTermSpectrum-binRMSMagnitude` v1 | `836621f398ed`
+[shape.frame](recipes-v1.json#L70) + [spectra.frames](recipes-v1.json#L76) | `SpectralShapeProfile` | `spectral-shape-frame-power` v1 | `f1abf44512c3`
+[shape.longTermSpectrum](recipes-v1.json#L71) + [spectra.duration](recipes-v1.json#L75) | `SpectralShapeProfile` | `spectral-shape-longTermSpectrum-binRMSMagnitude` v1 | `836621f398ed`
 
 <a id="conditioning"></a>
 
@@ -150,8 +150,8 @@ Convert the source grid without peak normalization. The interval path uses Praat
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[conditioning.interval](recipes-v1.json#L16) | `ConditioningConfiguration` | `praat7-whole-interval-conditioning` v1 | `371d86e6f9d3`
-[conditioning.preview](recipes-v1.json#L17) | `ConditioningConfiguration` | `blackman-polyphase-preview-conditioning` v1 | `528066d885c7`
+[conditioning.interval](recipes-v1.json#L18) | `ConditioningConfiguration` | `praat7-whole-interval-conditioning` v1 | `371d86e6f9d3`
+[conditioning.preview](recipes-v1.json#L19) | `ConditioningConfiguration` | `blackman-polyphase-preview-conditioning` v1 | `528066d885c7`
 
 <a id="levels"></a>
 
@@ -159,9 +159,9 @@ Exact recipe | Public type | Profile ID | SHA-256 prefix
 
 From rectangular windows compute mean square, its square root, peak absolute amplitude, peak/RMS, 20 log₁₀ RMS relative to unit peak and the fraction at or beyond unit magnitude. The optional BS.1770-5 filter precedes weighted mean square.
 
-**Input and timing.** Use finite selected mono PCM at the declared rate and full-scale convention. One complete window suffices for direct levels. The weighted example uses a 400-sample window, 160-sample hop and 480-sample warm-up at 16 kHz. The causal filter has history and frequency-dependent phase delay.
+**Input and timing.** Use finite selected mono PCM at the declared rate and full-scale convention. One complete window suffices for direct levels. The weighted example uses a 400-sample window, 160-sample hop and 480-sample warm-up at 16 kHz. On a fresh grid its first complete eligible weighted window covers [480, 880). The causal filter has history and frequency-dependent phase delay.
 
-**Coverage and failure.** Silence has zero RMS. Its scalar dBFS result is unavailable. Clipping can accompany a finite estimate. A disabled weighted channel yields inapplicableTask. Reset filter history on gaps. No microphone calibration is inferred.
+**Coverage and failure.** Silence has zero RMS. Its scalar dBFS result is unavailable. Clipping can accompany a finite estimate. A disabled weighted channel yields inapplicableTask when requested as a scalar. Reset filter history on gaps. No microphone calibration is inferred.
 
 **Evidence and limits.** Closed-form vectors check raw energy. The 240 weighted cases span ten rates. Independent high-precision filtering bounds coefficient error at 2e−12 and normalized mean square at 2e−9. Largest observed mean-square error was 5.4576e−12. These are digital quantities.
 
@@ -171,9 +171,9 @@ From rectangular windows compute mean square, its square root, peak absolute amp
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[levels.direct](recipes-v1.json#L60) | `LevelConfiguration` | `digital-level-windows` v1 | `c51160956d8c`
-[levels.example](recipes-v1.json#L61) | `LevelConfiguration` | `digital-level-windows` v1 | `0ad09273fff5`
-[levels.weighted](recipes-v1.json#L62) | `LevelConfiguration` | `digital-level-windows` v1 | `16141b78826c`
+[levels.direct](recipes-v1.json#L62) | `LevelConfiguration` | `digital-level-windows` v1 | `c51160956d8c`
+[levels.example](recipes-v1.json#L63) | `LevelConfiguration` | `digital-level-windows` v1 | `0ad09273fff5`
+[levels.weighted](recipes-v1.json#L64) | `LevelConfiguration` | `digital-level-windows` v1 | `16141b78826c`
 
 <a id="selection"></a>
 
@@ -191,7 +191,7 @@ Resolve sample intervals using explicit selection sources and all/any combinatio
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[selection.annotation](recipes-v1.json#L67) | `MaskProvenance` | `example-annotation` v1 | `88157ce084b3`
+[selection.annotation](recipes-v1.json#L69) | `MaskProvenance` | `example-annotation` v1 | `88157ce084b3`
 
 <a id="energy"></a>
 
@@ -209,7 +209,7 @@ Use the rectangular RMS level relative to unit peak. The example turns on after 
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[energy.gate](recipes-v1.json#L36) | `EnergyEligibilityConfiguration` | `absolute-rms-eligibility-confirmed-windows` v1 | `3b54b7503932`
+[energy.gate](recipes-v1.json#L38) | `EnergyEligibilityConfiguration` | `absolute-rms-eligibility-confirmed-windows` v1 | `3b54b7503932`
 
 <a id="activity"></a>
 
@@ -227,7 +227,7 @@ Compare temporal spectral flatness to a strict threshold, optionally combined wi
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[activity.flatness](recipes-v1.json#L11) | `LTSFConfiguration` | `praat-7.0.02-ltsf-supported-domain` v1 | `b7b394ecdf2b`
+[activity.flatness](recipes-v1.json#L13) | `LTSFConfiguration` | `praat-7.0.02-ltsf-supported-domain` v1 | `b7b394ecdf2b`
 
 <a id="cepstrum"></a>
 
@@ -245,10 +245,10 @@ Remove the frame mean, apply Gaussian 2 and transform. Form natural log spectral
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[cepstrum.columns](recipes-v1.json#L12) | `SpectralProductConfiguration` | `finite-fir-preview-cepstrogram` v1 | `9288b8b28ea3`
-[cepstrum.frame](recipes-v1.json#L13) | `PowerCepstrumConfiguration` | `praat-7.0.02-power-cepstrum` v1 | `c9fb57cc044c`
-[cepstrum.interval](recipes-v1.json#L14) | `CepstrogramConfiguration` | `praat-7.0.02-cepstrogram` v1 | `10f4ca1b5a60`
-[cepstrum.preview](recipes-v1.json#L15) | `CepstrogramConfiguration` | `finite-fir-preview-cepstrogram` v1 | `9288b8b28ea3`
+[cepstrum.columns](recipes-v1.json#L14) | `SpectralProductConfiguration` | `finite-fir-preview-cepstrogram` v1 | `9288b8b28ea3`
+[cepstrum.frame](recipes-v1.json#L15) | `PowerCepstrumConfiguration` | `praat-7.0.02-power-cepstrum` v1 | `c9fb57cc044c`
+[cepstrum.interval](recipes-v1.json#L16) | `CepstrogramConfiguration` | `praat-7.0.02-cepstrogram` v1 | `10f4ca1b5a60`
+[cepstrum.preview](recipes-v1.json#L17) | `CepstrogramConfiguration` | `finite-fir-preview-cepstrogram` v1 | `9288b8b28ea3`
 
 <a id="cpp"></a>
 
@@ -268,22 +268,22 @@ Find a peak of 10 log₁₀(power + 1e−30) and subtract the fitted straight ba
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[cpp.completeTheilSen-none](recipes-v1.json#L19) | `CPPProfile` | `complete-theil-sen-cpp-praat7-peak` v1 | `a81f90613185`
-[cpp.completeTheilSen-parabolic](recipes-v1.json#L20) | `CPPProfile` | `complete-theil-sen-cpp-praat7-peak` v1 | `128df50c2f5d`
-[cpp.interval](recipes-v1.json#L21) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `5f01ff326854`
-[cpp.leastSquares-none](recipes-v1.json#L22) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `26337754efda`
-[cpp.leastSquares-parabolic](recipes-v1.json#L23) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `dfbdb2ba2641`
-[cpp.praat7002Robust-none](recipes-v1.json#L24) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `9ed6898ee887`
-[cpp.praat7002Robust-parabolic](recipes-v1.json#L25) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `e1ad6a13f8c4`
-[cpp.preview](recipes-v1.json#L26) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `56274b700e00`
-[cpp.siegelRepeatedMedian-none](recipes-v1.json#L27) | `CPPProfile` | `siegel-repeated-median-cpp-praat7-peak` v1 | `7e24c047097c`
-[cpp.siegelRepeatedMedian-parabolic](recipes-v1.json#L28) | `CPPProfile` | `siegel-repeated-median-cpp-praat7-peak` v1 | `ed6bac0750b6`
+[cpp.completeTheilSen-none](recipes-v1.json#L21) | `CPPProfile` | `complete-theil-sen-cpp-praat7-peak` v1 | `a81f90613185`
+[cpp.completeTheilSen-parabolic](recipes-v1.json#L22) | `CPPProfile` | `complete-theil-sen-cpp-praat7-peak` v1 | `128df50c2f5d`
+[cpp.interval](recipes-v1.json#L23) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `5f01ff326854`
+[cpp.leastSquares-none](recipes-v1.json#L24) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `26337754efda`
+[cpp.leastSquares-parabolic](recipes-v1.json#L25) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `dfbdb2ba2641`
+[cpp.praat7002Robust-none](recipes-v1.json#L26) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `9ed6898ee887`
+[cpp.praat7002Robust-parabolic](recipes-v1.json#L27) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `e1ad6a13f8c4`
+[cpp.preview](recipes-v1.json#L28) | `CPPProfile` | `praat-7.0.02-straight-cpp` v1 | `56274b700e00`
+[cpp.siegelRepeatedMedian-none](recipes-v1.json#L29) | `CPPProfile` | `siegel-repeated-median-cpp-praat7-peak` v1 | `7e24c047097c`
+[cpp.siegelRepeatedMedian-parabolic](recipes-v1.json#L30) | `CPPProfile` | `siegel-repeated-median-cpp-praat7-peak` v1 | `ed6bac0750b6`
 
 <a id="cpps"></a>
 
 ## Smoothed cepstral peak prominence · Limited
 
-Smooth linear power in time and quefrency, then estimate prominence. The Murton recipe witness uses 10 ms by 1 ms smoothing, 2 ms hops, the 60–330 Hz robust fit and no pretrend. Enabling trend subtraction changes the result and fingerprint.
+Smooth linear power in time and quefrency, then estimate prominence. The Murton recipe witness uses 10 ms by 1 ms smoothing, 2 ms hops, a 60–330 Hz peak search, a Robust background fit over the 0.001–0 s autowindow and no pretrend. Enabling trend subtraction changes the result and fingerprint.
 
 **Input and timing.** Start with a complete compatible cepstral grid. The 2 ms hop requires an interpolation frame 6 ms ahead in the interior. Normalize by available support at edges. Preview includes filter and delivery dependencies. Whole-interval processing waits for finish.
 
@@ -297,9 +297,9 @@ Smooth linear power in time and quefrency, then estimate prominence. The Murton 
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[cpps.interval](recipes-v1.json#L33) | `CPPSProfile` | `praat-7.0.02-cpps` v1 | `e8a9a59d1989`
-[cpps.pretrend](recipes-v1.json#L34) | `CPPSProfile` | `praat-7.0.02-cpps` v1 | `e2e5edbe9557`
-[cpps.preview](recipes-v1.json#L35) | `CPPSProfile` | `finite-fir-preview-cpps` v1 | `3734184a6de1`
+[cpps.interval](recipes-v1.json#L35) | `CPPSProfile` | `praat-7.0.02-cpps` v1 | `e8a9a59d1989`
+[cpps.pretrend](recipes-v1.json#L36) | `CPPSProfile` | `praat-7.0.02-cpps` v1 | `e2e5edbe9557`
+[cpps.preview](recipes-v1.json#L37) | `CPPSProfile` | `finite-fir-preview-cpps` v1 | `3734184a6de1`
 
 <a id="cpps-summary"></a>
 
@@ -319,10 +319,10 @@ An equal-frame mean and a mean of regional means weighted by original sample cou
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[cpps-summary.allEligible](recipes-v1.json#L29) | `CPPSStatisticProfile` | `cpps-allEligible-equalFrameMean` v1 | `f3b1d3517eae`
-[cpps-summary.customSelection](recipes-v1.json#L30) | `CPPSStatisticProfile` | `cpps-customSelection-rollingFrameMean` v1 | `6cc282c1e7c2`
-[cpps-summary.silenceExcluded](recipes-v1.json#L31) | `CPPSStatisticProfile` | `cpps-silenceExcluded-regionDurationWeightedMean` v1 | `e80195f8e35c`
-[cpps-summary.voiceOnly](recipes-v1.json#L32) | `CPPSStatisticProfile` | `cpps-voiceOnly-regionDurationWeightedMean` v1 | `66327ed0839f`
+[cpps-summary.allEligible](recipes-v1.json#L31) | `CPPSStatisticProfile` | `cpps-allEligible-equalFrameMean` v1 | `f3b1d3517eae`
+[cpps-summary.customSelection](recipes-v1.json#L32) | `CPPSStatisticProfile` | `cpps-customSelection-rollingFrameMean` v1 | `6cc282c1e7c2`
+[cpps-summary.silenceExcluded](recipes-v1.json#L33) | `CPPSStatisticProfile` | `cpps-silenceExcluded-regionDurationWeightedMean` v1 | `e80195f8e35c`
+[cpps-summary.voiceOnly](recipes-v1.json#L34) | `CPPSStatisticProfile` | `cpps-voiceOnly-regionDurationWeightedMean` v1 | `66327ed0839f`
 
 <a id="yin"></a>
 
@@ -342,11 +342,11 @@ Minimize cumulative-mean normalized squared difference. Refine the raw differenc
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[yin.fft](recipes-v1.json#L76) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `965dead5d6e9`
-[yin.matched](recipes-v1.json#L77) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `0a19053d364a`
-[yin.scalar](recipes-v1.json#L78) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `a9d5c9ca1f5f`
-[yin.tracked](recipes-v1.json#L79) | `YINProfile` | `yin-estimator-and-optional-tracker` v1 | `62bc8d991ee0`
-[yin.tracker](recipes-v1.json#L80) | `YINTrackerConfiguration` | `causal-yin-candidate-continuity` v1 | `47ace377edb5`
+[yin.fft](recipes-v1.json#L78) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `965dead5d6e9`
+[yin.matched](recipes-v1.json#L79) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `0a19053d364a`
+[yin.scalar](recipes-v1.json#L80) | `YINConfiguration` | `hdxl-yin-fixed-time-2002-steps2to5` v1 | `a9d5c9ca1f5f`
+[yin.tracked](recipes-v1.json#L81) | `YINProfile` | `yin-estimator-and-optional-tracker` v1 | `62bc8d991ee0`
+[yin.tracker](recipes-v1.json#L82) | `YINTrackerConfiguration` | `causal-yin-candidate-continuity` v1 | `47ace377edb5`
 
 <a id="swipe"></a>
 
@@ -354,7 +354,7 @@ Exact recipe | Public type | Profile ID | SHA-256 prefix
 
 Blend centered Hann spectra on an ERB grid against prime-harmonic kernels. Choose the maximum signed strength, breaking ties toward lower frequency. The witness tests 96 candidates per octave over 50–700 Hz with threshold 0.2.
 
-**Input and timing.** Use mono PCM, explicit precision and usable spectrum through Nyquist. Wait for the longest required observed window. All shorter windows share its center. The intrinsic delay is half the longest support, independent of hop.
+**Input and timing.** Use mono PCM, explicit precision and usable spectrum through Nyquist. Wait for the longest observed window, the smallest power of two ≥ 8 × rate / pitch floor. At 16 kHz and 50 Hz it is 4,096 samples or 256 ms. All shorter windows share its center. The intrinsic delay is half the longest support, independent of hop.
 
 **Coverage and failure.** Report strength separately from confidence. Preserve numeric zero or negative strength. Below-threshold estimates can be uncertain. Silence and constant input are unvoiced. Short support and unusable windows remain unavailable.
 
@@ -366,7 +366,7 @@ Blend centered Hann spectra on an ERB grid against prime-harmonic kernels. Choos
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[swipe.prime](recipes-v1.json#L75) | `SWIPEPrimeConfiguration` | `hdxl-swipe-prime-centered-2008` v1 | `fa936aa38c21`
+[swipe.prime](recipes-v1.json#L77) | `SWIPEPrimeConfiguration` | `hdxl-swipe-prime-centered-2008` v1 | `fa936aa38c21`
 
 <a id="hnr"></a>
 
@@ -386,10 +386,10 @@ Refine positive peaks of autocorrelation (AC) or forward cross-correlation (CC) 
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[hnr.ac-causalWindowMeanRemovedPeak](recipes-v1.json#L54) | `HNRConfiguration` | `hdxl-hnr-ac-causalWindowMeanRemovedPeak` v1 | `32ba235f2250`
-[hnr.ac-wholeIntervalMeanRemovedPeak](recipes-v1.json#L55) | `HNRConfiguration` | `hdxl-hnr-ac-wholeIntervalMeanRemovedPeak` v1 | `203cee8e0de2`
-[hnr.cc-causalWindowMeanRemovedPeak](recipes-v1.json#L56) | `HNRConfiguration` | `hdxl-hnr-cc-causalWindowMeanRemovedPeak` v1 | `fa4b417ec871`
-[hnr.cc-wholeIntervalMeanRemovedPeak](recipes-v1.json#L57) | `HNRConfiguration` | `hdxl-hnr-cc-wholeIntervalMeanRemovedPeak` v1 | `2ddf5f8864c0`
+[hnr.ac-causalWindowMeanRemovedPeak](recipes-v1.json#L56) | `HNRConfiguration` | `hdxl-hnr-ac-causalWindowMeanRemovedPeak` v1 | `32ba235f2250`
+[hnr.ac-wholeIntervalMeanRemovedPeak](recipes-v1.json#L57) | `HNRConfiguration` | `hdxl-hnr-ac-wholeIntervalMeanRemovedPeak` v1 | `203cee8e0de2`
+[hnr.cc-causalWindowMeanRemovedPeak](recipes-v1.json#L58) | `HNRConfiguration` | `hdxl-hnr-cc-causalWindowMeanRemovedPeak` v1 | `fa4b417ec871`
+[hnr.cc-wholeIntervalMeanRemovedPeak](recipes-v1.json#L59) | `HNRConfiguration` | `hdxl-hnr-cc-wholeIntervalMeanRemovedPeak` v1 | `2ddf5f8864c0`
 
 <a id="hnr-summary"></a>
 
@@ -409,10 +409,10 @@ Give available frames equal weight in the ordinary uncapped dB mean. Keep finite
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[hnr-summary.allEligible](recipes-v1.json#L50) | `HNRStatisticProfile` | `hnr-ac-allEligible-frame-mean` v1 | `dfcec56f7c80`
-[hnr-summary.customSelection](recipes-v1.json#L51) | `HNRStatisticProfile` | `hnr-ac-customSelection-frame-mean` v1 | `aa35dd33b169`
-[hnr-summary.silenceExcluded](recipes-v1.json#L52) | `HNRStatisticProfile` | `hnr-cc-silenceExcluded-frame-mean` v1 | `3ef918f91705`
-[hnr-summary.voiceOnly](recipes-v1.json#L53) | `HNRStatisticProfile` | `hnr-cc-voiceOnly-frame-mean` v1 | `a445074cad5b`
+[hnr-summary.allEligible](recipes-v1.json#L52) | `HNRStatisticProfile` | `hnr-ac-allEligible-frame-mean` v1 | `dfcec56f7c80`
+[hnr-summary.customSelection](recipes-v1.json#L53) | `HNRStatisticProfile` | `hnr-ac-customSelection-frame-mean` v1 | `aa35dd33b169`
+[hnr-summary.silenceExcluded](recipes-v1.json#L54) | `HNRStatisticProfile` | `hnr-cc-silenceExcluded-frame-mean` v1 | `3ef918f91705`
+[hnr-summary.voiceOnly](recipes-v1.json#L55) | `HNRStatisticProfile` | `hnr-cc-voiceOnly-frame-mean` v1 | `a445074cad5b`
 
 <a id="pulses"></a>
 
@@ -424,15 +424,15 @@ Anchor in a voiced interval, then match neighboring waveform cycles in both dire
 
 **Coverage and failure.** Contour zero denotes unvoiced. Require intact reliable cycles, in-range periods and matching support. Do not connect across silence, a failed attempt or a new block. Two constant waveforms require zero eligible observations regardless of raw point positions.
 
-**Evidence and limits.** The 110-case supplied-contour catalog checks 8,521 positions within 1e−6 samples and 8,142 amplitudes within 2e−12 + 1e−10 × |RMS|. These cover arithmetic and extraction error. The independent source-timing study and YIN-driven path have different error sources.
+**Evidence and limits.** The 110-case supplied-contour catalog checks 8,521 positions within 1e−6 samples and 8,142 amplitudes within 2e−12 + 1e−10 × |RMS|. This checks the algorithm. A generated 16 kHz, 600 Hz source showed up to 1.3797372 samples of timing error against its actual source centers. One endpoint seed retains a −0.25-sample phase bias. A YIN-driven contour adds another source of error.
 
 [Definition](../Pulses.md) · [Evidence](../Evidence/pulses.md) · [v1 · 110 catalog entries](../../Tests/HDXLVoiceProcessingTests/Fixtures/Pulses/manifest.json) (`6244bc17a8a8`) · [Swift checks](../../Tests/HDXLVoiceProcessingTests/PulseReferenceTests.swift) · [`Pulse.Run`](../Evidence/voice-algorithm-catalog.json) · `Pulses`, `PulseMatching`, `PulseInterpolation`, `PulseSequences`
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[pulses.completeInterval](recipes-v1.json#L63) | `PulseConfiguration` | `hdxl-acoustic-pulses-waveform-cc-v1-completeInterval` v1 | `64a550d56222`
-[pulses.contour](recipes-v1.json#L64) | `PulseF0Contour` | `hdxl-pulse-supplied-f0` v1 | `710556553ce0`
-[pulses.independentlyAnchoredBlock](recipes-v1.json#L65) | `PulseConfiguration` | `hdxl-acoustic-pulses-waveform-cc-v1-independentlyAnchoredBlock` v1 | `0968107dfa6d`
+[pulses.completeInterval](recipes-v1.json#L65) | `PulseConfiguration` | `hdxl-acoustic-pulses-waveform-cc-v1-completeInterval` v1 | `64a550d56222`
+[pulses.contour](recipes-v1.json#L66) | `PulseF0Contour` | `hdxl-pulse-supplied-f0` v1 | `710556553ce0`
+[pulses.independentlyAnchoredBlock](recipes-v1.json#L67) | `PulseConfiguration` | `hdxl-acoustic-pulses-waveform-cc-v1-independentlyAnchoredBlock` v1 | `0968107dfa6d`
 
 <a id="jitter"></a>
 
@@ -452,8 +452,8 @@ Absolute jitter is the mean absolute adjacent period difference in seconds. Loca
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[jitter.rolling](recipes-v1.json#L58) | `JitterConfiguration` | `hdxl-jitter-period-statistics-v1-exploratoryRolling` v1 | `91e46f2289c5`
-[jitter.sustained](recipes-v1.json#L59) | `JitterConfiguration` | `hdxl-jitter-period-statistics-v1-sustainedPhonation` v1 | `a0024894c17b`
+[jitter.rolling](recipes-v1.json#L60) | `JitterConfiguration` | `hdxl-jitter-period-statistics-v1-exploratoryRolling` v1 | `91e46f2289c5`
+[jitter.sustained](recipes-v1.json#L61) | `JitterConfiguration` | `hdxl-jitter-period-statistics-v1-sustainedPhonation` v1 | `a0024894c17b`
 
 <a id="shimmer"></a>
 
@@ -465,7 +465,7 @@ Local shimmer averages absolute adjacent differences relative to the normalizati
 
 **Coverage and failure.** Do not reconnect across rejected edges. The pinned mean uses selected amplitudes except the final one and can include zeros. Track this asymmetry separately from numerator eligibility. Missing, zero-energy and insufficient inputs stay unavailable. Rolling speech is exploratory.
 
-**Evidence and limits.** 94 supplied cases and 80 PCM cases distinguish arithmetic from RMS extraction. There were 176 direct scalar comparisons on identical populations. The native audit retains 4,030 accepted RMS observations. Propagate extraction error through ratios/logs and require exact membership within each population.
+**Evidence and limits.** 94 supplied cases and 80 PCM cases distinguish arithmetic from RMS extraction. Of the PCM cases, 32 matched populations and neighborhoods for 176 direct scalar comparisons. Another 36 had reliability exclusions, two had gaps, and ten had no executed reference query. The native audit retains 4,030 accepted RMS observations. Propagate extraction error through ratios/logs and require exact membership within each population.
 
 **Descriptors.** `shimmerAPQ11` (`fraction`), `shimmerAPQ3` (`fraction`), `shimmerAPQ5` (`fraction`), `shimmerDB` (`decibelsRatio`), `shimmerDDA` (`fraction`), `shimmerLocal` (`fraction`).
 
@@ -473,8 +473,8 @@ Local shimmer averages absolute adjacent differences relative to the normalizati
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[shimmer.rolling](recipes-v1.json#L70) | `ShimmerConfiguration` | `hdxl-shimmer-amplitude-statistics-v1-exploratoryRolling` v1 | `34e3dfa78deb`
-[shimmer.sustained](recipes-v1.json#L71) | `ShimmerConfiguration` | `hdxl-shimmer-amplitude-statistics-v1-sustainedPhonation` v1 | `a738960385f8`
+[shimmer.rolling](recipes-v1.json#L72) | `ShimmerConfiguration` | `hdxl-shimmer-amplitude-statistics-v1-exploratoryRolling` v1 | `34e3dfa78deb`
+[shimmer.sustained](recipes-v1.json#L73) | `ShimmerConfiguration` | `hdxl-shimmer-amplitude-statistics-v1-sustainedPhonation` v1 | `a738960385f8`
 
 <a id="formants"></a>
 
@@ -494,8 +494,8 @@ Fit a Burg predictor. Convert conjugate pole angle to frequency and radius to ba
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[formants.burg](recipes-v1.json#L37) | `BurgFormantProfile` | `burg-formants-untracked` v1 | `296a356c50cc`
-[formants.pitch-bound](recipes-v1.json#L38) | `SessionArchiveProfile` | `burg-formants-untracked` v1 | `acdd94a8271f`
+[formants.burg](recipes-v1.json#L39) | `BurgFormantProfile` | `burg-formants-untracked` v1 | `296a356c50cc`
+[formants.pitch-bound](recipes-v1.json#L40) | `SessionArchiveProfile` | `burg-formants-untracked` v1 | `acdd94a8271f`
 
 <a id="harmonics"></a>
 
@@ -515,7 +515,7 @@ Fit a constant and both quadratures at F0 and 2F0 jointly under symmetric Hann w
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[harmonics.fit](recipes-v1.json#L49) | `HarmonicFitProfile` | `h1-h2-joint-hann` v1 | `fe33fb1092cb`
+[harmonics.fit](recipes-v1.json#L51) | `HarmonicFitProfile` | `h1-h2-joint-hann` v1 | `fe33fb1092cb`
 
 <a id="correction"></a>
 
@@ -535,7 +535,7 @@ Subtract the modeled F1 and F2 pole-pair gains in dB at each harmonic before dif
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[correction.f1-f2](recipes-v1.json#L18) | `HarmonicCorrectionProfile` | `h1-h2-iseli-measured-f1-f2` v1 | `e2c0b431c959`
+[correction.f1-f2](recipes-v1.json#L20) | `HarmonicCorrectionProfile` | `h1-h2-iseli-measured-f1-f2` v1 | `e2c0b431c959`
 
 <a id="schedule"></a>
 
@@ -555,11 +555,11 @@ Project a declared channel or arithmetic mean onto independent levels, raw or tr
 
 Exact recipe | Public type | Profile ID | SHA-256 prefix
 --- | --- | --- | ---
-[schedule.shared](recipes-v1.json#L66) | `AnalysisScheduleProfile` | `shared-pcm-analysis-schedule` v1 | `b6c8956999bb`
+[schedule.shared](recipes-v1.json#L68) | `AnalysisScheduleProfile` | `shared-pcm-analysis-schedule` v1 | `b6c8956999bb`
 
 ## Reproduction
 
 Generated by [the offline reader](../../Tools/ProfileDossier/report.py) with [the Swift witnesses](../../Tests/HDXLVoiceProcessingTests/MeasurementDossierTests.swift). Follow the interpretation guide to validate or propose a change.
 
-Native document SHA-256 `4e8b92716938b709e29650cf496ba9d7c08e44357d6ed0ec351b3e4354854cfb`
-Registry SHA-256 `7adaec298b6d28b14481d118f03c756941327ee9815aab19c2288234348b2085`
+Native document SHA-256 `b533e9cd7d98c3783d0f43c67f2f06202210cbf689bc37741739c1d427a29af8`
+Registry SHA-256 `a946dffa2e34b31a960ae3f1395312c89fbe4cc352e872a2c6b937907ca1fc8d`

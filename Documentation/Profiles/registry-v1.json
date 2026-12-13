@@ -166,8 +166,8 @@
         "KWeighting"
       ],
       "definition": "From rectangular windows compute mean square, its square root, peak absolute amplitude, peak/RMS, 20 log₁₀ RMS relative to unit peak and the fraction at or beyond unit magnitude. The optional BS.1770-5 filter precedes weighted mean square.",
-      "support": "Use finite selected mono PCM at the declared rate and full-scale convention. One complete window suffices for direct levels. The weighted example uses a 400-sample window, 160-sample hop and 480-sample warm-up at 16 kHz. The causal filter has history and frequency-dependent phase delay.",
-      "selection": "Silence has zero RMS. Its scalar dBFS result is unavailable. Clipping can accompany a finite estimate. A disabled weighted channel yields inapplicableTask. Reset filter history on gaps. No microphone calibration is inferred.",
+      "support": "Use finite selected mono PCM at the declared rate and full-scale convention. One complete window suffices for direct levels. The weighted example uses a 400-sample window, 160-sample hop and 480-sample warm-up at 16 kHz. On a fresh grid its first complete eligible weighted window covers [480, 880). The causal filter has history and frequency-dependent phase delay.",
+      "selection": "Silence has zero RMS. Its scalar dBFS result is unavailable. Clipping can accompany a finite estimate. A disabled weighted channel yields inapplicableTask when requested as a scalar. Reset filter history on gaps. No microphone calibration is inferred.",
       "accuracy": "Closed-form vectors check raw energy. The 240 weighted cases span ten rates. Independent high-precision filtering bounds coefficient error at 2e−12 and normalized mean square at 2e−9. Largest observed mean-square error was 5.4576e−12. These are digital quantities.",
       "types": [
         "LevelConfiguration"
@@ -339,7 +339,7 @@
         "CPPSSmoothing",
         "CPPSFitting"
       ],
-      "definition": "Smooth linear power in time and quefrency, then estimate prominence. The Murton recipe witness uses 10 ms by 1 ms smoothing, 2 ms hops, the 60–330 Hz robust fit and no pretrend. Enabling trend subtraction changes the result and fingerprint.",
+      "definition": "Smooth linear power in time and quefrency, then estimate prominence. The Murton recipe witness uses 10 ms by 1 ms smoothing, 2 ms hops, a 60–330 Hz peak search, a Robust background fit over the 0.001–0 s autowindow and no pretrend. Enabling trend subtraction changes the result and fingerprint.",
       "support": "Start with a complete compatible cepstral grid. The 2 ms hop requires an interpolation frame 6 ms ahead in the interior. Normalize by available support at edges. Preview includes filter and delivery dependencies. Whole-interval processing waits for finish.",
       "selection": "Keep pitch tolerance in the identity even where the pinned matrix ignores it. Never smooth across acquisition gaps. Report an incomplete terminal window separately as unavailable. This is the Praat 7.0.02 route, without historical 6.x parity.",
       "accuracy": "18 isolated cases use 1e−8 dB fit tolerance. Of 18 PCM cases, 17 pass 12,923 final frame comparisons at 1e−4 dB with upstream conditioning, using ≤0.031161 of budget. The unmasked dropout exceeds a frame budget by 164.036032× despite a passing mean. Report it as failure.",
@@ -430,7 +430,7 @@
         "Pitch"
       ],
       "definition": "Blend centered Hann spectra on an ERB grid against prime-harmonic kernels. Choose the maximum signed strength, breaking ties toward lower frequency. The witness tests 96 candidates per octave over 50–700 Hz with threshold 0.2.",
-      "support": "Use mono PCM, explicit precision and usable spectrum through Nyquist. Wait for the longest required observed window. All shorter windows share its center. The intrinsic delay is half the longest support, independent of hop.",
+      "support": "Use mono PCM, explicit precision and usable spectrum through Nyquist. Wait for the longest observed window, the smallest power of two ≥ 8 × rate / pitch floor. At 16 kHz and 50 Hz it is 4,096 samples or 256 ms. All shorter windows share its center. The intrinsic delay is half the longest support, independent of hop.",
       "selection": "Report strength separately from confidence. Preserve numeric zero or negative strength. Below-threshold estimates can be uncertain. Silence and constant input are unvoiced. Short support and unusable windows remain unavailable.",
       "accuracy": "Stage checks allow 2e−7 absolute strength and 0.01 Hz after interpolation. On the reference tone the voiced count was 3/3 complete or 3/4 with the tail. Dominant-second and dominant-fifth controls each had 3/3 gross errors. Speech agreement with YIN supplies no ground truth.",
       "types": [
@@ -523,7 +523,7 @@
       "definition": "Anchor in a voiced interval, then match neighboring waveform cycles in both directions using the supplied F0 contour. Retain sample positions, attempts, periods in seconds, pair validity and RMS cycle amplitudes in full-scale units. A landmark does not directly measure glottal closure.",
       "support": "Use finite mono PCM within ±1 and a matching contour clock, ceiling and sample count. Complete intervals and independently anchored blocks wait for all declared samples. Center delay is at least half the block duration.",
       "selection": "Contour zero denotes unvoiced. Require intact reliable cycles, in-range periods and matching support. Do not connect across silence, a failed attempt or a new block. Two constant waveforms require zero eligible observations regardless of raw point positions.",
-      "accuracy": "The 110-case supplied-contour catalog checks 8,521 positions within 1e−6 samples and 8,142 amplitudes within 2e−12 + 1e−10 × |RMS|. These cover arithmetic and extraction error. The independent source-timing study and YIN-driven path have different error sources.",
+      "accuracy": "The 110-case supplied-contour catalog checks 8,521 positions within 1e−6 samples and 8,142 amplitudes within 2e−12 + 1e−10 × |RMS|. This checks the algorithm. A generated 16 kHz, 600 Hz source showed up to 1.3797372 samples of timing error against its actual source centers. One endpoint seed retains a −0.25-sample phase bias. A YIN-driven contour adds another source of error.",
       "types": [
         "PulseConfiguration",
         "PulseF0Contour"
@@ -581,7 +581,7 @@
       "definition": "Local shimmer averages absolute adjacent differences relative to the normalization mean. Local dB averages 20 |log₁₀(A₂/A₁)|. APQ3/5/11 normalize central deviations from neighborhood means. DDA is three times APQ3. Use cycle amplitudes from the declared source.",
       "support": "Use supplied amplitudes or pulse-derived RMS with compatible period support. Local and dB require two consecutive positive amplitudes. APQs require the named length and DDA needs three. The example amplitude factor is 1.6. Pulse-derived values can require the full source block.",
       "selection": "Do not reconnect across rejected edges. The pinned mean uses selected amplitudes except the final one and can include zeros. Track this asymmetry separately from numerator eligibility. Missing, zero-energy and insufficient inputs stay unavailable. Rolling speech is exploratory.",
-      "accuracy": "94 supplied cases and 80 PCM cases distinguish arithmetic from RMS extraction. There were 176 direct scalar comparisons on identical populations. The native audit retains 4,030 accepted RMS observations. Propagate extraction error through ratios/logs and require exact membership within each population.",
+      "accuracy": "94 supplied cases and 80 PCM cases distinguish arithmetic from RMS extraction. Of the PCM cases, 32 matched populations and neighborhoods for 176 direct scalar comparisons. Another 36 had reliability exclusions, two had gaps, and ten had no executed reference query. The native audit retains 4,030 accepted RMS observations. Propagate extraction error through ratios/logs and require exact membership within each population.",
       "types": [
         "ShimmerConfiguration"
       ],
