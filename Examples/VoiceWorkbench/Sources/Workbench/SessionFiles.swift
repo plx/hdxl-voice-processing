@@ -34,7 +34,7 @@ extension FileWorker {
 
     func export(_ contents: SessionContents) throws -> Data {
         try Task.checkCancellation()
-        let folder = try TemporaryFolder()
+        let folder = try TemporaryFolder(parent: stagingArea())
         defer { withExtendedLifetime(folder) {} }
         let file = folder.url.appendingPathComponent("export.hvps")
         switch contents {
@@ -48,7 +48,7 @@ extension FileWorker {
     }
 
     func inspectSession(at selected: URL) throws -> SessionInspection {
-        let folder = try TemporaryFolder()
+        let folder = try TemporaryFolder(parent: stagingArea())
         defer { withExtendedLifetime(folder) {} }
         let file = try folder.stage(selected, as: "inspect.hvps", maximum: Self.limit)
         return try read(file)

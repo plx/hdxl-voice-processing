@@ -28,8 +28,8 @@ See [scheduling](SharedScheduling.md) and the [independent
 clients](../Examples/README.md).
 
 The app owns its SwiftUI scenes, signing, usage description, permission,
-audio policy and user files. Its resource build phase copies just the two
-PVQD excerpts, fitting scenarios and evidence receipt. These example inputs
+audio policy and user files. Its resource build phase copies two PVQD
+excerpts, the fitting scenarios, evidence receipt and third-party notices. These example inputs
 stay outside the library products. See Apple's [standalone package
 guide](https://developer.apple.com/documentation/xcode/creating-a-standalone-swift-package-with-xcode),
 [resource model](https://developer.apple.com/documentation/xcode/bundling-resources-with-a-swift-package),
@@ -53,6 +53,8 @@ outside this workbench.
    decoded source for analysis and playback. Preserve the decoder, profile,
    media identity and sample clock. Changing a recipe or replacing a take
    invalidates outstanding requests. Only current work can install tracks.
+   Each successful lane stays available if its partner fails. Comparison
+   needs both tracks.
    The waveform shows digital amplitude. It supplies no acoustic estimate.
 3. **Choose a recipe.** Compare [CPPS](CPPS.md) with [CPP](CPP.md), use
    [YIN](YIN.md) or [SWIPE′](SWIPEPrime.md) for F0, or inspect
@@ -61,8 +63,9 @@ outside this workbench.
    and a hop of `rate / 100`, both integer divisions. RMS, crest factor
    and clipping answer different questions. dBFS describes digital scale.
    Sound pressure requires its own calibration.
-4. **Change one setting at a time.** Use A in both lanes, then select
-   the other conditioning method for B. The cepstral presets use a 10 ms
+4. **Change one setting at a time.** For CPP or CPPS, choose **Use A in both
+   lanes**. This selects the other conditioning method on B automatically.
+   Turn that setting off to compare identical recipes. The cepstral presets use a 10 ms
    requested hop and a least-squares trend. CPPS uses a 20 ms smoothing
    setting. Whole-interval and [streaming preview](Conditioning.md)
    conditioning have distinct identities and boundary behavior. The
@@ -162,6 +165,13 @@ a complete take under the exact 16 kHz recipe. The lab shows the observed
 CPPS, F0 and level scope and the reason for each decision. There is no
 human preference claim, voice-quality scale or clinical interpretation.
 
+In this optional lesson, a traffic light follows the policy state. Orange indicates
+a pending match, green an established match and red target drift. During
+exit persistence the previous match can still hold. Read the reason with
+the state. Unavailable and uncertain inputs have neutral symbols. Each
+state has its own text and symbol, also used with Differentiate Without
+Color. None of the colors indicates a health or safety judgment.
+
 The virtual clock advances in 200 ms steps. The [policy](PersonalTargetFeedback.md)
 uses 0.2 s warm-up, at least two observations and 0.4 s for entry or exit.
 Step through drift, a silence tag on an otherwise matching number, a preview
@@ -177,7 +187,7 @@ Retain the possibility that evaluation withholds activation.
 [TargetLesson](../Examples/VoiceWorkbench/Sources/Workbench/TargetLesson.swift)
 checks the bytes of both bundled inputs before decoding. The
 [fitting tool](../Tools/PersonalTargets/README.md) generates the
-[profile receipt](../Examples/VoiceWorkbench/Resources/checked-evidence.json)
+[profile receipt](../Examples/VoiceWorkbench/Fixtures/checked-evidence.json)
 used with the synthetic scenarios. Reproduce from the indicated source
 revision in a clean checkout. Use an empty output directory.
 
@@ -198,7 +208,8 @@ are in merge `d9cfeaffb3d9b7e6c87d8282df913d8a511e8f57`.
 The pull request tracks hosted checks separately. This is a point-in-time
 software receipt. The source identity includes core Swift file contents.
 For changed sources, regenerate and review the reports and controls before
-updating the resource and the digest together. Never substitute an imported
+updating the receipt, its [fixture record](../Configuration/provenance.json)
+and the application digest together. Never substitute an imported
 claim for new evidence.
 
 ## What a saved session contains
@@ -227,8 +238,11 @@ can be held in memory. Even audio-free archives can be sensitive. The
 format is unencrypted. Protect the destination, sharing and retention
 yourself. Files providers may sync or retain their own copies. The app
 discards its temporary copies as the last users release them. **Forget
-recordings** releases the workspace and cancels pending analysis. Temporary
-data may survive abnormal termination. No secure erasure is promised.
+recordings** releases the workspace and cancels pending analysis. During a
+normal Mac quit, the host waits for file operations, including cancelled
+exports, before removing the session staging directory. iOS termination
+callbacks are best effort. Temporary data may survive suspension, errors or
+abnormal termination. No secure erasure is promised.
 
 ## Verify the integration
 

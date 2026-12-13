@@ -52,10 +52,16 @@ xcrun simctl delete "$device"
 The **VoiceWorkbenchJourney** test scheme uses the same application. Its
 [runner](script/test_denied_input.sh) creates a disposable iPhone 18 Pro,
 installs the build, revokes this app’s microphone access and runs the UI
-test. The test requires visible denial before it tries Start. It saves a
-demo session without audio, opens the file through Files and checks the
-measurement and byte counts. The runner removes its simulator on exit.
-A separate command checks compilation for a generic device.
+test. The test requires visible denial before it tries Start. It exports the
+public BL01 demo without audio, relaunches and repeats with explicit
+confirmation to include the original. It reopens each archive through
+Files and checks the policy, measurement count and exact payload size
+(0 or 176,444 bytes). The runner removes its simulator on exit.
+The runner uses Python 3.14.8 and Xcode’s `xcresulttool` to require the
+named journey to pass on that simulator. Run with `--all` on an Apple
+silicon Mac to reproduce CI, including an unsigned iOS Release build and
+all 14 native cases on each platform. Results stay in `.build/Journey`.
+The final command below can also check device compilation separately.
 
 ```sh
 Examples/VoiceWorkbench/script/test_denied_input.sh

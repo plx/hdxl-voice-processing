@@ -26,14 +26,16 @@ struct MonitorView: View {
                     .buttonStyle(.borderedProminent).disabled(monitor.stopping)
             } else {
                 Toggle("Enable microphone for live analysis", isOn: $enabled)
-                Button("Start microphone", systemImage: "mic.fill") { monitor.start() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!enabled || !monitor.audio.available)
+                if enabled {
+                    Button("Start microphone", systemImage: "mic.fill") { monitor.start() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!monitor.audio.available)
+                }
             }
             Text(
                 "Live audio is discarded. Leaving this page stops capture. Start again to use a new route."
             )
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout).foregroundStyle(.primary.opacity(0.76))
         }
         .onChange(of: visible, initial: true) { _, active in
             if active { monitor.refreshPermission() } else { enabled = false }
@@ -55,7 +57,7 @@ struct MonitorView: View {
                 .labelsHidden().disabled(monitor.audio.inputReserved)
             }
             Text("Optional timing events can add overhead and appear in local system traces.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.primary.opacity(0.76))
             Toggle("Announce changes in plot availability", isOn: $announcements)
             if let report = monitor.report {
                 if report.hasReportedAcquisitionLoss {

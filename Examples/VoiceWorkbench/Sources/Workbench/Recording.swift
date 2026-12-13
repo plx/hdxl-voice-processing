@@ -19,14 +19,18 @@ enum ExampleTake: String, CaseIterable, Sendable {
 final class TemporaryFolder: Sendable {
     let url: URL
 
-    init() throws {
-        url = FileManager.default.temporaryDirectory
+    private let parent: TemporaryFolder?
+
+    init(parent: TemporaryFolder? = nil) throws {
+        self.parent = parent
+        url = (parent?.url ?? FileManager.default.temporaryDirectory)
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(
             at: url, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     }
 
-    deinit { try? FileManager.default.removeItem(at: url) }
+    func remove() { try? FileManager.default.removeItem(at: url) }
+    deinit { remove() }
 
     func stage(_ selection: URL, as name: String, maximum: Int) throws -> URL {
         let scoped = selection.startAccessingSecurityScopedResource()
@@ -65,15 +69,15 @@ struct Recording: Sendable {
     var clip: ReplayClip { asset.recording.clip }
     static let byteLimit = 4 * 1024 * 1024
 
-    init(demo: ExampleTake) throws {
+    init(demo: ExampleTake, session: TemporaryFolder? = nil) throws {
         guard let url = Bundle.main.url(forResource: demo.resource, withExtension: "wav")
         else { throw ReplayError.unavailableMedia }
-        try self.init(file: url, demo: demo)
+        try self.init(file: url, demo: demo, session: session)
     }
 
-    init(file: URL, demo: ExampleTake? = nil) throws {
+    init(file: URL, demo: ExampleTake? = nil, session: TemporaryFolder? = nil) throws {
         self.demo = demo
-        folder = try TemporaryFolder()
+        folder = try TemporaryFolder(parent: session)
         let copy = try folder.stage(file, as: "take.wav", maximum: Self.byteLimit)
         let file = try AVAudioFile(forReading: copy)
         defer { file.close() }
@@ -84,7 +88,7 @@ struct Recording: Sendable {
             Int(exactly: format.sampleRate) != nil
         else { throw ReplayError.incompatibleProfile }
         asset = try ReplayAudioAsset.importFile(
-            at: copy, scratchDirectory: FileManager.default.temporaryDirectory,
+            at: copy, scratchDirectory: session?.url ?? FileManager.default.temporaryDirectory,
             limits: SessionArchiveReplayLimits(
                 maximumSourceSamples: 480_000, maximumSourceSeconds: 10),
             maximumMediaBytes: Int64(Self.byteLimit), shouldContinue: { !Task.isCancelled })
@@ -100,18 +104,46 @@ struct Recording: Sendable {
 /// Serial, non-UI owner of bounded file and analysis work. A cancelled caller
 /// cannot publish a late result into a different workspace.
 actor FileWorker {
+    typealias Analyze = @Sendable (Recording, ReplayRequest) throws -> ReplayTrack
+    private let analyzeRecording: Analyze
+    nonisolated let operations = FileOperations()
+    private var session: TemporaryFolder?
+    private var closed = false
+
+    init(analyze: @escaping Analyze = { try $0.analyze($1) }) {
+        self.analyzeRecording = analyze
+    }
+
+    func stagingArea() throws -> TemporaryFolder {
+        try Task.checkCancellation()
+        guard !closed else { throw CancellationError() }
+        if let session { return session }
+        let folder = try TemporaryFolder()
+        session = folder
+        return folder
+    }
+
+    /// Called only after all readers, writers and playback have stopped.
+    /// SwiftUI may still retain an obsolete view containing a recording.
+    func finish() {
+        closed = true
+        session?.remove()
+        session = nil
+    }
+
     func demoPair() throws -> (Recording, Recording) {
         try Task.checkCancellation()
-        return try (Recording(demo: .first), Recording(demo: .second))
+        let root = try stagingArea()
+        return try (Recording(demo: .first, session: root), Recording(demo: .second, session: root))
     }
 
     func open(_ url: URL) throws -> Recording {
         try Task.checkCancellation()
-        return try Recording(file: url)
+        return try Recording(file: url, session: stagingArea())
     }
 
     func analyze(_ take: Recording, _ request: ReplayRequest) throws -> ReplayTrack {
         try Task.checkCancellation()
-        return try take.analyze(request)
+        return try analyzeRecording(take, request)
     }
 }

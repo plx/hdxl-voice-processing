@@ -48,7 +48,7 @@ private struct LessonRun: View {
                     Label(
                         "Synthetic step \(index + 1) of \(lesson.steps.count)", systemImage: "clock"
                     )
-                    .font(.caption.bold()).foregroundStyle(.secondary)
+                    .font(.caption.bold()).foregroundStyle(.primary.opacity(0.76))
                     Text(point.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                     Stepper(
                         "Step through the virtual clock", value: $index,
@@ -72,11 +72,13 @@ private struct LessonRun: View {
             }
         }
         .task {
-            do {
-                let lesson = try await worker.lesson(example)
-                if !Task.isCancelled { self.lesson = lesson }
-            } catch {
-                if !Task.isCancelled { failed = true }
+            await worker.operations.run {
+                do {
+                    let lesson = try await worker.lesson(example)
+                    if !Task.isCancelled { self.lesson = lesson }
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
             }
         }
     }
@@ -85,19 +87,36 @@ private struct LessonRun: View {
 private struct FeedbackDetail: View {
     let snapshot: PersonalTargetFeedbackSnapshot
 
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+
     private var symbol: String {
         switch snapshot.state {
         case .unavailable: "minus.circle"
         case .uncertain: "questionmark.circle"
-        case .approachingTarget: "clock"
-        case .onTarget: "scope"
-        case .departedTarget: "arrow.right.circle"
+        case .approachingTarget: "clock.fill"
+        case .onTarget: "checkmark.circle.fill"
+        case .departedTarget: "arrow.right.circle.fill"
+        }
+    }
+
+    private var signal: Color {
+        if withoutColor { return .primary }
+        switch snapshot.state {
+        case .unavailable, .uncertain: return .secondary
+        case .approachingTarget: return .orange
+        case .onTarget: return .green
+        case .departedTarget: return .red
         }
     }
 
     var body: some View {
-        Label(snapshot.state.text, systemImage: symbol)
-            .font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+        Label {
+            Text(snapshot.state.text)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(signal)
+        }
+        .font(.title3.weight(.semibold))
+        .accessibilityAddTraits(.isHeader)
         ForEach(snapshot.reasons, id: \.self) { reason in
             Text(description(reason)).font(.callout)
         }
@@ -110,7 +129,7 @@ private struct FeedbackDetail: View {
             )
             .monospacedDigit()
         } else {
-            Text("No eligible values").foregroundStyle(.secondary)
+            Text("No eligible values").foregroundStyle(.primary.opacity(0.76))
         }
         if let fraction = snapshot.coverage.qualifiedFraction {
             Text(
@@ -175,7 +194,7 @@ private struct ModelDetails: View {
             Text(
                 "The policy requires two observations and 0.4 s for entry or exit. It expires evidence after 2 s."
             )
-            .font(.callout).foregroundStyle(.secondary)
+            .font(.callout).foregroundStyle(.primary.opacity(0.76))
             Divider()
             Heading("Synthetic holdouts", symbol: "square.stack.3d.up")
             Text(
@@ -186,7 +205,7 @@ private struct ModelDetails: View {
             Text(
                 "Conditional 95% Wilson intervals for class recall assume independent acquisition groups. These simulated results cannot establish confidence for a person."
             )
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.primary.opacity(0.76))
             DisclosureGroup("Profile and policy") {
                 VStack(alignment: .leading, spacing: 6) {
                     TechnicalText("Statistic · \(scope.statistic.rawValue)")

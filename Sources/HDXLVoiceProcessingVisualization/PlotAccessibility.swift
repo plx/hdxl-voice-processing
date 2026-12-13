@@ -237,14 +237,19 @@ func compactPlotNumber(_ number: Double) -> String {
 struct PlotNumber: View {
     let value: Double
     let unit: String
+    var label = "Selected value"
+
+    private var exact: String { "\(String(value))\u{a0}\(unit)" }
+    var accessibilityText: String { "\(label), \(exact)" }
 
     var body: some View {
-        let exact = "\(String(value))\u{a0}\(unit)"
+        let spoken = Text(verbatim: accessibilityText)
         ViewThatFits(in: .horizontal) {
             Text(exact).fixedSize(horizontal: true, vertical: true)
+                .accessibilityLabel(spoken)
             VStack(alignment: .leading, spacing: 4) {
                 Text("\(compactPlotNumber(value))\u{a0}\(unit)")
-                    .accessibilityLabel(Text(exact))
+                    .accessibilityLabel(spoken)
                 DisclosureGroup("Exact value") {
                     PlotExactText(text: exact)
                 }.font(.caption)

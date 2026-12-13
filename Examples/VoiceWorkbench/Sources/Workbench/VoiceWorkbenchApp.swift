@@ -92,13 +92,13 @@ final class Workbench {
     }
 
     func appear() {
-        guard !loaded else { return }
+        guard !loaded, !worker.operations.closed else { return }
         loaded = true
         takes.demos()
     }
 
     func changePhase(_ phase: ScenePhase) {
-        audio.active = phase == .active
+        audio.active = !worker.operations.closed && phase == .active
         if audio.active {
             if page == .microphone { monitor.refreshPermission() }
         } else {
@@ -111,10 +111,15 @@ final class Workbench {
 
     @discardableResult func endSession() -> [Task<Void, Never>] {
         audio.active = false
-        let jobs = [takes.task, monitor.task].compactMap { $0 }
+        let files = worker.operations.close()
+        let input = monitor.task
         takes.forget()
         monitor.stop()
-        return jobs
+        let cleanup = Task { [worker] in
+            for job in files { await job.value }
+            await worker.finish()
+        }
+        return [cleanup, input].compactMap { $0 }
     }
 
     func pausePlayback() {
@@ -128,10 +133,17 @@ final class Workbench {
 struct WorkbenchView: View {
     let model: Workbench
     @Environment(\.scenePhase) private var phase
+    @Environment(\.colorScheme) private var appearance
+
+    private var accent: Color {
+        appearance == .dark
+            ? Color(red: 0.71, green: 0.72, blue: 1)
+            : Color(red: 0.27, green: 0.24, blue: 0.68)
+    }
 
     var body: some View {
         navigation
-            .tint(.indigo)
+            .tint(accent)
             .onAppear { model.appear() }
             .onChange(of: phase, initial: true) { _, phase in model.changePhase(phase) }
             .onChange(of: model.page) { previous, _ in
@@ -205,7 +217,7 @@ struct WorkbenchView: View {
                         model.audio.inputReserved ? "Input reserved" : "Microphone off",
                         systemImage: model.audio.inputReserved ? "mic.fill" : "mic.slash"
                     )
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.primary.opacity(0.76))
                     .padding()
                 }
             } detail: {

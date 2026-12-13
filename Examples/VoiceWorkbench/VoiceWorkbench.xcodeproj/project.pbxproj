@@ -50,7 +50,7 @@
         A00000000000000000000077 = {isa = PBXBuildFile; productRef = A00000000000000000000041;};
         A00000000000000000000078 = {isa = PBXBuildFile; productRef = A00000000000000000000042;};
         A00000000000000000000079 = {isa = PBXBuildFile; productRef = A00000000000000000000043;};
-        A00000000000000000000034 = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Resources/checked-evidence.json"; sourceTree = SOURCE_ROOT;};
+        A00000000000000000000034 = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Fixtures/checked-evidence.json"; sourceTree = SOURCE_ROOT;};
         A00000000000000000000035 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../PersonalTargetWorkflow/Sources/PersonalTargetWorkflow/Inputs.swift"; sourceTree = SOURCE_ROOT;};
         A00000000000000000000080 = {isa = PBXBuildFile; fileRef = A00000000000000000000034;};
         A00000000000000000000081 = {isa = PBXBuildFile; fileRef = A00000000000000000000035;};

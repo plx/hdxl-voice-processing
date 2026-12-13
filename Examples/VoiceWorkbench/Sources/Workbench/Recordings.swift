@@ -105,11 +105,12 @@ final class Recordings {
 
     private func load(_ operation: @escaping @MainActor () async throws -> (Recording, Recording?))
     {
+        guard !worker.operations.closed else { return }
         cancel()
         pair?.pause()
         activity = "Preparing waveforms…"
         message = nil
-        task = Task { [weak self] in
+        task = worker.operations.submit { [weak self] in
             do {
                 let (a, b) = try await operation()
                 guard let self, !Task.isCancelled else { return }
@@ -132,7 +133,7 @@ final class Recordings {
         guard let pair else { return }
         cancel()
         guard let requests = prepare(pair, newMeasure, usePreview, alternate) else { return }
-        task = Task { [weak self] in
+        task = worker.operations.submit { [weak self] in
             guard !Task.isCancelled else { return }
             await self?.analyze(pair, requests: requests)
         }
@@ -170,27 +171,37 @@ final class Recordings {
     private func analyze(_ pair: Pair, requests: Requests) async {
         let lanes = pair.workspace
         let (first, second) = requests
-        defer { if !Task.isCancelled { activity = nil } }
+        var notices: [String] = []
+        if let notice = await analyze(pair.a, first, in: lanes.primary, label: "A") {
+            notices.append(notice)
+        }
+        if !Task.isCancelled, let take = pair.b, let second, let lane = lanes.secondary,
+            let notice = await analyze(take, second, in: lane, label: "B")
+        {
+            notices.append(notice)
+        }
+        guard !Task.isCancelled else { return }
+        message = notices.isEmpty ? nil : notices.joined(separator: " ")
+        activity = nil
+    }
+
+    /// Publish each take as soon as it is ready. An unavailable lane has no
+    /// summary, so the workspace withholds comparison but keeps the other track.
+    private func analyze(
+        _ take: Recording, _ request: ReplayRequest, in lane: ReplayLane, label: String
+    ) async -> String? {
+        guard !Task.isCancelled, lane.pending == request else { return nil }
         do {
-            let a = try await worker.analyze(pair.a, first)
-            let b: ReplayTrack?
-            if let take = pair.b, let second {
-                b = try await worker.analyze(take, second)
-            } else {
-                b = nil
-            }
-            try Task.checkCancellation()
-            try lanes.primary.publish(a)
-            if let b { try lanes.secondary?.publish(b) }
-            if a.analysis.frames.isEmpty || b?.analysis.frames.isEmpty == true {
-                message =
-                    "Too little support for a frame on at least one take. Try a longer file or a different measure."
-            }
+            let track = try await worker.analyze(take, request)
+            guard !Task.isCancelled, try lane.publish(track) else { return nil }
+            return track.analysis.frames.isEmpty
+                ? "Take \(label) has too little support for a frame. Try a longer file or another measure."
+                : nil
         } catch {
-            guard !Task.isCancelled else { return }
-            clearPending()
-            message =
-                "Analysis unavailable for this interval or profile. Try a longer recording or a different measure."
+            guard !Task.isCancelled, lane.pending == request else { return nil }
+            lane.cancel(request)
+            return
+                "Take \(label) analysis unavailable. Check the interval or try a different measure."
         }
     }
 

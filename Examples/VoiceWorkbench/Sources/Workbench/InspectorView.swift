@@ -45,7 +45,7 @@ struct InspectorView: View {
                 Text(
                     "Independent Float64 analysis on decoded samples. Windows shift inward at the file edges. Move the playhead in Recordings."
                 )
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(.primary.opacity(0.76))
             }
             if let point, model.page == .inspector {
                 StageView(worker: model.worker, take: take, cursor: point, stage: stage)
@@ -110,11 +110,13 @@ private struct StageView: View {
             }
         }
         .task {
-            do {
-                let prepared = try await worker.inspect(take, at: cursor, stage: stage)
-                if !Task.isCancelled { result = prepared }
-            } catch {
-                if !Task.isCancelled { failed = true }
+            await worker.operations.run {
+                do {
+                    let prepared = try await worker.inspect(take, at: cursor, stage: stage)
+                    if !Task.isCancelled { result = prepared }
+                } catch {
+                    if !Task.isCancelled { failed = true }
+                }
             }
         }
     }

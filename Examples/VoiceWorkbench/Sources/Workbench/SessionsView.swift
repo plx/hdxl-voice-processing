@@ -75,7 +75,7 @@ struct SessionExport: View {
 
     private func prepare() {
         message = nil
-        operation = Task {
+        operation = worker.operations.submit {
             do {
                 let data = try await worker.export(contents)
                 guard !Task.isCancelled else { return }
@@ -124,7 +124,7 @@ struct SessionsView: View {
             Text(
                 "Microphone audio, the comparison lane, annotations, and playhead stay out of this export. Export the synthetic policy separately from Target lab."
             )
-            .font(.caption).foregroundStyle(.secondary)
+            .font(.caption).foregroundStyle(.primary.opacity(0.76))
         }
         Panel {
             Heading("Inspect a session", symbol: "doc.text.magnifyingglass")
@@ -148,7 +148,7 @@ struct SessionsView: View {
                 return
             }
             failed = false
-            reading = Task {
+            reading = model.worker.operations.submit {
                 do {
                     let item = try await model.worker.inspectSession(at: url)
                     guard !Task.isCancelled else { return }

@@ -92,6 +92,33 @@ struct WorkflowTests {
         #expect(desk.audio.available == false)
     }
 
+    @MainActor @Test func isolatedLaneFailuresPreserveTheOtherTake() async throws {
+        for failed in ExampleTake.allCases {
+            let worker = FileWorker { take, request in
+                guard take.demo != failed else { throw ReplayError.analysisFailure }
+                return try take.analyze(request)
+            }
+            let desk = Recordings(audio: AudioPolicy(), worker: worker)
+            desk.demos()
+            await desk.task?.value
+            let pair = try #require(desk.pair)
+            let primary = pair.workspace.primary
+            let secondary = try #require(pair.workspace.secondary)
+            #expect(primary.pending == nil && secondary.pending == nil)
+            #expect((primary.track == nil) == (failed == .first))
+            #expect((secondary.track == nil) == (failed == .second))
+            try pair.workspace.select(pair.a.clip.source, on: .primary)
+            #expect(pair.workspace.meanDifference == nil)
+            #expect(desk.message?.contains(failed == .first ? "Take A" : "Take B") == true)
+            if failed == .second {
+                let ready = try #require(primary.track?.analysis)
+                let bytes = try await worker.export(
+                    .recording(pair.a, ready, includeOriginal: false))
+                #expect(!bytes.isEmpty)
+            }
+        }
+    }
+
     @Test func sessionPreservesMeasurementsAndConsent() async throws {
         let worker = FileWorker()
         let demo = try Recording(demo: .first)

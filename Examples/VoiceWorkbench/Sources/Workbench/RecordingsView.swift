@@ -75,7 +75,12 @@ struct RecordingsView: View {
     }
 
     @ViewBuilder private var files: some View {
-        Button("Load demos", systemImage: "arrow.counterclockwise") { desk.demos() }
+        Button {
+            desk.demos()
+        } label: {
+            Label("Load demos", systemImage: "arrow.counterclockwise")
+                .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+        }
         Spacer(minLength: 6)
         if let pair = desk.pair {
             Menu("Compare", systemImage: "rectangle.split.2x1") {
@@ -88,7 +93,7 @@ struct RecordingsView: View {
                     desk.forget()
                 }
             }
-            .fixedSize()
+            .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
         }
     }
 
@@ -138,8 +143,11 @@ struct RecordingsView: View {
                 }
                 Text(conditions).font(.callout.weight(.medium))
             }
-            Text(desk.measure.guidance).font(.callout).foregroundStyle(.secondary)
-            if desk.activity == nil, pair.workspace.primary.track == nil {
+            Text(desk.measure.guidance).font(.callout).foregroundStyle(.primary.opacity(0.76))
+            if desk.activity == nil,
+                pair.workspace.primary.track == nil
+                    || (pair.b != nil && pair.workspace.secondary?.track == nil)
+            {
                 Button("Run analysis") {
                     desk.change(to: desk.measure, preview: desk.preview, alternate: desk.alternate)
                 }
@@ -190,7 +198,7 @@ private struct TakeButton: View {
                         .padding(6).background(color.opacity(0.15), in: .rect(cornerRadius: 6))
                     Text(take.title).font(.headline).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    Image(systemName: "folder").foregroundStyle(.secondary)
+                    Image(systemName: "folder").foregroundStyle(.primary.opacity(0.76))
                 }
                 Thumbnail(bins: take.asset.recording.waveform, color: color)
                 PlayheadReading(workspace: workspace, side: side)
@@ -198,7 +206,7 @@ private struct TakeButton: View {
                 Text(
                     "\(Readout.number(source.durationSeconds)) s · \((source.sampleRate / 1000).formatted()) kHz · Mono"
                 )
-                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                .font(.caption).monospacedDigit().foregroundStyle(.primary.opacity(0.76))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12).background(color.opacity(0.075), in: .rect(cornerRadius: 13))
@@ -225,7 +233,7 @@ private struct PlayheadReading: View {
                     Text(
                         "\(VisualizationText.measurement(frame.result.measurement.kind)) at playhead"
                     )
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(.primary.opacity(0.76))
                     if let estimate = frame.result.outcome.estimate {
                         let value =
                             abs(estimate.value) < 0.001

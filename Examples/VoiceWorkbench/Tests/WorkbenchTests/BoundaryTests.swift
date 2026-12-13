@@ -75,6 +75,44 @@ struct BoundaryTests {
         #expect(!FileManager.default.fileExists(atPath: staged.path))
     }
 
+    @MainActor @Test func shutdownDrainsEvenRetiredFileOperations() async throws {
+        let model = Workbench(reader: TestPermission())
+        let worker = model.worker
+        model.appear()
+        await model.takes.task?.value
+        // Hold a take beyond shutdown, just as a disappearing view can.
+        let take = try #require(model.takes.pair?.a)
+        let root = try await worker.stagingArea()
+        let (ready, signal) = AsyncStream<CheckedContinuation<Void, Never>>.makeStream()
+        var didFinish = false
+        let pending = worker.operations.submit {
+            await withCheckedContinuation { gate in
+                signal.yield(gate)
+                signal.finish()
+            }
+            #expect(Task.isCancelled)
+            #expect(FileManager.default.fileExists(atPath: take.original.path))
+            didFinish = true
+        }
+        let operation = try #require(pending)
+        var gates = ready.makeAsyncIterator()
+        let gate = try #require(await gates.next())
+        operation.cancel()
+        let closing = model.endSession()
+        #expect(!didFinish)
+        let rejected = worker.operations.submit { Issue.record("Work accepted after closing") }
+        #expect(rejected == nil)
+        model.changePhase(.active)
+        model.takes.demos()
+        #expect(!model.audio.active && model.takes.activity == nil && model.takes.task == nil)
+        gate.resume()
+        for job in closing { await job.value }
+        #expect(didFinish && operation.isCancelled)
+        #expect(!FileManager.default.fileExists(atPath: root.url.path))
+        #expect(!FileManager.default.fileExists(atPath: take.original.path))
+        await #expect(throws: CancellationError.self) { try await worker.stagingArea() }
+    }
+
     @Test func nonzeroReadingsRetainMagnitude() {
         let locale = Locale(identifier: "en_US")
         #expect(Readout.number(0, locale: locale) == "0")
