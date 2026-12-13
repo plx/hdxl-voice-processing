@@ -28,6 +28,46 @@ class PublicAPITests(unittest.TestCase):
             self.assertTrue((clients.ROOT / path).is_file())
             self.assertIn(f"../../{path}", ownership.read_text())
 
+    def test_xcode_projects_use_the_local_root_and_its_products(self):
+        project = {"rootObject": "root", "objects": {
+            "root": {"isa": "PBXProject", "packageReferences": ["ref"], "targets": ["app"]},
+            "ref": {"isa": "XCLocalSwiftPackageReference", "relativePath": "../.."},
+            "app": {"isa": "PBXNativeTarget", "packageProductDependencies": ["dep"]},
+            "dep": {"isa": "XCSwiftPackageProductDependency", "productName": clients.MODULE},
+        }}
+        name = "IOSCaptureHost"
+        self.assertEqual(clients.xcode_products(name, project), {clients.MODULE})
+        for key, field, value in (("ref", "relativePath", "../../other"),
+                                  ("ref", "isa", "XCRemoteSwiftPackageReference"),
+                                  ("root", "packageReferences", []), ("root", "projectDirPath", "../.."),
+                                  ("app", "packageProductDependencies", []),
+                                  ("dep", "package", "other"), ("dep", "productName", "Unrelated")):
+            changed = deepcopy(project)
+            changed["objects"][key][field] = value
+            with self.subTest(key=key, field=field), self.assertRaises(ValueError):
+                clients.xcode_products(name, changed)
+        with patch.object(clients, "EXAMPLES", self.root), self.assertRaisesRegex(ValueError, "Xcode project"):
+            list(clients.xcode_examples())
+
+    def test_module_layouts_select_one_complete_import_directory(self):
+        native = self.root / "Modules"
+        native.mkdir()
+        for name in clients.MODULES:
+            (native / f"{name}.swiftmodule").touch()
+        self.assertEqual(clients.module_directory("macOS", self.root), native)
+        with self.assertRaises(ValueError):
+            clients.module_directory("iOS", self.root)
+        for name in clients.MODULES:
+            (self.root / f"{name}.swiftmodule").mkdir()
+        with self.assertRaises(ValueError):
+            clients.module_directory("macOS", self.root)
+        (native / f"{clients.MODULE}.swiftmodule").unlink()
+        for platform in clients.PLATFORMS:
+            self.assertEqual(clients.module_directory(platform, self.root), self.root)
+        (self.root / f"{clients.MODULES[1]}.swiftmodule").rmdir()
+        with self.assertRaises(ValueError):
+            clients.module_directory("macOS", self.root)
+
     def test_ownership_checks_declarations_and_declaring_files(self):
         records = {p: {"unchecked": [value]} for p, value in clients.HANDOFFS.items()}
         clients.check_ownership(records)
@@ -98,7 +138,11 @@ class PublicAPITests(unittest.TestCase):
         valid = heading + "\t/usr/lib/swift/libswiftCore.dylib" + library
         clients.verify_linkage("CoreConsumer", valid)
         clients.verify_linkage("AudioConsumer", valid + "\t/System/AVFAudio.framework/AVFAudio" + library)
+        clients.verify_linkage("CoreConsumer", valid.replace("0.0)", "0.0, weak)"))
         for bad in ("", heading, "invalid\n", valid + "\tunexpected\n",
+                    heading + "\t/usr/lib/swift/libswiftCore.dylib (compatibility version ",
+                    valid.replace("current version 1.0.0", "current version abc"),
+                    valid.rstrip(")\n"), valid.rstrip() + " trailing text",
                     valid + "\t/System/AVFoundation.framework/AVFoundation" + library,
                     valid + "\t@rpath/libBenchmark.dylib" + library,
                     valid + "\t/System/SwiftUI.framework/SwiftUI" + library):
