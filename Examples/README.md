@@ -9,6 +9,11 @@ and session export. Its live microphone path requires explicit opt-in.
 
 `CoreConsumer` imports only the core product. Run it with
 `swift run --package-path Examples/CoreConsumer CoreConsumer`.
+Its [scalar CPPS example](CoreConsumer/Sources/CoreConsumer/ScalarCPPS.swift)
+keeps frame 20 without copying curves. Compare its profile and dB line with
+VoiceGuide's seven-curve inspection of the same generated signal.
+See the [API checks](../Documentation/Architecture/0005-public-api.md)
+for the automated comparison.
 
 [MacOSCaptureHost](../Documentation/MacOSCapture.md) is an independently signed
 development capture bundle. [IOSCaptureHost](IOSCaptureHost/README.md) is a minimal

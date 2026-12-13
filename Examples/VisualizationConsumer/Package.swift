@@ -9,7 +9,8 @@ let package = Package(
         .executableTarget(
             name: "VisualizationConsumer",
             dependencies: [
-                .product(name: "HDXLVoiceProcessingVisualization", package: "HDXLVoiceProcessing")
+                .product(name: "HDXLVoiceProcessing", package: "HDXLVoiceProcessing"),
+                .product(name: "HDXLVoiceProcessingVisualization", package: "HDXLVoiceProcessing"),
             ])
     ],
     swiftLanguageModes: [.v6]

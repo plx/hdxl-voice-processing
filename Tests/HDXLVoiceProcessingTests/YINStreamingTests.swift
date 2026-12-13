@@ -122,7 +122,7 @@ private func yinStream<Sample: BinaryFloatingPoint & Sendable>(
     let oldCount = c.requiredSampleCount + 20
     let old = (0..<oldCount).map { 0.4 * sin(2 * .pi * 100 * Double($0) / 16000) }
     var before: [YINCapture] = []
-    try old.withUnsafeBufferPointer {
+    _ = try old.withUnsafeBufferPointer {
         try worker.process(
             $0,
             interval: SourceInterval(
@@ -145,7 +145,7 @@ private func yinStream<Sample: BinaryFloatingPoint & Sendable>(
         0.4 * sin(2 * .pi * 300 * Double($0) / 16000)
     }
     var after: [YINCapture] = []
-    try samples.withUnsafeBufferPointer {
+    _ = try samples.withUnsafeBufferPointer {
         try worker.process(
             $0,
             interval: SourceInterval(
@@ -229,7 +229,7 @@ private func yinStream<Sample: BinaryFloatingPoint & Sendable>(
     }
     #expect(worker.nextInputSample == start)
     var results: [YINCapture] = []
-    try samples.withUnsafeBufferPointer {
+    _ = try samples.withUnsafeBufferPointer {
         try worker.process($0, interval: interval, completedHostNanoseconds: 2_000_000_000) {
             results.append(YINCapture($0))
         }
@@ -283,7 +283,7 @@ private func yinStream<Sample: BinaryFloatingPoint & Sendable>(
         try invalid.withUnsafeBufferPointer { try worker.process($0, interval: source) { _ in } }
     }
     #expect(worker.nextInputSample == 0)
-    try [Double](repeating: 0, count: 17).withUnsafeBufferPointer { buffer in
+    _ = try [Double](repeating: 0, count: 17).withUnsafeBufferPointer { buffer in
         try worker.process(buffer, interval: source) { _ in
             #expect(throws: YINError.reentrantCall) {
                 try worker.process(buffer, interval: source) { _ in }
@@ -309,7 +309,7 @@ private func yinStream<Sample: BinaryFloatingPoint & Sendable>(
         for: SourceDiscontinuity(previousEpoch: next, nextEpoch: finalEpoch, reason: .explicitReset)
     )
     var outputs: [YINCapture] = []
-    try [Double](repeating: 0, count: 68).withUnsafeBufferPointer {
+    _ = try [Double](repeating: 0, count: 68).withUnsafeBufferPointer {
         try worker.process(
             $0,
             interval: SourceInterval(

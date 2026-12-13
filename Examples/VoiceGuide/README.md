@@ -14,6 +14,8 @@ swift run --package-path Examples/VoiceGuide VoiceGuide
   the profile hashes after doubling the time smoothing window.
 - [Inspection.swift](Sources/VoiceGuide/Inspection.swift) checks 2,049
   one-sided spectrum bins and seven CPPS curves at frame index 20.
+  Its CPPS line should match the [Core consumer](../CoreConsumer/Sources/CoreConsumer/ScalarCPPS.swift)
+  on the measurement and profile. Only the inspection exports curves.
   Read the printed axis units. The SwiftUI view compiles as part of the
   example. Use [Voice Workbench](../VoiceWorkbench/README.md) for an
   interactive inspector.

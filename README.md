@@ -7,6 +7,9 @@ visualizations. Physical capture validation remains pending.
 Follow the [developer guide](Documentation/DeveloperGuide.md) to build the
 three DocC catalogs and work through six tutorials. The standalone
 [VoiceGuide example](Examples/VoiceGuide/README.md) generates its own PCM.
+For integration or upgrades, check the [API inventory](Documentation/API/Inventory.md),
+[ownership review](Documentation/API/Ownership.md) and
+[compatibility policy](Documentation/Architecture/0005-public-api.md).
 
 Start with the [measurement guide](Documentation/MeasurementProfiles.md)
 to interpret values, missing data and coverage. The

@@ -54,7 +54,7 @@ import Testing
             let pcm = (0..<count).map {
                 0.3 * sin(Double($0) * 2 * .pi / 7) + 0.04 * cos(Double($0) * 2 * .pi / 3.2)
             }
-            try pcm.withUnsafeBufferPointer {
+            _ = try pcm.withUnsafeBufferPointer {
                 try worker.processInterleaved($0, interval: support) { frames.append($0) }
             }
             try worker.finish { frames.append($0) }

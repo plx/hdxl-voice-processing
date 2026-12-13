@@ -377,7 +377,7 @@ private func hnrStream<Sample: BinaryFloatingPoint & Sendable>(
     #expect(worker.identity != oldIdentity && worker.nextInputSample == 0)
     let short = try SourceInterval(
         epoch: worker.epoch, startSample: 0, sampleCount: 5, sampleRate: 4000)
-    try [1.0, 0, -1, 0, 1].withUnsafeBufferPointer {
+    _ = try [1.0, 0, -1, 0, 1].withUnsafeBufferPointer {
         try worker.process($0, interval: short) { _ in Issue.record("Warmup emitted complete frame")
         }
     }
@@ -447,7 +447,7 @@ private func hnrStream<Sample: BinaryFloatingPoint & Sendable>(
     let half = try SourceInterval(
         epoch: worker.epoch, startSample: 0,
         sampleCount: Int64(size / 2), sampleRate: 4000)
-    try Array(repeating: 0.75, count: size / 2).withUnsafeBufferPointer {
+    _ = try Array(repeating: 0.75, count: size / 2).withUnsafeBufferPointer {
         try worker.process($0, interval: half) { _ in Issue.record("Incomplete input emitted") }
     }
     let next = try worker.epoch.successor()
@@ -459,7 +459,7 @@ private func hnrStream<Sample: BinaryFloatingPoint & Sendable>(
     let full = try SourceInterval(
         epoch: next, startSample: 0, sampleCount: Int64(size), sampleRate: 4000)
     var count = 0
-    try Array(repeating: 0.0, count: size).withUnsafeBufferPointer {
+    _ = try Array(repeating: 0.0, count: size).withUnsafeBufferPointer {
         try worker.process($0, interval: full) { output in
             count += 1
             guard case .frame(let frame) = output.frame else {

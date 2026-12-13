@@ -1,9 +1,15 @@
 import Foundation
 import HDXLVoiceProcessing
+import HDXLVoiceProcessingAudio
 import Testing
 
-@testable import HDXLVoiceProcessingAudio
 @testable import MacOSCaptureHost
+
+private struct FixtureProblem: HostCaptureProblem {
+    let reason: MacOSCaptureFailureReason
+    let request: CaptureRequest
+    let observation: CaptureConfigurationObservation?
+}
 
 @Test func captureRecoveryIdentifiersDoNotEscapeHostDiagnostics() throws {
     let request = try CaptureRequest(channelSelection: .arithmeticMean, processing: .measurement)
@@ -14,7 +20,7 @@ import Testing
             deviceIdentifier: .observed("SYNTHETIC-PRIVATE-DEVICE-UID"),
             routeIdentifier: .observed("SYNTHETIC-PRIVATE-ROUTE")),
         processing: CaptureProcessingObservation())
-    let failure = MacOSCaptureFailure(
+    let failure = FixtureProblem(
         reason: .callback(.formatChanged), request: request,
         observation: observation)
     #expect(HostErrorReport.message(for: failure) == "capture callback failed")
@@ -24,10 +30,10 @@ import Testing
 
 @Test func systemErrorDomainsAndDescriptionsAreNotRendered() throws {
     let request = try CaptureRequest(channelSelection: .arithmeticMean, processing: .measurement)
-    let start = MacOSCaptureFailure(
+    let start = FixtureProblem(
         reason: .engineStart(domain: "SYNTHETIC-PRIVATE-DOMAIN", code: 28),
         request: request, observation: nil)
-    let install = MacOSCaptureFailure(
+    let install = FixtureProblem(
         reason: .tapInstallation(domain: "SYNTHETIC-PRIVATE-DOMAIN", code: 29),
         request: request, observation: nil)
     #expect(HostErrorReport.message(for: start) == "engine start failed (code 28)")

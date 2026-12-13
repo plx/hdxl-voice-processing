@@ -14,9 +14,14 @@ open .build/VoiceProcessing.doccarchive
 ```
 
 The first command runs the [standalone consumer](../Examples/VoiceGuide/README.md).
-The second also runs that consumer, checks the core measurement register against
-the public API and compiles the three DocC catalogs. For another run, choose a
-fresh archive with `--output .build/SecondGuide.doccarchive`. No hosting or
+The second compares the Core and VoiceGuide clients, checks the measurement
+register and compiles all three catalogs from the actual macOS and iOS
+dependencies. On an arm64 Mac it writes the full public declarations to
+`.build/VoiceProcessing.api.json`. The iOS build is unsigned. See the
+[API inventory](API/Inventory.md), [compatibility policy](Architecture/0005-public-api.md)
+and [ownership review](API/Ownership.md) before adapting a client.
+For each new run choose a fresh pair of paths by passing
+`--output .build/SecondGuide.doccarchive`. No hosting or
 publication step is needed. In Xcode, choose **VoiceGuide** under Tutorials.
 
 | Goal | Where to begin |
