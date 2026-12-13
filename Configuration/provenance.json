@@ -21,6 +21,7 @@
         "HDXLVoiceProcessingAudio: AVFAudio, Swift Synchronization atomics",
         "HDXLVoiceProcessingVisualization: SwiftUI",
         "All tests and Examples/CoreConsumer; bundled swift-format",
+        "Examples/VoiceWorkbench: SwiftUI, AVFoundation, AVFAudio, AppKit and UIKit",
         "Examples/CalibrationWorkflow: separate public-API consumer and macOS peak-resident-memory evidence; no runtime dependency added",
         "Examples/PersonalTargetWorkflow: separate public-core-API synthetic fit/evaluation and macOS process RSS evidence; no runtime dependency added"
       ],
@@ -278,7 +279,8 @@
       "license": "CC-BY-4.0",
       "licenseEvidenceURL": "https://data.mendeley.com/datasets/9dz247gnyb/3",
       "usedBy": [
-        "HDXLVoiceProcessingTests only",
+        "HDXLVoiceProcessingTests",
+        "Examples/VoiceWorkbench: licensed two-second BL01 and BL02 /a/ excerpts in the macOS and iOS app bundles",
         "Tools/Corpus development verification and native loading benchmark",
         "Derived conditioned samples and cepstral stage vectors in Tests/HDXLVoiceProcessingTests/Fixtures/Cepstrum/speech-*.json; same CC-BY-4.0 attribution"
       ],
@@ -286,7 +288,8 @@
       "redistributed": true,
       "noticePaths": [
         "THIRD_PARTY_NOTICES.md",
-        "Documentation/VoiceCorpus.md"
+        "Documentation/VoiceCorpus.md",
+        "Examples/VoiceWorkbench/README.md"
       ]
     },
     {
@@ -96461,6 +96464,38 @@
       ],
       "expectedProfile": "Peak full-scale F0 and 2F0 amplitudes; digital DC-normalized F1/F2 gains and corrected differences.",
       "referenceOutputIdentity": "sha256:fff6aa9f2ec2e34fca9ff4ed59e3978f4f8845e3d8a7dc6ca55ba9278e6bd0a1"
+    },
+    {
+      "id": "voice-workbench-v1-personal-target-receipt",
+      "path": "Examples/VoiceWorkbench/Fixtures/checked-evidence.json",
+      "sha256": "dabb4fb42d913185ce955f4543bbbe0573009cdf20ebbb972d38d36efe6bc858",
+      "source": {
+        "kind": "original-generated",
+        "url": "https://github.com/plx/hdxl-voice-processing/issues/68",
+        "versionOrHash": "generator-v1-sha256:43731d3196b6c7e9484dad03200430ab10dc8fbc5e9b3453ff172598a0bfb63c"
+      },
+      "generator": {
+        "path": "Tools/PersonalTargets/evidence.py",
+        "version": "1",
+        "sha256": "43731d3196b6c7e9484dad03200430ab10dc8fbc5e9b3453ff172598a0bfb63c"
+      },
+      "redistribution": {
+        "license": "project",
+        "permission": "inherits-project-license",
+        "evidence": "https://github.com/plx/hdxl-voice-processing/issues/78"
+      },
+      "containsHumanVoice": false,
+      "consent": {
+        "status": "not-applicable",
+        "evidence": "Synthetic PCM profile verification and scripted preferences, with no human voice or actual listening study."
+      },
+      "transformations": [
+        "Verify the independent CPPS, F0 and level references at SHA256 edb00cfac6cf03010e14a36e5441f8d21f4b27825b0529ba450d5b42eece02a0.",
+        "Run the exact-profile Release test with analysis source identity 9f14218ddc73a3f9b32b3aacce2764b796e23ed19a9b4c50da4ece9ec0200e85 and native report SHA256 eed32275b1bc0415c75d4ae67ee9927bc56da84ee86f59d1e0e78a28391d3cf3.",
+        "Encode the checked evidence envelope for the synthetic lesson. See Documentation/VoiceWorkbench.md for the reproduction environment."
+      ],
+      "expectedProfile": "shared-pcm-analysis-schedule/v1 SHA256 c9fbb8420ee5ac5f76254129d42d10358dd393f868a5173ee7dea45e0ce9b01b",
+      "referenceOutputIdentity": "sha256:dabb4fb42d913185ce955f4543bbbe0573009cdf20ebbb972d38d36efe6bc858"
     }
   ],
   "optionalModels": []

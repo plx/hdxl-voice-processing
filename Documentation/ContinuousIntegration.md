@@ -166,7 +166,7 @@ The `iOS capture host evidence` workflow builds the development app for an unsig
 device destination and runs its synthetic capture, session-interchange and storage tests
 plus app-launch probe on an isolated
 iOS 27.0 Simulator. `python3 Tools/Capture/ios_host.py --install-runtime` reproduces
-the lane, downloading the declared runtime only when CoreSimulator does not already
+the capture step, downloading the declared runtime only when CoreSimulator does not already
 report it available. The wrapper owns and deletes only its temporary
 device. The shared package's generic iOS lanes remain compile/link checks.
 
@@ -184,6 +184,20 @@ and idempotent lifecycle finish), validates the built usage description/minimum
 OS/no-background declaration, and retains compact redacted JSON/log receipts with
 binary hashes. Raw xcresults stay local. Physical callback/route evidence is #74;
 see [iOS capture](IOSCapture.md) for policy and evidence limits.
+
+### Voice Workbench
+
+After the pinned environment and runtime checks, the same workflow runs
+`Examples/VoiceWorkbench/script/test_denied_input.sh --all`. It installs
+[Voice Workbench](VoiceWorkbench.md) on a second disposable simulator and
+revokes microphone access before testing denial and both archive policies
+in Files. It also builds the unsigned iOS Release destination and runs the
+native tests on Mac and simulator. Each fresh result bundle must contain
+exactly the expected successes (one UI journey or 15 named native tests)
+in the correct UI or unit test bundle on the selected simulator or arm64
+Mac. Failures, skips and runtime warnings fail the check.
+The simulator is deleted on exit. Workbench result bundles, screenshots,
+audio and archives stay out of the evidence upload.
 
 ## Session interchange
 

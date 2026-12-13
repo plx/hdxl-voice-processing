@@ -62,17 +62,17 @@ private struct InspectionMeasurements: View {
     var body: some View {
         ForEach(inspection.measurements.indices, id: \.self) { i in
             let result = inspection.measurements[i]
+            let name =
+                inspection.measurementLabels?[i]
+                ?? VisualizationText.measurement(result.measurement.kind)
             VStack(alignment: .leading) {
-                Text(
-                    inspection.measurementLabels?[i]
-                        ?? VisualizationText.measurement(result.measurement.kind)
-                )
-                .font(.subheadline.bold())
+                Text(name).font(.subheadline.bold())
                 switch result.outcome {
                 case .available(let estimate):
                     PlotNumber(
                         value: estimate.value,
-                        unit: VisualizationUnitLabel.native(result.measurement.unit).symbol)
+                        unit: VisualizationUnitLabel.native(result.measurement.unit).symbol,
+                        label: name)
                     if !estimate.warnings.isEmpty {
                         Text(estimate.warnings.map(\.rawValue).joined(separator: ", ")).font(
                             .caption)

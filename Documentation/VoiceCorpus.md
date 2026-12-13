@@ -22,8 +22,11 @@ original filenames, byte sizes and SHA-256. The exact originals occupy 8,299,456
 bytes; 21 derived files occupy 4,049,297 bytes, plus a small manifest. All actual
 original headers declare **mono 44,100 Hz signed PCM16**, despite a later paper's
 general description of 32-bit WAV. Parsed bytes determine the sample format.
-Every original remains a distinct, immutable reference. None of these files is a
-resource of a runtime product; SwiftPM copies them only into the test bundle.
+Every original remains a distinct, immutable reference. In the root package,
+SwiftPM copies these files only into the test bundle. The separate
+[Voice Workbench example](../Examples/VoiceWorkbench/README.md) also bundles
+the two modified BL01 and BL02 /a/ excerpts and their attribution. The three
+library products contain no recordings.
 
 ## Tasks, variation, and limitations
 

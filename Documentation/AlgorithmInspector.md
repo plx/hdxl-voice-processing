@@ -4,7 +4,8 @@ A pitch value of 95 Hz can have a competing candidate near 192 Hz in the same wi
 
 On a narrow screen a leading ≈ marks a compact value. Expand **Exact value**
 or **Exact values** for the full result. The accessibility label
-retains the unrounded number and unit. Sample bounds remain exact. Tap the
+for a measurement names the quantity and retains the unrounded number
+and unit. Sample bounds remain exact. Tap the
 curve or use its keyboard and adjustable controls to examine an original
 bin. See [accessible plot inspection](PlotRendering.md#read-or-adjust-a-chart).
 

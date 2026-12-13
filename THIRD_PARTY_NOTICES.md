@@ -4,7 +4,8 @@ This is an inventory index, not a new license grant or a legal compatibility
 determination. Exact versions, uses, and hashes are recorded in
 [`Configuration/provenance.json`](Configuration/provenance.json). No third-party
 implementation source, binary, model, font, or image is currently vendored. The
-licensed PVQD recording subset described below is redistributed as test data.
+licensed PVQD recording subset described below supplies test data and two
+demonstration excerpts for the separate Voice Workbench app.
 
 The project's own license is **pending owner decision in
 [#78](https://github.com/plx/hdxl-voice-processing/issues/78)**. Original source and
@@ -33,7 +34,7 @@ the example's executable analysis-profile identity are in the provenance invento
 | Praat 7.0.02 | Pinned external development CLI in `Tools/Reference`, the `Tools/Framing` Gaussian oracle, `Tools/Cepstrum` stage references, `Tools/CPP` peak/fit references, `Tools/CPPS` smoothing/aggregation references, and `Tools/Masks` speech-activity references; never vendored or linked into products | [Distributed application's GPL-3.0-or-later](https://praat.org/manual/License.html) and [component notices](https://praat.org/manual/Acknowledgments.html) |
 | IVoice | Design context only; no code, assets, or thresholds copied | Root `IVoice-Source/LICENSE`: MIT, copyright 2025 Iman Noferesti, in the [archive](https://tintin.cs.uiowa.edu/Pages/Software/IVoice/Documents/IVoice-Source.zip); bundled assets/tools have separate notices |
 | Brecht De Man, loudness.py | External K-filter coefficient reference in an ignored development cache; math-only compatibility shim, no NumPy/SciPy execution or runtime linkage; source not redistributed | [MIT, copyright 2018 Brecht De Man](https://github.com/BrechtDeMan/loudness.py/blob/dc0f83883d247cbeb106064784e32d8c38ce1573/LICENSE), pinned revision in the manifest |
-| Perceptual Voice Qualities Database (PVQD), version 3 | Three original recordings and explicitly modified excerpts in test resources only; not runtime resources | [CC BY 4.0 dataset](https://data.mendeley.com/datasets/9dz247gnyb/3); attribution and modification notice below |
+| Perceptual Voice Qualities Database (PVQD), version 3 | Three originals and modified excerpts in test resources. Two modified excerpts also ship in the Voice Workbench example bundle. | [CC BY 4.0 dataset](https://data.mendeley.com/datasets/9dz247gnyb/3) with attribution and modification notice below |
 
 ## PVQD recording attribution
 
@@ -45,6 +46,12 @@ Research Grant. Its publisher makes the dataset available under
 ([legal code](https://creativecommons.org/licenses/by/4.0/legalcode.en)). The licensed
 material is supplied as-is, without warranties; the license's disclaimer applies.
 Neither the contributor nor the foundation endorses this project.
+
+The `VoiceWorkbench` Xcode resource phase selects only
+`corpus-bl01-vowel-a.wav` and `corpus-bl02-vowel-a.wav` from the PVQD samples.
+Both are two-second /a/ excerpts. The app bundles this notice, displays the
+credit in Recordings and retains it when exporting a demonstration take.
+Keep the attribution and modification notice with these recordings.
 
 `Tests/HDXLVoiceProcessingTests/Fixtures/Corpus/originals` retains BL01 ENSS.wav,
 BL02 ENSS.wav, and BL03 ENSS.wav byte-for-byte under stable file IDs. The `samples`

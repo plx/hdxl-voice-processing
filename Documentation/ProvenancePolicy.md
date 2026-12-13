@@ -75,7 +75,9 @@ version, and source hash.
 #22 provides deterministic synthetic audio; #27 curates licensed corpus fixtures.
 The initial #27 corpus pins three PVQD v3 sources with their publisher hashes and
 CC BY 4.0 grant, separately records the dataset author's public-use consent evidence,
-and retains exact originals plus explicitly marked derivatives in test resources only.
+and retains the originals and explicitly marked derivatives in test resources.
+[Voice Workbench](../Examples/VoiceWorkbench/README.md) also bundles the BL01
+and BL02 two-second vowel excerpts. No package library bundles these recordings.
 See [VoiceCorpus.md](VoiceCorpus.md). Public methods evidence is the documented
 consent basis; the project neither holds nor republishes private consent forms.
 Source IDs and required attribution are distinct from participant identifiers;
