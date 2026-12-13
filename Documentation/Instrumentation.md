@@ -84,8 +84,18 @@ synthetic probe does not claim to implement the named DSP algorithms.
 | worker | ResultPublication | Worker-side result construction/publication work |
 | worker | FeedbackStateChange | A personal-feedback state/reason/feature/model change; no personal values |
 | delivery | ResultDelivery | Consumer observation bookkeeping; subscriber lag is timestamp-derived |
-| rendering | Rendering | Explicit synchronous host rendering work, not display presentation |
+| rendering | Rendering | Synchronous paint commands for a plot or explicit rendering work in a host |
+| rendering | InputResponse | Synchronous plot inspection, selection or replay command handling through state update |
 | worker | Error, Cancelled | Worker outcomes with numeric validity reasons |
+
+Plot instrumentation is off by default. A host can retain an
+`AcousticPlotDiagnostics(mode: .sampled)` on the main actor and inject it
+with `.environment(\.acousticPlotDiagnostics, recorder)`. Drawing and input
+have independent sequences. Sampled mode selects the first and every sixteenth
+call thereafter in each sequence. Only the sequence enters the metadata.
+The intervals stop before asynchronous presentation, pixel scanout and any
+resulting accessibility speech. [Plot trials](../Tools/Visualization/README.md#plot-phase-measurements)
+measure offscreen rendering and synchronous hit testing separately.
 
 Begin/event payloads use only the following numeric fields. Ends carry no extra
 payload. The facade cannot accept arbitrary messages, PCM, transcripts, paths,

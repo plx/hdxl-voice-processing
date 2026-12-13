@@ -143,6 +143,8 @@ public struct ResultSubscription<Value: Sendable>: AsyncSequence, Sendable {
     public typealias Element = ResultDelivery<Value>
     fileprivate let lease: ResultSubscriptionLease<Value>
 
+    /// A UI consumer must never attach to a durable or multi-item queue.
+    package var isLatestOnly: Bool { lease.mailbox.policy == .newest(capacity: 1) }
     public var statistics: ResultDeliveryStatistics { lease.mailbox.statistics }
     public var termination: ResultDeliveryTermination? { lease.mailbox.termination }
     public func cancel() { lease.mailbox.cancel() }
@@ -209,7 +211,7 @@ private final class ResultMailbox<Value: Sendable>: Sendable {
         }
     }
 
-    private let policy: ResultDeliveryPolicy
+    fileprivate let policy: ResultDeliveryPolicy
     private let clock: @Sendable () -> UInt64
     private let state: Mutex<State>
     // Only consumer observation uses this lock; producer offer/finish never takes it.

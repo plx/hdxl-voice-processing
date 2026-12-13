@@ -22,7 +22,9 @@ struct ReplayLaneView: View {
             Text(
                 "Waveform · channel 1 · ±\(waveformScale.formatted()) FS · \(clip.source.durationSeconds.formatted()) s"
             )
-            plot(lane.overview.waveform, waveform: true)
+            plot(lane.overview.waveform, waveform: true, title: "Waveform", unit: "full scale")
+            Text("Each bar covers the sample minimum and maximum in a time bin.")
+                .font(.caption)
             if let cursor {
                 let seconds =
                     Double(cursor.startSample - clip.source.startSample) / clip.source.sampleRate
@@ -64,8 +66,13 @@ struct ReplayLaneView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func plot(_ plot: ReplayPlot, waveform: Bool) -> some View {
+    private func plot(
+        _ plot: ReplayPlot, waveform: Bool, title: String, unit: String,
+        selected: String? = nil
+    ) -> some View {
         ReplayPlotView(
+            title: "\(side == .primary ? "A" : "B") · \(title)", unit: unit,
+            selectedValue: selected,
             placement: ReplayPlotPlacement(side: side, link: link), plot: plot, clip: clip,
             cursor: cursor, selection: lane.selection, waveform: waveform,
             waveformScale: waveformScale)
@@ -83,10 +90,22 @@ struct ReplayLaneView: View {
                     "\(range.lowerBound.formatted()) to \(range.upperBound.formatted()) \(VisualizationUnitLabel.native(descriptor.unit).symbol)"
                 )
             }
-            plot(track.plot, waveform: false)
-            Text("Vertical marks show frame ranges. Slashes mark unavailable values.")
-                .font(.caption).foregroundStyle(.secondary)
-            if let cursor, let frame = track.frame(at: cursor) {
+            let observation = cursor.flatMap { track.frame(at: $0) }
+            let unit = VisualizationUnitLabel.native(descriptor.unit).spoken
+            let description = observation.map { frame in
+                switch frame.result.outcome {
+                case .available(let estimate): "\(estimate.value) \(unit)"
+                case .unavailable(let reason): VisualizationText.unavailability(reason)
+                }
+            }
+            plot(
+                track.plot, waveform: false, title: VisualizationText.measurement(descriptor.kind),
+                unit: unit, selected: description ?? "No observation here")
+            Text(
+                "Dots show frame extrema at their original times. Crosses mark unavailable values and triangles mark warnings."
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            if let frame = observation {
                 DisclosureGroup {
                     VisualizationMeasurementReadout(VisualizationMeasurement(frame))
                 } label: {

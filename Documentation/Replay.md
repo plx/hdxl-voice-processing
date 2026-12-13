@@ -157,14 +157,19 @@ struct ReviewTakes: View {
         }
     }
 
-    // Call from the host's display refresh while this comparison is visible.
-    func samplePlayback() {
-        let side = workspace.active
-        let player = side == .primary ? a : b
-        workspace.observe(player.observe(), on: side)
+    // Call from the host's display refresh and stop refreshes when hidden.
+    func samplePlayback(visible: Bool) {
+        workspace.refreshPlayback(visible: visible) { side in
+            (side == .primary ? a : b).observe()
+        }
     }
 }
 ```
+
+The workspace asks for the current playing take at most 20 times per second
+through `refreshPlayback`. Inactive panels and stopped playback skip the read.
+Use `observe(_:on:)` for immediate command results and lifecycle changes. The
+[plot guide](PlotRendering.md) explains the separate controls for live feeds.
 
 The view has a scrubber, previous/next frame buttons, rate and transport
 controls, and two marks for selection. Scrubbing previews a frame offset
@@ -196,7 +201,10 @@ Midpoint-based estimators use the integer observation window. Other
 estimators use `frameCenterSecondsFromOrigin`, including whole-interval CPPS
 whose frames can share one long dependency. A selection never shortens
 the dependency or re-runs the estimator. The readout inspects the nearest
-frame within its observation window. Slashes identify unavailable output.
+frame within its observation window. Crosses mark unavailable output and
+triangles indicate warnings. Disconnected dots retain each bin's extreme
+measurements at their original times. The accessible waveform describes
+extrema at bin midpoints. Each lane's time axis starts at its own trim.
 
 The arithmetic mean is over available frame values in the stated unit.
 This includes warning-bearing estimates, whose warnings remain countable.

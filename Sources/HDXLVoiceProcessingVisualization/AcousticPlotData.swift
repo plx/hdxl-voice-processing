@@ -111,7 +111,10 @@ public struct AcousticPlotData: Sendable {
     public let boundaries: [SourceDiscontinuity]
     public let markers: [AcousticPlotMarker]
     public let range: ClosedRange<Double>?
-    let intensities: [AcousticIntensityColumn]
+    let retainedScalars: Int
+    let metadataBytes: Int
+    private(set) var display = AcousticDisplayIndex()
+    var intensities: [AcousticIntensityColumn] { display.heatmap?.levels.first ?? [] }
 
     private init(
         kind: AcousticPlotKind, axis: VisualizationTimeAxis, profile: ProfileIdentity,
@@ -121,6 +124,7 @@ public struct AcousticPlotData: Sendable {
         calibration: ProfileIdentity? = nil, limits: VisualizationLimits
     ) throws {
         guard columns.count <= limits.maximumMeasurements, bins > 0,
+            !kind.isImage || columns.count <= AcousticHeatmap.maximumColumns,
             bins <= limits.maximumFrameScalars,
             columns.count <= limits.maximumFrameScalars / bins,
             markers.count <= limits.maximumSegments,
@@ -198,6 +202,8 @@ public struct AcousticPlotData: Sendable {
             try metadata.charge(marker.profile)
             try metadata.charge(marker.detail)
         }
+        self.retainedScalars = retainedScalars
+        metadataBytes = limits.maximumMetadataBytes - metadata.remaining
         self.kind = kind
         timeAxis = axis
         self.profile = profile
@@ -223,9 +229,7 @@ public struct AcousticPlotData: Sendable {
         self.markers = markers
         let bounds = minimum.flatMap { low in maximum.map { low...$0 } }
         range = bounds
-        intensities =
-            kind.isImage
-            ? columns.map { AcousticIntensityColumn(column: $0, bins: bins, range: bounds) } : []
+        display = AcousticDisplayIndex(self)
     }
 
     public init(

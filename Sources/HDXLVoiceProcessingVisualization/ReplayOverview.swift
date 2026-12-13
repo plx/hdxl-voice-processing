@@ -9,7 +9,11 @@ struct ReplayBin: Sendable {
     var values: ClosedRange<Double>?
     /// Keep isolated observations at their true (possibly fractional) center.
     var centers: ClosedRange<Double>?
-    var hasUnavailable = false
+    var minimumPosition: Double?
+    var maximumPosition: Double?
+    var unavailablePosition: Double?
+    var warningPosition: Double?
+    var hasUnavailable: Bool { unavailablePosition != nil }
     var hasSelected = false
     var hasExcluded = false
 
@@ -26,10 +30,16 @@ struct ReplayBin: Sendable {
         }
     }
 
-    mutating func include(_ range: ClosedRange<Double>) {
+    /// A metric may vary on either side of an empty or unavailable interval.
+    /// Keep the original time of each extreme to draw disconnected points.
+    mutating func include(_ range: ClosedRange<Double>, minimum: Double?, maximum: Double?) {
         if let old = values {
+            if range.lowerBound < old.lowerBound { minimumPosition = minimum }
+            if range.upperBound > old.upperBound { maximumPosition = maximum }
             values = min(old.lowerBound, range.lowerBound)...max(old.upperBound, range.upperBound)
         } else {
+            minimumPosition = minimum
+            maximumPosition = maximum
             values = range
         }
     }
@@ -53,8 +63,13 @@ struct ReplayPlot: Sendable {
                     let next = row[index + 1]
                     merged.end = next.end
                     if let centers = next.centers { merged.place(centers) }
-                    if let values = next.values { merged.include(values) }
-                    merged.hasUnavailable = merged.hasUnavailable || next.hasUnavailable
+                    if let values = next.values {
+                        merged.include(
+                            values, minimum: next.minimumPosition, maximum: next.maximumPosition)
+                    }
+                    merged.unavailablePosition =
+                        merged.unavailablePosition ?? next.unavailablePosition
+                    merged.warningPosition = merged.warningPosition ?? next.warningPosition
                     merged.hasSelected = merged.hasSelected || next.hasSelected
                     merged.hasExcluded = merged.hasExcluded || next.hasExcluded
                 }

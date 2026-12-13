@@ -41,6 +41,10 @@ extension AlgorithmInspection {
                 .init(
                     "Candidate \(index) · lag \(candidate.integerLag) samples",
                     "\(candidate.frequencyHz) Hz · \(candidate.periodSamples) samples · normalized error \(candidate.normalizedError) · "
+                        + flags.joined(separator: ", "),
+                    compact: "\(compactPlotNumber(candidate.frequencyHz))\u{a0}Hz\n"
+                        + "\(compactPlotNumber(candidate.periodSamples))\u{a0}samples\n"
+                        + "Normalized error \(compactPlotNumber(candidate.normalizedError))\n"
                         + flags.joined(separator: ", ")))
         }
         return try Self(

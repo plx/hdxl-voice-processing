@@ -66,6 +66,7 @@ public enum ReplayDifference: String, Sendable, Hashable {
     public private(set) var link: ReplayLink?
     public private(set) var active: ReplaySide = .primary
     public private(set) var playback: ReplayPlayback
+    @ObservationIgnored private var nextRefresh: ContinuousClock.Instant?
     private var selection: (side: ReplaySide, source: SourceInterval)?
 
     public init(primary: ReplayOverview) {
@@ -120,6 +121,24 @@ public enum ReplayDifference: String, Sendable, Hashable {
         guard side == active, playback.clip == next.clip else { return false }
         playback = next
         return true
+    }
+
+    /// Sample the playing take at most 20 times per second while visible.
+    /// Supply a synchronous reader of the current player position. Commands
+    /// and route changes still use observe(_:on:) for immediate feedback.
+    @discardableResult
+    public func refreshPlayback(visible: Bool, read: (ReplaySide) -> ReplayPlayback) -> Bool {
+        refreshPlayback(visible: visible, at: .now, read: read)
+    }
+
+    func refreshPlayback(
+        visible: Bool, at now: ContinuousClock.Instant, read: (ReplaySide) -> ReplayPlayback
+    ) -> Bool {
+        guard visible, playback.phase == .playing, nextRefresh.map({ now >= $0 }) ?? true
+        else { return false }
+        nextRefresh = now.advanced(by: .milliseconds(50))
+        let side = active
+        return observe(read(side), on: side)
     }
 
     public func align(_ alignment: ReplayAlignment) throws {

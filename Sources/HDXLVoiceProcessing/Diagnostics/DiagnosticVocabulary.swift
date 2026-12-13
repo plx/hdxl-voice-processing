@@ -32,14 +32,14 @@ package enum DiagnosticStage: String, CaseIterable, Sendable {
     case fixtureLoad, fixtureDecode
     case speechActivity, maskIntervals, energyEligibility, maskResolution, maskRouting
     case overrun, drop, routeChange, configurationChange, error, cancelled
-    case resultDelivery, rendering, feedbackStateChange
+    case resultDelivery, rendering, inputResponse, feedbackStateChange
 
     var category: String {
         switch self {
         case .initialize, .reset, .routeChange, .configurationChange: "lifecycle"
         case .captureHandoff, .queueWait, .dequeue, .overrun, .drop: "flow"
         case .resultDelivery: "delivery"
-        case .rendering: "rendering"
+        case .rendering, .inputResponse: "rendering"
         default: "worker"
         }
     }
@@ -104,6 +104,7 @@ package enum DiagnosticStage: String, CaseIterable, Sendable {
         case .cancelled: "Cancelled"
         case .resultDelivery: "ResultDelivery"
         case .rendering: "Rendering"
+        case .inputResponse: "InputResponse"
         case .feedbackStateChange: "FeedbackStateChange"
         }
     }
