@@ -2,6 +2,7 @@
 from contextlib import redirect_stderr
 from copy import deepcopy
 from io import StringIO
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -122,10 +123,47 @@ class MeasurementDossierTests(unittest.TestCase):
             for payload in ("null", "[]", "{}", "false", '"not a graph"'):
                 path.write_text(payload)
                 with self.subTest(payload=payload), patch.object(
-                        sys, "argv", ["report.py", "--symbols", str(path)]), redirect_stderr(StringIO()):
+                        sys, "argv", ["report.py", "--symbols", path.name]), patch.object(
+                            report, "ROOT", path.parent), redirect_stderr(StringIO()):
                     with self.assertRaises(SystemExit) as rejected:
                         report.main()
                     self.assertEqual(rejected.exception.code, 2)
+
+    def test_graph_paths_are_repository_relative_and_unaliased(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            graphs = root / "graphs"
+            graphs.mkdir()
+            path = graphs / "symbols.json"
+            graph = self.example_graph()
+            path.write_text(json.dumps(graph))
+            (root / "alias").symlink_to(path)
+            (root / "directory").symlink_to(graphs, target_is_directory=True)
+            with patch.object(report, "ROOT", root), patch.object(report, "check") as check:
+                with patch.object(sys, "argv", ["report.py", "--symbols", "graphs/symbols.json"]):
+                    report.main()
+                check.assert_called_once_with(graph)
+                check.reset_mock()
+                for target in (str(path), "graphs/../graphs/symbols.json", "alias", "directory/symbols.json"):
+                    with self.subTest(target=target), patch.object(
+                            sys, "argv", ["report.py", "--symbols", target]), redirect_stderr(StringIO()):
+                        with self.assertRaises(SystemExit) as rejected:
+                            report.main()
+                        self.assertEqual(rejected.exception.code, 2)
+                check.assert_not_called()
+
+    def test_sibling_cannot_supply_another_variants_settings(self):
+        for name, other in (("cpps.pretrend", "cpps.interval"), ("yin.fft", "yin.scalar"),
+                            ("levels.direct", "levels.weighted"), ("spectra.duration", "spectra.frames")):
+            for only_settings in (False, True):
+                native = deepcopy(self.native)
+                recipes = native["recipes"]
+                if only_settings:
+                    recipes[name]["settings"] = recipes[other]["settings"]
+                else:
+                    recipes[name] = recipes[other]
+                with self.subTest(name=name, only_settings=only_settings), self.assertRaises(ValueError):
+                    report.validate(self.registry, native)
 
     def test_nonfinite_values_are_invalid_evidence(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -195,15 +233,45 @@ class MeasurementDossierTests(unittest.TestCase):
             add("enum", owner)
             for case in cases:
                 add("enum.case", owner, case)
+        add("struct", "ProfileIdentity")["identifier"] = {"precise": "test-profile-identity"}
         types = report.source_inventory() | {
             "WindowSpecification", "SpectrogramLayout", "MaskProvenance", "PulseF0Contour"}
         for name in types:
             add("struct", name)
             if name not in {"CPPConfiguration", "CPPSConfiguration", "PersonalTargetFeedbackConfiguration",
                             "EnergyEligibilityConfiguration", "SpectralProductConfiguration", "SpectrogramLayout"}:
-                method = add("method", name, "identity()")
-                method["declarationFragments"] = [{"spelling": "ProfileIdentity"}]
+                signature = {"returns": [{"kind": "typeIdentifier", "spelling": "ProfileIdentity",
+                                          "preciseIdentifier": "test-profile-identity"}]}
+                function = "identity()"
+                if name == "SpectralShapeProfile":
+                    function = "identity(for:selectionProfile:)"
+                    signature["parameters"] = [
+                        {"name": "for", "declarationFragments": [{"spelling": "layout: SpectrogramLayout"}]},
+                        {"name": "selectionProfile",
+                         "declarationFragments": [{"spelling": "selectionProfile: ProfileIdentity?"}]},
+                    ]
+                add("method", name, function)["functionSignature"] = signature
         return {"module": {"name": report.MODULE}, "symbols": symbols}
+
+    def test_incompatible_identity_methods_do_not_count(self):
+        for mode in ("ownerOnly", "parameterLabel", "parameterType", "resultType", "anotherModule"):
+            graph = self.example_graph()
+            method = next(item for item in graph["symbols"] if item["pathComponents"] ==
+                          ["SpectralShapeProfile", "identity(for:selectionProfile:)"])
+            signature = method["functionSignature"]
+            if mode == "ownerOnly":
+                method["pathComponents"][1] = "identity()"
+                del signature["parameters"]
+            elif mode == "parameterLabel":
+                signature["parameters"][0]["name"] = "using"
+            elif mode == "parameterType":
+                signature["parameters"][0]["declarationFragments"][0]["spelling"] = "layout: Int"
+            elif mode == "resultType":
+                signature["returns"][0]["spelling"] = "Int"
+            else:
+                signature["returns"][0]["preciseIdentifier"] = "foreign-profile-identity"
+            with self.subTest(mode=mode), self.assertRaisesRegex(ValueError, "identity methods"):
+                report.exported(self.native, graph)
 
     def test_compiled_inventory_rejects_missing_types_methods_and_cases(self):
         graph = self.example_graph()

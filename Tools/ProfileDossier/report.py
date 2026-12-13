@@ -79,6 +79,13 @@ def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def recipe_hash(item):
+    # Bind the public type, actual settings, upstream and emitted units as well as
+    # the profile identity. The registry pins these independently of rendering.
+    data = json.dumps(item, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
 def source_inventory():
     # Fast gate for ordinary tooling runs. Release checks also use the compiled
     # symbol graph, which includes conditional exports on the selected platform.
@@ -107,7 +114,8 @@ def exported(native, graph=None):
     if graph is None:
         return
     require(graph["module"]["name"] == MODULE, "wrong module")
-    types, identities = set(), set()
+    types, methods = set(), []
+    profile_id = None
     expected = {
         "MeasurementKind": set(native["acceptedUnits"]),
         "MeasurementUnit": set(native["units"]),
@@ -122,11 +130,12 @@ def exported(native, graph=None):
         path, kind = symbol["pathComponents"], symbol["kind"]["identifier"]
         if kind in ("swift.struct", "swift.class", "swift.enum", "swift.actor"):
             types.add(".".join(path))
+            if path == ["ProfileIdentity"]:
+                profile_id = symbol["identifier"]["precise"]
         elif kind == "swift.enum.case" and path[0] in cases:
             cases[path[0]].add(path[-1].split("(")[0])
-        elif kind == "swift.method" and path[-1].startswith("identity(") and any(
-                part["spelling"] == "ProfileIdentity" for part in symbol["declarationFragments"]):
-            identities.add(".".join(path[:-1]))
+        elif kind == "swift.method" and path[-1].startswith("identity("):
+            methods.append((path, symbol["functionSignature"]))
     for key in cases:
         compare(cases[key], expected[key], key)
     compare({name for name in types if name.endswith(("Profile", "Configuration"))},
@@ -136,7 +145,23 @@ def exported(native, graph=None):
     # and the product enum transports the underlying layout or cepstrogram.
     owners = (profiles | {"AnalysisProfile"}) - {
         "EnergyEligibilityConfiguration", "SpectrogramLayout", "SpectralProductConfiguration"}
-    compare(identities, owners, "public profile identity methods")
+    require(profile_id, "missing ProfileIdentity symbol")
+    identities = set()
+    for path, signature in methods:
+        returns = signature["returns"]
+        if (len(returns) != 1 or returns[0]["kind"] != "typeIdentifier"
+                or returns[0]["spelling"] != "ProfileIdentity"
+                or returns[0].get("preciseIdentifier") != profile_id):
+            continue
+        parameters = []
+        for parameter in signature.get("parameters", []):
+            decl = "".join(part["spelling"] for part in parameter["declarationFragments"])
+            parameters.append((parameter["name"], decl.partition(":")[2].strip()))
+        identities.add((".".join(path[:-1]), path[-1], tuple(parameters)))
+    required = {(name, "identity()", ()) for name in owners - {"SpectralShapeProfile"}}
+    required.add(("SpectralShapeProfile", "identity(for:selectionProfile:)",
+                  (("for", "SpectrogramLayout"), ("selectionProfile", "ProfileIdentity?"))))
+    compare(identities, required, "public profile identity methods")
 
 
 def workloads():
@@ -266,8 +291,13 @@ def validate(registry, native, graph=None):
         require(group and row["types"] == sorted({item["type"] for item in group.values()})
                 and row["kinds"] == sorted({kind for item in group.values() for kind in item["outputs"]}),
                 f"missing profile or kind for {key}")
-        bindings = {name.split(".", 1)[1]: item["identity"]["identifier"]["name"]
-                    for name, item in group.items()}
+        bindings = {
+            name.split(".", 1)[1]: {
+                "algorithm": item["identity"]["identifier"]["name"],
+                "recipeSHA256": recipe_hash(item),
+            }
+            for name, item in group.items()
+        }
         require(bindings == row["variants"], f"changed algorithm or variant for {key}")
         observed.update(row["kinds"])
         require(row["signposts"] and set(row["signposts"]) <= stages, f"unknown diagnostics {key}")
@@ -426,11 +456,11 @@ def check(graph=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--symbols", type=Path, help="compiled HDXLVoiceProcessing symbol graph")
+    parser.add_argument("--symbols", help="repository-relative HDXLVoiceProcessing symbol graph")
     parser.add_argument("--markdown", action="store_true", help="print a candidate instead of checking")
     args = parser.parse_args()
     try:
-        graph = read_object(args.symbols) if args.symbols is not None else None
+        graph = read_object(file(args.symbols)) if args.symbols is not None else None
         if args.markdown:
             sys.stdout.write(render(graph))
         else:

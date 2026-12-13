@@ -144,13 +144,18 @@ python3 Tools/ProfileDossier/report.py
 python3 -m unittest discover -s Tools/Tests -p test_measurement_dossier.py
 
 candidate=$(mktemp -d .build/dossier.XXXXXXXX)
+products=$(swift build --show-bin-path)
 xcrun swift-symbolgraph-extract -module-name HDXLVoiceProcessing \
   -minimum-access-level public -target arm64-apple-macosx27.0 \
   -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
-  -I "$(swift build --show-bin-path)" -output-dir "$candidate"
+  -I "$products" -I "$products/Modules" -output-dir "$candidate"
 python3 Tools/ProfileDossier/report.py \
   --symbols "$candidate/HDXLVoiceProcessing.symbols.json"
 ```
+
+Provide a fresh symbol graph inside the checkout using a repository-relative
+path without parent traversal or symlinks. The two import directories cover
+SwiftPM layouts with flat and nested module output.
 
 Edit [family metadata](Profiles/registry-v1.json) and the
 [Swift examples](../Tests/HDXLVoiceProcessingTests/MeasurementDossierTests.swift)
@@ -161,11 +166,19 @@ under `.build` before replacing the metadata. Recheck the reference and
 version implications independently. The witness export supplies no golden
 measurements for algorithm validation.
 
+Each registry variant also pins `recipeSHA256`, a checksum of that complete
+recipe object. It distinguishes settings with a common algorithm name. It
+covers the output contract and any upstream link in addition to the Swift
+profile. To inspect a proposed recipe, supply its parsed JSON object to
+`recipe_hash` in [the reader](../Tools/ProfileDossier/report.py). This uses
+Python's sorted compact JSON with literal UTF-8 and finite numbers. Change
+a pin only after reviewing the affected settings and claims.
+
 After review, run `python3 Tools/ProfileDossier/report.py --markdown` to
 print a Markdown candidate. Review the diff against [the register](Profiles/README.md)
 and rerun both gates. The default Python command checks the tracked bytes and
 the public configuration names in source. The compiled check also verifies
-the exported enum cases, named types and identity methods. Neither check
+exported enum cases, named types, identity parameters and return types. Neither check
 can determine whether a prose interpretation is scientifically justified.
 
 Measure the reader separately from Swift compilation, native export and

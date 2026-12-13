@@ -28,14 +28,38 @@
       ],
       "kinds": [],
       "variants": {
-        "grid": "sample-grid-framing",
-        "hamming-periodic": "hamming-periodic",
-        "hamming-symmetric": "hamming-symmetric",
-        "hann-periodic": "hann-periodic",
-        "hann-symmetric": "hann-symmetric",
-        "praat-burg-gaussian-physical": "praat-burg-gaussian-physical",
-        "praat-gaussian-2-physical": "praat-gaussian-2-physical",
-        "rectangular": "rectangular"
+        "grid": {
+          "algorithm": "sample-grid-framing",
+          "recipeSHA256": "ed1c40d5f19d60d6056790988c93a2cf53ba294cb9d3293661b5f8b82f999039"
+        },
+        "hamming-periodic": {
+          "algorithm": "hamming-periodic",
+          "recipeSHA256": "80072b1041ada23494ee3c849f996971b31c7e05d46316aba67ac050a4c50628"
+        },
+        "hamming-symmetric": {
+          "algorithm": "hamming-symmetric",
+          "recipeSHA256": "dff4da81008da093b2890bb99f6afcf85b6ef54e03bedcc84c102a633c2f8d1c"
+        },
+        "hann-periodic": {
+          "algorithm": "hann-periodic",
+          "recipeSHA256": "e71d6c80a69e1e1cd28a6863023879271c44a49d04f06c25751a8fac79e47a90"
+        },
+        "hann-symmetric": {
+          "algorithm": "hann-symmetric",
+          "recipeSHA256": "9cc9c7c8cd543f4dba8db6062bbd78014c11340973cda8a2114db593aff96995"
+        },
+        "praat-burg-gaussian-physical": {
+          "algorithm": "praat-burg-gaussian-physical",
+          "recipeSHA256": "4d759337d4e9681a0d788c4102e71a01c32359f78cef99676f4a3fc98c9a653e"
+        },
+        "praat-gaussian-2-physical": {
+          "algorithm": "praat-gaussian-2-physical",
+          "recipeSHA256": "e2d1d5e8095ff4caf8223999c2af1b204bd734dd9c05e5616863f38e2a34f33e"
+        },
+        "rectangular": {
+          "algorithm": "rectangular",
+          "recipeSHA256": "be65b1742ef2c7f169624c0e6c462e7f441d05816684f74d6941ade4a336a5e1"
+        }
       }
     },
     "fourier": {
@@ -60,8 +84,14 @@
       ],
       "kinds": [],
       "variants": {
-        "fft": "fourier-negative-forward-inverse-over-n",
-        "power": "one-sided-window-spectrum"
+        "fft": {
+          "algorithm": "fourier-negative-forward-inverse-over-n",
+          "recipeSHA256": "3c4f03238da6f7983e89f71a5e466662020a9085eafd44b9907657ff2b6dcecb"
+        },
+        "power": {
+          "algorithm": "one-sided-window-spectrum",
+          "recipeSHA256": "85b1c8b2e5066ae250eb3d1d2ce88d7764dc99b19ca3fb468f296a7871ac2eba"
+        }
       }
     },
     "spectra": {
@@ -89,9 +119,18 @@
       ],
       "kinds": [],
       "variants": {
-        "columns": "bounded-one-sided-spectral-products",
-        "duration": "bounded-one-sided-spectral-products",
-        "frames": "bounded-one-sided-spectral-products"
+        "columns": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "a46f554ecc23f6cb12693e154a1b2ed83f810e3de673de651e3eef898c70f688"
+        },
+        "duration": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "0a63c558b4941d246ed980b58553279c9ea6791fe105d13179e7a46c1b542a34"
+        },
+        "frames": {
+          "algorithm": "bounded-one-sided-spectral-products",
+          "recipeSHA256": "ccdb146e169c8fed92593ae54b2954c488f4525eb8e40afb95ddd8607b63717a"
+        }
       }
     },
     "shape": {
@@ -122,8 +161,14 @@
         "spectralSpread"
       ],
       "variants": {
-        "frame": "spectral-shape-frame-power",
-        "longTermSpectrum": "spectral-shape-longTermSpectrum-binRMSMagnitude"
+        "frame": {
+          "algorithm": "spectral-shape-frame-power",
+          "recipeSHA256": "35d3004cd22cad6f61b463998faf54e3b6b40c38642b54d42a4fc149ede59a8f"
+        },
+        "longTermSpectrum": {
+          "algorithm": "spectral-shape-longTermSpectrum-binRMSMagnitude",
+          "recipeSHA256": "9d6236dd40ba2dfd621d85bb898ca27970a5bc28481e93b7adcc5356d2f83731"
+        }
       }
     },
     "conditioning": {
@@ -148,8 +193,14 @@
       ],
       "kinds": [],
       "variants": {
-        "interval": "praat7-whole-interval-conditioning",
-        "preview": "blackman-polyphase-preview-conditioning"
+        "interval": {
+          "algorithm": "praat7-whole-interval-conditioning",
+          "recipeSHA256": "7abaa3f8dd82c56c2c7bf86e5029268ebc0e97d38fb7ad000cef96b1cb26c805"
+        },
+        "preview": {
+          "algorithm": "blackman-polyphase-preview-conditioning",
+          "recipeSHA256": "2432e885d2fba48d80ff16b181364c66ff3474a2d2375e378ea6e73f1cbbaa1e"
+        }
       }
     },
     "levels": {
@@ -182,9 +233,18 @@
         "rms"
       ],
       "variants": {
-        "direct": "digital-level-windows",
-        "example": "digital-level-windows",
-        "weighted": "digital-level-windows"
+        "direct": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "03fe7b868788c416981f85b566f393a8bf5b902c01cbe117f7b2a4d548c1d801"
+        },
+        "example": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "5ed7fc9e15c8997f5571869ae4e8a045c9c61ef733a7d57cf8288698ba231dac"
+        },
+        "weighted": {
+          "algorithm": "digital-level-windows",
+          "recipeSHA256": "84587e12d4b909e1e20e89b3c960a8a277dd76c6bfc8985328470bcc95b427c8"
+        }
       }
     },
     "selection": {
@@ -210,7 +270,10 @@
       ],
       "kinds": [],
       "variants": {
-        "annotation": "example-annotation"
+        "annotation": {
+          "algorithm": "example-annotation",
+          "recipeSHA256": "09f66be57011e071e37b72e7ea9384241194d02c709ddd8a2c2b39bb841be64a"
+        }
       }
     },
     "energy": {
@@ -234,7 +297,10 @@
       ],
       "kinds": [],
       "variants": {
-        "gate": "absolute-rms-eligibility-confirmed-windows"
+        "gate": {
+          "algorithm": "absolute-rms-eligibility-confirmed-windows",
+          "recipeSHA256": "0eaaa59d46aec73e8740f1d4103e7b27c1e475490d7bd11addc746f118e9386e"
+        }
       }
     },
     "activity": {
@@ -258,7 +324,10 @@
       ],
       "kinds": [],
       "variants": {
-        "flatness": "praat-7.0.02-ltsf-supported-domain"
+        "flatness": {
+          "algorithm": "praat-7.0.02-ltsf-supported-domain",
+          "recipeSHA256": "62e1249ffcf08a7bed887be9b80020fb99d5d660be765b8cee0be2538d893e7d"
+        }
       }
     },
     "cepstrum": {
@@ -285,10 +354,22 @@
       ],
       "kinds": [],
       "variants": {
-        "columns": "finite-fir-preview-cepstrogram",
-        "frame": "praat-7.0.02-power-cepstrum",
-        "interval": "praat-7.0.02-cepstrogram",
-        "preview": "finite-fir-preview-cepstrogram"
+        "columns": {
+          "algorithm": "finite-fir-preview-cepstrogram",
+          "recipeSHA256": "2b225c37d04fb391bac163633c76c10e0130967210cbe2d6d4028d9e0a0c9738"
+        },
+        "frame": {
+          "algorithm": "praat-7.0.02-power-cepstrum",
+          "recipeSHA256": "4fd5c877bc710e08d5f15c85c6de27390453a2ed52748e4856c45c7ccc28d4ee"
+        },
+        "interval": {
+          "algorithm": "praat-7.0.02-cepstrogram",
+          "recipeSHA256": "57e438f0a91f1b62347cdb0864f31fa649e4125ccec8d5dfc08d99fcb6fc49ac"
+        },
+        "preview": {
+          "algorithm": "finite-fir-preview-cepstrogram",
+          "recipeSHA256": "ad3ffee17561a3a3c83c181d8b2053d244174c5c1a56353d44a116a65cd1c2af"
+        }
       }
     },
     "cpp": {
@@ -314,16 +395,46 @@
         "cpp"
       ],
       "variants": {
-        "completeTheilSen-none": "complete-theil-sen-cpp-praat7-peak",
-        "completeTheilSen-parabolic": "complete-theil-sen-cpp-praat7-peak",
-        "interval": "praat-7.0.02-straight-cpp",
-        "leastSquares-none": "praat-7.0.02-straight-cpp",
-        "leastSquares-parabolic": "praat-7.0.02-straight-cpp",
-        "praat7002Robust-none": "praat-7.0.02-straight-cpp",
-        "praat7002Robust-parabolic": "praat-7.0.02-straight-cpp",
-        "preview": "praat-7.0.02-straight-cpp",
-        "siegelRepeatedMedian-none": "siegel-repeated-median-cpp-praat7-peak",
-        "siegelRepeatedMedian-parabolic": "siegel-repeated-median-cpp-praat7-peak"
+        "completeTheilSen-none": {
+          "algorithm": "complete-theil-sen-cpp-praat7-peak",
+          "recipeSHA256": "731f2ab9fbdb7f2b938b9a93a237a793cc3e0dc303f0ab10c3d7a19d6abe5fd2"
+        },
+        "completeTheilSen-parabolic": {
+          "algorithm": "complete-theil-sen-cpp-praat7-peak",
+          "recipeSHA256": "b688dd46fdf3eaee745a1c57c1598a8333fb96bad2ff3d73a4a8290b3bff6c40"
+        },
+        "interval": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "f9b59a394c7fbd45b12b1fe470b22843d19dfa6d6f9bd1edaf718cceade2608a"
+        },
+        "leastSquares-none": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "231b690e4629702bad30ce730e119e3773b7a30ed2bc7348569c0e71003385db"
+        },
+        "leastSquares-parabolic": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "c3e93a7b79ec441acaf684d6a2cd90d35f1d9d68e2d3836063a57c1afd27317a"
+        },
+        "praat7002Robust-none": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "7da012fa1d38a0f21b90c69151ebeec76b2c302bdd2cb349af758bbee827a571"
+        },
+        "praat7002Robust-parabolic": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "1903494e158a5912c24522dd5a3af1c3adb491bcb794545a449de6fb5f13c2ae"
+        },
+        "preview": {
+          "algorithm": "praat-7.0.02-straight-cpp",
+          "recipeSHA256": "7e3d08d5169489f002bc1b6bf5541406948fe16b78b73fc48bfb472140158363"
+        },
+        "siegelRepeatedMedian-none": {
+          "algorithm": "siegel-repeated-median-cpp-praat7-peak",
+          "recipeSHA256": "dcf7f68bad094755be1107e4af8584c4fb36421f974d886de44077a7ec2b0595"
+        },
+        "siegelRepeatedMedian-parabolic": {
+          "algorithm": "siegel-repeated-median-cpp-praat7-peak",
+          "recipeSHA256": "6a7e228e5b95cffc74fa77a39ac78b0a47dd4c20520e91c66ed5d5dd9738f636"
+        }
       }
     },
     "cpps": {
@@ -350,9 +461,18 @@
         "cpps"
       ],
       "variants": {
-        "interval": "praat-7.0.02-cpps",
-        "pretrend": "praat-7.0.02-cpps",
-        "preview": "finite-fir-preview-cpps"
+        "interval": {
+          "algorithm": "praat-7.0.02-cpps",
+          "recipeSHA256": "c9b4e4ef36adc8c8ee190f30cd5043da90967ae3c140e5848cc4aaa7328f44e8"
+        },
+        "pretrend": {
+          "algorithm": "praat-7.0.02-cpps",
+          "recipeSHA256": "cfb3ece00f2868ebbef367e32f376b7e97b45edf4bd08ca713963c912eab18df"
+        },
+        "preview": {
+          "algorithm": "finite-fir-preview-cpps",
+          "recipeSHA256": "d7994d2bc0c96e9ba7f0a13e5f8d3e8e8e39e4b88658b04a89baa758a64c5b1d"
+        }
       }
     },
     "cpps-summary": {
@@ -378,10 +498,22 @@
         "cpps"
       ],
       "variants": {
-        "allEligible": "cpps-allEligible-equalFrameMean",
-        "customSelection": "cpps-customSelection-rollingFrameMean",
-        "silenceExcluded": "cpps-silenceExcluded-regionDurationWeightedMean",
-        "voiceOnly": "cpps-voiceOnly-regionDurationWeightedMean"
+        "allEligible": {
+          "algorithm": "cpps-allEligible-equalFrameMean",
+          "recipeSHA256": "2865e58d534c36974d6dd969ee0ada3e1fa4c29ed6ce2cec7a84eeccf5fb7dd3"
+        },
+        "customSelection": {
+          "algorithm": "cpps-customSelection-rollingFrameMean",
+          "recipeSHA256": "f6253c61e4b7fe9b8171b62cd181363d7a0ad4301afdecd9bc67a7ce36828e32"
+        },
+        "silenceExcluded": {
+          "algorithm": "cpps-silenceExcluded-regionDurationWeightedMean",
+          "recipeSHA256": "e72ab35dc8322d8b70dffe885a5a4bb42a6fba45d03ddf8e6f47145b78ee5a3c"
+        },
+        "voiceOnly": {
+          "algorithm": "cpps-voiceOnly-regionDurationWeightedMean",
+          "recipeSHA256": "8f4a7ecf4182de60ca939f0d13461b2a3eb776410e920e2204e8ba7f3a39143d"
+        }
       }
     },
     "yin": {
@@ -410,11 +542,26 @@
         "fundamentalFrequency"
       ],
       "variants": {
-        "fft": "hdxl-yin-fixed-time-2002-steps2to5",
-        "matched": "hdxl-yin-fixed-time-2002-steps2to5",
-        "scalar": "hdxl-yin-fixed-time-2002-steps2to5",
-        "tracked": "yin-estimator-and-optional-tracker",
-        "tracker": "causal-yin-candidate-continuity"
+        "fft": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "9fda9f7062a563cad581d6437f5e42e10d9d554c8364ebebb481d1bb85a86651"
+        },
+        "matched": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "0a50abdf39095ee0188f58fca27254543302a4e3190c6308196ef854ed0b16df"
+        },
+        "scalar": {
+          "algorithm": "hdxl-yin-fixed-time-2002-steps2to5",
+          "recipeSHA256": "44f29a1a196efdfaff184182ebda7ed5d874848b0f19280c14d74494a5766c95"
+        },
+        "tracked": {
+          "algorithm": "yin-estimator-and-optional-tracker",
+          "recipeSHA256": "4f17c54eeb46c4807f5897518cb1e3adea17e147fada9e2809c4bbceac0a3418"
+        },
+        "tracker": {
+          "algorithm": "causal-yin-candidate-continuity",
+          "recipeSHA256": "444104178b92b8f6d6094d61d33e8e75d8dec1971719cf43d1208fb12412daa2"
+        }
       }
     },
     "swipe": {
@@ -440,7 +587,10 @@
         "fundamentalFrequency"
       ],
       "variants": {
-        "prime": "hdxl-swipe-prime-centered-2008"
+        "prime": {
+          "algorithm": "hdxl-swipe-prime-centered-2008",
+          "recipeSHA256": "69141cf3bd218b20d46a7f530c5bd8f128f45966013704726118b50e0721ebdc"
+        }
       }
     },
     "hnr": {
@@ -469,10 +619,22 @@
         "harmonicToNoiseRatio"
       ],
       "variants": {
-        "ac-causalWindowMeanRemovedPeak": "hdxl-hnr-ac-causalWindowMeanRemovedPeak",
-        "ac-wholeIntervalMeanRemovedPeak": "hdxl-hnr-ac-wholeIntervalMeanRemovedPeak",
-        "cc-causalWindowMeanRemovedPeak": "hdxl-hnr-cc-causalWindowMeanRemovedPeak",
-        "cc-wholeIntervalMeanRemovedPeak": "hdxl-hnr-cc-wholeIntervalMeanRemovedPeak"
+        "ac-causalWindowMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-ac-causalWindowMeanRemovedPeak",
+          "recipeSHA256": "1aed2495ad375fb98e695f1c6792d27a41c50064a5cfdd0bf45aca66b7f60af0"
+        },
+        "ac-wholeIntervalMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-ac-wholeIntervalMeanRemovedPeak",
+          "recipeSHA256": "7a00664ac8da6622b9d9b3ef4d35326da739e4df49fe5061987b5f1b565350b6"
+        },
+        "cc-causalWindowMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-cc-causalWindowMeanRemovedPeak",
+          "recipeSHA256": "a1adff299bb0dc3a87ad57fa0c7bf17eec7c11f76578b2ca86eb85c916f1e068"
+        },
+        "cc-wholeIntervalMeanRemovedPeak": {
+          "algorithm": "hdxl-hnr-cc-wholeIntervalMeanRemovedPeak",
+          "recipeSHA256": "dc8826fe16d3068c317488e46743e614b17a29d206aee8a6a068b5b8a3fbc2b2"
+        }
       }
     },
     "hnr-summary": {
@@ -499,10 +661,22 @@
         "harmonicToNoiseRatio"
       ],
       "variants": {
-        "allEligible": "hnr-ac-allEligible-frame-mean",
-        "customSelection": "hnr-ac-customSelection-frame-mean",
-        "silenceExcluded": "hnr-cc-silenceExcluded-frame-mean",
-        "voiceOnly": "hnr-cc-voiceOnly-frame-mean"
+        "allEligible": {
+          "algorithm": "hnr-ac-allEligible-frame-mean",
+          "recipeSHA256": "468bdb8e9b229f67e185dcd2844436ee780c4b9bc1ebdc7bce67a1ad52f1e0dc"
+        },
+        "customSelection": {
+          "algorithm": "hnr-ac-customSelection-frame-mean",
+          "recipeSHA256": "5e74a5a4442c5bcb5e7996539e9cfc94171927f1ffc75d42ebb5d171bbe6fd67"
+        },
+        "silenceExcluded": {
+          "algorithm": "hnr-cc-silenceExcluded-frame-mean",
+          "recipeSHA256": "7a9d0f68414a7b8b856f237e9ac234e1b44a3c40355b0fd45b95450de0c884ff"
+        },
+        "voiceOnly": {
+          "algorithm": "hnr-cc-voiceOnly-frame-mean",
+          "recipeSHA256": "9bfbcf832da1a8264f3da5491ae5151ffc243eb0987f84aafa58855985667c7c"
+        }
       }
     },
     "pulses": {
@@ -530,9 +704,18 @@
       ],
       "kinds": [],
       "variants": {
-        "completeInterval": "hdxl-acoustic-pulses-waveform-cc-v1-completeInterval",
-        "contour": "hdxl-pulse-supplied-f0",
-        "independentlyAnchoredBlock": "hdxl-acoustic-pulses-waveform-cc-v1-independentlyAnchoredBlock"
+        "completeInterval": {
+          "algorithm": "hdxl-acoustic-pulses-waveform-cc-v1-completeInterval",
+          "recipeSHA256": "5642e556e4a3c05ab1c8e86476864621d5aba27058028ac30c93320ed45baaa0"
+        },
+        "contour": {
+          "algorithm": "hdxl-pulse-supplied-f0",
+          "recipeSHA256": "9ba0ccd02ad76b1664d6383830ff2259e384c52057d69234c501ceca43e8a455"
+        },
+        "independentlyAnchoredBlock": {
+          "algorithm": "hdxl-acoustic-pulses-waveform-cc-v1-independentlyAnchoredBlock",
+          "recipeSHA256": "2f4282881fa68641603dcbe4342e66b3615eaed3bb7f8af6b6021a8d95f649f7"
+        }
       }
     },
     "jitter": {
@@ -562,8 +745,14 @@
         "jitterRAP"
       ],
       "variants": {
-        "rolling": "hdxl-jitter-period-statistics-v1-exploratoryRolling",
-        "sustained": "hdxl-jitter-period-statistics-v1-sustainedPhonation"
+        "rolling": {
+          "algorithm": "hdxl-jitter-period-statistics-v1-exploratoryRolling",
+          "recipeSHA256": "18af04e4bcee09c1c98488542f5d0b67864989a0ee991fc345119a5a7791f4c8"
+        },
+        "sustained": {
+          "algorithm": "hdxl-jitter-period-statistics-v1-sustainedPhonation",
+          "recipeSHA256": "032ccf13c1a2adfb505a9d275f6328f17c5c0b595c406ce651a31d4d7f08dcb1"
+        }
       }
     },
     "shimmer": {
@@ -594,8 +783,14 @@
         "shimmerLocal"
       ],
       "variants": {
-        "rolling": "hdxl-shimmer-amplitude-statistics-v1-exploratoryRolling",
-        "sustained": "hdxl-shimmer-amplitude-statistics-v1-sustainedPhonation"
+        "rolling": {
+          "algorithm": "hdxl-shimmer-amplitude-statistics-v1-exploratoryRolling",
+          "recipeSHA256": "35088d7d289a21b6109d04368cb1d50b99897d6bfc5131cc1932436132c00ede"
+        },
+        "sustained": {
+          "algorithm": "hdxl-shimmer-amplitude-statistics-v1-sustainedPhonation",
+          "recipeSHA256": "745d426ff37e3763f9952f5e194784310167f349356a4ed00cba7e7b87645b28"
+        }
       }
     },
     "formants": {
@@ -626,8 +821,14 @@
         "formantFrequency"
       ],
       "variants": {
-        "burg": "burg-formants-untracked",
-        "pitch-bound": "burg-formants-untracked"
+        "burg": {
+          "algorithm": "burg-formants-untracked",
+          "recipeSHA256": "8a345ea1cd41b03831fb8433ca40cf25cfcf1eb97b10e99a7cb190de4a535a51"
+        },
+        "pitch-bound": {
+          "algorithm": "burg-formants-untracked",
+          "recipeSHA256": "243fe3e43083832ef9e181bef516655b6fbe78c1623a8681ecf66f53a55c898a"
+        }
       }
     },
     "harmonics": {
@@ -653,7 +854,10 @@
         "h1MinusH2"
       ],
       "variants": {
-        "fit": "h1-h2-joint-hann"
+        "fit": {
+          "algorithm": "h1-h2-joint-hann",
+          "recipeSHA256": "7c8ae92a9d0176f33ad40a78ddfbc07ed52b4d1cfe61ef4f594d48492f50bad1"
+        }
       }
     },
     "correction": {
@@ -679,7 +883,10 @@
         "correctedH1MinusH2"
       ],
       "variants": {
-        "f1-f2": "h1-h2-iseli-measured-f1-f2"
+        "f1-f2": {
+          "algorithm": "h1-h2-iseli-measured-f1-f2",
+          "recipeSHA256": "8df70790f5fed1083604b4ffff3130795aba6974a8e29334262aff3423931a39"
+        }
       }
     },
     "schedule": {
@@ -717,7 +924,10 @@
         "rms"
       ],
       "variants": {
-        "shared": "shared-pcm-analysis-schedule"
+        "shared": {
+          "algorithm": "shared-pcm-analysis-schedule",
+          "recipeSHA256": "477e8b2f3cae5b5c1ffbe3feeb1e3561d8599ed394b5257c6cb79953b7e86ff2"
+        }
       }
     }
   }
