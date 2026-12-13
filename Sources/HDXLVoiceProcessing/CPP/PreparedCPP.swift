@@ -216,12 +216,18 @@ public final class PreparedCPP {
         case .siegelRepeatedMedian, .praat7002Robust:
             let medianCount = profile.settings.fitMethod == .praat7002Robust ? count - 1 : count
             for i in 0..<medianCount {
-                var cursor = 0
-                for j in 0..<count where j != i {
-                    scratch[cursor] = (db[offset + j] - db[offset + i]) / (x[j] - x[i])
-                    cursor += 1
+                let ordinate = db[offset + i]
+                let coordinate = x[i]
+                for j in 0..<i {
+                    scratch[j] = (db[offset + j] - ordinate) / (x[j] - coordinate)
                 }
-                medians[i] = CPPSelection.median(scratch, count: cursor)
+                for j in (i + 1)..<count {
+                    scratch[j - 1] = (db[offset + j] - ordinate) / (x[j] - coordinate)
+                }
+                // Both output arrays are at least as long as a row. compute(_:)
+                // fills them after fitting, before any successful emission.
+                medians[i] = CPPSelection.slopeMedian(
+                    scratch, count: count - 1, background: background, residual: residual)
             }
             slope = CPPSelection.median(medians, count: medianCount)
         }

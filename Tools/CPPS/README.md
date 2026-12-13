@@ -64,7 +64,7 @@ has been widened to absorb these failures.
 
 ## Host performance matrix
 
-`CPPSCase.matrix()` declares **87 six-second PCM workloads**:
+`CPPSCase.matrix()` declares **89 six-second PCM workloads**.
 
 - 72 Double/16 kHz preview cases cross 2/5/10/30 ms hops, 10/20/50 ms time
   smoothing, 1/5 ms quefrency smoothing, and 1/3/5 second rolling windows.
@@ -73,6 +73,11 @@ has been widened to absorb these failures.
 - Four whole-interval published-recipe cases cover both input precisions and rates.
 - Two cases exercise 2/4 second windows; one enables pretrend; two copy all seven
   diagnostic stages and shared frame/rolling measurement exports, with/without pretrend.
+- Two short-hop regression cases enable pretrend at 2 and 5 ms with 10 ms
+  time smoothing, 1 ms quefrency smoothing and a 1 s rolling window. The
+  corresponding `pre0` cases in `h2-w1` and `h5-w1` have distinct profiles.
+  Both fits use all 261,121 slopes. With pretrend enabled, smoothing consumes
+  the raw fit's residuals before the second fit runs.
 
 Every frame performs raw CPP, time/quefrency smoothing, final CPP, rolling append
 and a source-clock query against an explicitly all-eligible mask. The checksum
@@ -106,8 +111,8 @@ python3 Tools/CPPS/benchmark.py allocation --shard h2-w3
 ```
 
 The twelve `h{2,5,10,30}-w{1,3,5}` groups each contain six primary cases; `variants`
-contains fifteen. CI runs every group. Timing disables allocator interposition;
-allocation uses the pinned interposer plus a mandatory positive allocation/ARC
+contains seventeen. CI runs every group. Timing disables allocator interposition.
+Allocation uses the pinned interposer plus a mandatory positive allocation/ARC
 control. All prepared Run heap-count/byte/object maxima must be zero, except the
 explicit OwnedDiagnostics rows. ARC traffic remains reported, not claimed absent.
 

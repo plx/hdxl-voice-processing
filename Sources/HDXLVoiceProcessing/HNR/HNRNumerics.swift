@@ -136,25 +136,30 @@ package enum HNRNumerics {
         return result.value.isFinite ? result.value : nil
     }
 
+    static let refinementDepth = 700
+    static let searchIterations = 60
+    static let searchRatio = (sqrt(5.0) - 1) / 2
+
     package static func maximum(
         _ values: UnsafeBufferPointer<Double>, valid: UnsafeBufferPointer<Bool>, integerLag: Int
     ) -> (lag: Double, correlation: Double)? {
         guard integerLag >= 1, integerLag < values.count - 1 else { return nil }
         var a = Double(integerLag - 1)
         var b = Double(integerLag + 1)
-        let ratio = (sqrt(5.0) - 1) / 2
+        let ratio = searchRatio
+        let depth = refinementDepth
         var left = b - ratio * (b - a)
         var right = a + ratio * (b - a)
-        guard var low = sinc(values, valid: valid, position: left, depth: 700),
-            var high = sinc(values, valid: valid, position: right, depth: 700)
+        guard var low = sinc(values, valid: valid, position: left, depth: depth),
+            var high = sinc(values, valid: valid, position: right, depth: depth)
         else { return nil }
-        for _ in 0..<60 {
+        for _ in 0..<searchIterations {
             if low > high {
                 b = right
                 right = left
                 high = low
                 left = b - ratio * (b - a)
-                guard let value = sinc(values, valid: valid, position: left, depth: 700) else {
+                guard let value = sinc(values, valid: valid, position: left, depth: depth) else {
                     return nil
                 }
                 low = value
@@ -163,14 +168,14 @@ package enum HNRNumerics {
                 left = right
                 low = high
                 right = a + ratio * (b - a)
-                guard let value = sinc(values, valid: valid, position: right, depth: 700) else {
+                guard let value = sinc(values, valid: valid, position: right, depth: depth) else {
                     return nil
                 }
                 high = value
             }
         }
-        guard let original = sinc(values, valid: valid, position: Double(integerLag), depth: 700),
-            let middle = sinc(values, valid: valid, position: (a + b) / 2, depth: 700)
+        guard let original = sinc(values, valid: valid, position: Double(integerLag), depth: depth),
+            let middle = sinc(values, valid: valid, position: (a + b) / 2, depth: depth)
         else { return nil }
         var best = (lag: Double(integerLag), correlation: original)
         // Explicit scalar comparisons preserve the larger-position tie rule and

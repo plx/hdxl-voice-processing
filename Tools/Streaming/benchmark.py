@@ -5,6 +5,7 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -18,12 +19,18 @@ from Streaming.build import verified_binary
 from Streaming.report import summarize
 
 PROFILES = ("cpps", "core", "full")
+# Optional attribution runs. Keep the published catalog and overhead rotation fixed.
+REPLAY_GROUPS = (*PROFILES, "coreHNR", "coreSWIPE")
 MODES = ("disabled", "sampled", "detailed")
 SEED = 7
 
 
+def callback_pattern(label):
+    return [64, 128, 256, 512, 1024, 93, 711] if label == "mixed" else [int(label)]
+
+
 def cases(group):
-    if group in PROFILES:
+    if group in REPLAY_GROUPS:
         for rate in (44100, 48000):
             for pattern in ("64", "128", "256", "512", "1024", "mixed"):
                 for load in ("throughput", "paced"):
@@ -73,8 +80,41 @@ def check_overhead(runs):
     return output
 
 
+def validate_workload(trial, case, slots):
+    # Restart and concurrent cases have their own per-trial profile sequence.
+    _, rate, pattern, load, mode, seconds, operation, _ = case
+    expected = dict(sampleRate=rate, pattern=callback_pattern(pattern), load=load,
+                    mode=mode, seconds=seconds, seed=SEED, operation=operation,
+                    queueSlots=slots, offeredFrames=rate * seconds)
+    for key, value in expected.items():
+        actual = trial.get(key)
+        if (type(actual) is not type(value) or actual != value
+                or (key == "pattern" and any(type(size) is not int for size in actual))):
+            raise ValueError(f"Missing or mismatched replay workload field {key}")
+
+
 def validate_group(group, runs):
-    if group in PROFILES:
+    if group in REPLAY_GROUPS:
+        # The pacing comparison below pairs adjacent rows. Bind each position
+        # to its planned geometry even when every fingerprint is identical.
+        planned = list(cases(group))
+        if len(runs) != len(planned):
+            raise ValueError("Incomplete replay group")
+        for run, case in zip(runs, planned, strict=True):
+            if len(run["trials"]) != 1:
+                raise ValueError("Expected one trial per replay run")
+            trial = run["trials"][0]
+            if trial.get("profile") != group:
+                raise ValueError("Missing or mismatched replay profile")
+            validate_workload(trial, case, 32)
+            digest = trial.get("scienceSHA256")
+            if not isinstance(digest, str) or not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError("Missing or invalid scientific fingerprint")
+            dropped = trial.get("droppedFrames")
+            if type(dropped) is not int or not 0 <= dropped <= trial["offeredFrames"]:
+                raise ValueError("Missing or invalid dropped frame count")
+            if trial["load"] == "throughput" and dropped != 0:
+                raise ValueError("Backpressured replay must admit every frame")
         for rate in (44100, 48000):
             peers = [r["trials"][0] for r in runs if r["trials"][0]["sampleRate"] == rate
                      and r["trials"][0]["load"] == "throughput"]
@@ -98,7 +138,7 @@ def validate_group(group, runs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("build_receipt", type=Path)
-    parser.add_argument("group", choices=(*PROFILES, "overhead", "stress", "soak", "capacity"))
+    parser.add_argument("group", choices=(*REPLAY_GROUPS, "overhead", "stress", "soak", "capacity"))
     parser.add_argument("output", type=Path)
     parser.add_argument("--development-toolchain", action="store_true")
     args = parser.parse_args()

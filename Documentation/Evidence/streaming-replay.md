@@ -12,6 +12,22 @@ python3 Tools/Streaming/benchmark.py .build/streaming/build.json full .build/ful
 python3 Tools/Streaming/trace.py .build/streaming/build.json .build/streaming-signposts.json
 ```
 
+For stage attribution, run the same arrivals against `core`, `coreHNR`,
+`coreSWIPE` and `full`. Core combines CPPS, levels and YIN. The middle
+profiles add HNR or SWIPE′ individually. These optional groups leave the
+published three-profile catalog and overhead rotation unchanged.
+
+```sh
+for group in core coreHNR coreSWIPE full; do
+  python3 Tools/Streaming/benchmark.py .build/streaming/build.json "$group" ".build/attribution-$group"
+done
+```
+
+Compare admitted samples, gaps and validity alongside the timing distributions.
+For each profile, all six unpaced geometries at a given rate must yield the same
+scientific fingerprint. The paced fingerprint must agree when no input is lost.
+Across different profiles, compare only shared lanes over matching source regions.
+
 For trace acquisition the controller launches the replay, attaches Instruments to that process and waits for the recorder to signal readiness. The target writes the completed trial atomically. The controller checks its workload and numerical hash, stops the recorder, then releases the target after Instruments exits. This wait occurs after measurement. Each invocation leaves a sibling `*-attempts-*.json` journal with phase transitions, attempt numbers and outcomes. A startup, finalization or export timeout, or incomplete signpost accounting, allows up to three recordings per workload. A numerical or metadata mismatch fails the run. The signpost result is published only after all three workloads pass validation.
 
 The builder requires a fresh directory and binds the release executable to the source digest, Git revision and compiler. Every group verifies this receipt before and after measurement. Use a fresh output directory for each benchmark group. The default runner checks the toolchain pinned in `Configuration/build.json`. Use `--development-toolchain` for a separately labelled local run. Groups `cpps`, `core` and `full` cover 44.1/48 kHz and 64, 128, 256, 512, 1024 and mixed callbacks, each at native pace and at maximum sustainable throughput. The mixed pattern also includes 93 and 711 frames. The one-second deterministic source repeats seeded voiced harmonics, silence and a clipped segment. Each run includes a 20 ms jump in the device sample clock.
@@ -39,6 +55,10 @@ The paced producer schedules each arrival at the acoustic end of its callback on
 - For the soak, the observer retains at most about a dozen RSS checkpoints and per-metric outcome totals. It discards callback and frame histories. PCM bytes count preallocated audio slots. Scheduler bytes count the worker’s reported numerical scratch. The subscriber and in-flight result batch capacities additionally bound retained result *counts*. Sampled resident bytes include SDK buffers, the Swift runtime, allocator retention and the harness itself.
 
 ## Evidence and integration
+
+The [matched worker comparison](worker-performance.md#live-delivery) isolates
+HNR and SWIPE′ on the same input. It reports both the reduction in delay
+and the remaining losses at small callback sizes.
 
 The CI workflow retains per-group `results.json` and checksummed compressed unbatched receipts. Each result identifies the commit, executable digest, compiler, SDKs, host model and build, preflight power observations, arguments, seed, capacities, and availability denominators. The trace group registers for the Instruments recording-start notification before launching the probe. A private readiness file releases the target, and one-second guard intervals bracket replay outside its measured clocks. The trace group retains a numeric stage summary and export digests. After downloading the seven timing and lifecycle artifact directories, run `python3 Tools/Streaming/catalog.py catalog.json streaming-replay-*/results.json`. The exporter recomputes every summary from the checksummed native records, checks the requested workload and capacity, and requires all groups to share a clean measured Git revision. The dashboard can compare matching profile, workload, host and build identities. [Paired overhead and trace verification](../BenchmarkComparisons.md#full-suites-and-production-traces)
 

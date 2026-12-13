@@ -41,6 +41,13 @@ not change the reported PCM support, input RMS or peak normalization.
 Numerically ambiguous local/threshold decisions can fall back to the scalar frame.
 `estimatorStatistics` exposes recomputation and fallback counts.
 
+The direct backend and the full-frame fallback evaluate four independent lags
+at a time. Each lane accumulates the same squared differences in sample order
+with its own Double compensation. The remaining lags and individual FFT
+corrections use the single-lag loop. This batching adds no input support,
+lookahead or persistent workspace. The `.scalar` profile still denotes direct
+evaluation of the difference function.
+
 ## Processing on a worker
 
 Prepare once, then supply consecutive chunks with explicit sample intervals:

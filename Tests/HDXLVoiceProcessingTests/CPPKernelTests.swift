@@ -22,7 +22,7 @@ private func cppObservation(
 
 @Test func cppSelectionMatchesSortedOrderStatisticsForTiesAndAdversarialOrders() {
     var state: UInt64 = 35
-    for count in Array(1...33) + [65, 128, 257, 1024, 4096] {
+    for count in Array(1...33) + [65, 128, 257, 510, 511, 1024, 2047, 4096] {
         let random = (0..<count).map { _ -> Double in
             state = state &* 6_364_136_223_846_793_005 &+ 1
             return Double(Int(state >> 32) % 53 - 26)
@@ -31,16 +31,77 @@ private func cppObservation(
             random, random.sorted(), random.sorted(by: >),
             [Double](repeating: -3, count: count),
             (0..<count).map { Double(min($0, count - $0)) },
+            (0..<count).map { $0.isMultiple(of: 2) ? -0.0 : 0.0 },
+            (0..<count).map { 1 + Double(($0 * 71) % count) * Double.ulpOfOne },
         ] {
             let sorted = source.sorted()
             let middle = count / 2
+            let lower = sorted[(count - 1) / 2]
             let expected =
-                count % 2 == 0 ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+                count % 2 == 0
+                ? lower + (sorted[middle] - lower) * 0.5 : sorted[middle]
             var working = source
             let actual = working.withUnsafeMutableBufferPointer {
                 CPPSelection.median($0, count: count)
             }
             #expect(actual == expected)
+            var row = source + [1e12]
+            var background = [Double](repeating: 2, count: count + 3)
+            var residual = [Double](repeating: 3, count: count + 3)
+            let pointwise = row.withUnsafeMutableBufferPointer { slopes in
+                background.withUnsafeMutableBufferPointer { first in
+                    residual.withUnsafeMutableBufferPointer { second in
+                        CPPSelection.slopeMedian(
+                            slopes, count: count, background: first, residual: second)
+                    }
+                }
+            }
+            #expect(pointwise == expected)
+            #expect(pointwise.bitPattern == actual.bitPattern)
+        }
+    }
+}
+
+@Test func cppRepeatedMediansKeepPreparedWorkspaceAndRestoreEveryOutputBin() throws {
+    let frame = try PowerCepstrumConfiguration()
+    let context = try cepstrumContext(count: frame.frameLength, rate: frame.sampleRate)
+    for method in [CPPFitMethod.praat7002Robust, .siegelRepeatedMedian] {
+        for end in [0.0, 0.049] {
+            let settings = try CPPConfiguration(fitEndSeconds: end, fitMethod: method)
+            let worker = try PreparedCPP(CPPProfile(frame: frame, settings: settings))
+            let n = worker.layout.fitPointCount
+            let bins = frame.binCount
+            let bytes = (3 * bins + 3 * n) * MemoryLayout<Double>.stride
+            #expect(worker.scalarWorkspaceBytes == bytes)
+            let rows = method == .praat7002Robust ? n - 1 : n
+            #expect(worker.layout.slopeEvaluationCount == rows * (n - 1))
+            let varying = (0..<bins).map { 1 + sin(Double($0) * 1.7) }
+            var observations: [CPPObservation] = []
+            for powers in [varying, [Double](repeating: 0, count: bins), varying] {
+                try powers.withUnsafeBufferPointer { input in
+                    try worker.analyzePowerCepstrum(input, context: context) { output in
+                        guard let observation = output.result.observation else {
+                            Issue.record("Missing robust fit")
+                            return
+                        }
+                        observations.append(observation)
+                        let db = output.values(.cepstralDB)
+                        let line = output.values(.backgroundDB)
+                        let residual = output.values(.residualDB)
+                        let expected = (0..<bins).map {
+                            observation.slopeDBPerSecond * (Double($0) * frame.quefrencyStepSeconds)
+                                + observation.interceptDB
+                        }
+                        #expect(line.elementsEqual(expected))
+                        #expect(db.count == bins)
+                        #expect(residual.elementsEqual(zip(db, expected).map(-)))
+                    }
+                }
+                #expect(worker.scalarWorkspaceBytes == bytes)
+            }
+            try #require(observations.count == 3)
+            #expect(observations[0] == observations[2])
+            #expect(observations[1].prominenceDB == 0)
         }
     }
 }

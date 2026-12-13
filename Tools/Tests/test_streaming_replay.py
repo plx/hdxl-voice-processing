@@ -117,13 +117,94 @@ class StreamingReplayTests(unittest.TestCase):
             benchmark.check_overhead(runs)
 
     def test_matrix_covers_each_arrival_and_chunk_geometry_at_both_rates(self):
-        for p in benchmark.PROFILES:
+        self.assertEqual(set(benchmark.REPLAY_GROUPS), set(report.PROFILE_LANES))
+        for p in benchmark.REPLAY_GROUPS:
             cases = list(benchmark.cases(p))
             self.assertEqual(len(cases), 24)
+            self.assertEqual({row[0] for row in cases}, {p})
             self.assertEqual({(rate, pattern, load) for _, rate, pattern, load, *_ in cases},
                              {(r, size, load) for r in (44100, 48000)
                               for size in ("64", "128", "256", "512", "1024", "mixed")
                               for load in ("throughput", "paced")})
+
+    def test_attribution_runs_match_core_with_exactly_one_extra_lane(self):
+        self.assertEqual(benchmark.PROFILES, ("cpps", "core", "full"))
+        for profile, lane in (("coreHNR", "hnr"), ("coreSWIPE", "swipePrime")):
+            self.assertEqual(report.PROFILE_LANES[profile], {"cpps", "levels", "yin", lane})
+
+    @staticmethod
+    def attribution_runs(profile):
+        patterns = ([64], [128], [256], [512], [1024], [64, 128, 256, 512, 1024, 93, 711])
+        return [dict(trials=[dict(profile=profile, sampleRate=rate, pattern=pattern, load=load,
+                                  mode="disabled", seconds=2, seed=7, operation="single",
+                                  queueSlots=32, offeredFrames=rate * 2,
+                                  droppedFrames=0, scienceSHA256="a" * 64)])
+                for rate in (44100, 48000) for pattern in patterns for load in ("throughput", "paced")]
+
+    def test_attribution_receipts_require_each_geometry_and_one_trial_per_run(self):
+        for profile in ("coreHNR", "coreSWIPE"):
+            runs = self.attribution_runs(profile)
+            benchmark.validate_group(profile, runs)
+            with self.assertRaisesRegex(ValueError, "Incomplete"):
+                benchmark.validate_group(profile, runs[:-1])
+            for count in (0, 2):
+                changed = copy.deepcopy(runs)
+                changed[0]["trials"] *= count
+                with self.subTest(count=count), self.assertRaisesRegex(ValueError, "one trial"):
+                    benchmark.validate_group(profile, changed)
+            # Change or omit one acquisition setting while preserving the
+            # scientific fingerprint. This includes duplicating a 64-sample row.
+            for key, value in (("pattern", [64]), ("pattern", None), ("profile", "full"),
+                               ("pattern", [64, 128, 256, 512, 1024, 93.0, 711]),
+                               ("sampleRate", 48000), ("load", "paced"), ("mode", "detailed"),
+                               ("seconds", 3), ("seconds", 2.0), ("seed", 8), ("operation", "soak"),
+                               ("queueSlots", 512), ("offeredFrames", 88199)):
+                changed = copy.deepcopy(runs)
+                changed[10]["trials"][0][key] = value
+                with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, "mismatched"):
+                    benchmark.validate_group(profile, changed)
+                del changed[10]["trials"][0][key]
+                with self.subTest(missing=key), self.assertRaisesRegex(ValueError, "mismatched"):
+                    benchmark.validate_group(profile, changed)
+            runs[0], runs[1] = runs[1], runs[0]
+            with self.assertRaisesRegex(ValueError, "mismatched"):
+                benchmark.validate_group(profile, runs)
+
+    def test_replay_requires_integer_callback_sizes_and_bounded_integer_losses(self):
+        profile = "coreSWIPE"
+        for i in (0, 1):
+            runs = self.attribution_runs(profile)
+            trial = runs[i]["trials"][0]
+            trial["pattern"] = [64.0]
+            with self.subTest(load=trial["load"]), self.assertRaisesRegex(ValueError, "pattern"):
+                benchmark.validate_group(profile, runs)
+            trial["pattern"] = [64]
+            del trial["droppedFrames"]
+            with self.assertRaisesRegex(ValueError, "dropped frame count"):
+                benchmark.validate_group(profile, runs)
+            for loss in (False, True, 0.0, 1.0, -1, trial["offeredFrames"] + 1, None, "0"):
+                trial["droppedFrames"] = loss
+                with self.subTest(load=trial["load"], loss=loss):
+                    with self.assertRaisesRegex(ValueError, "dropped frame count"):
+                        benchmark.validate_group(profile, runs)
+
+    def test_attribution_requires_a_lossless_baseline_and_valid_fingerprints(self):
+        profile = "coreHNR"
+        runs = self.attribution_runs(profile)
+        baseline, paced = (row["trials"][0] for row in runs[:2])
+        baseline["droppedFrames"] = 1
+        with self.assertRaisesRegex(ValueError, "admit every frame"):
+            benchmark.validate_group(profile, runs)
+        baseline["droppedFrames"] = 0
+        paced["scienceSHA256"] = "b" * 64
+        with self.assertRaisesRegex(ValueError, "Pacing changed"):
+            benchmark.validate_group(profile, runs)
+        paced["droppedFrames"] = 1
+        benchmark.validate_group(profile, runs)
+        for bad in ("", None, "g" * 64):
+            paced["scienceSHA256"] = bad
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "fingerprint"):
+                benchmark.validate_group(profile, runs)
 
     def test_native_callback_audit_rejects_indirect_calls_and_blocking_edges(self):
         borrow = next(sym for sym in callback_audit.SDK if "withUnsafe" in sym)

@@ -80,6 +80,11 @@ public struct CPPSCase: Encodable, Sendable {
         }
         for window in [2, 4] { rows.append(try Self(time: 20, window: window)) }
         rows.append(try Self(pretrend: true))
+        // The short-hop regression cases consume the raw fit's residuals
+        // during smoothing, before computing a second robust fit.
+        for hop in [2, 5] {
+            rows.append(try Self(hop: hop, window: 1, pretrend: true))
+        }
         rows.append(try Self(kind: .export))
         rows.append(try Self(kind: .export, pretrend: true))
         return rows

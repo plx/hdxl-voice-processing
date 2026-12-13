@@ -77,11 +77,15 @@ class CPPSBenchmarkTests(unittest.TestCase):
 
     def test_shards_partition_all_requested_axes(self):
         all_cases = benchmark.expected_cases()
-        self.assertEqual(len(all_cases), 87)
+        self.assertEqual(len(all_cases), 89)
         parts = [benchmark.expected_cases(shard) for shard in benchmark.SHARDS]
-        self.assertEqual(sum(map(len, parts)), 87)
+        self.assertEqual(sum(map(len, parts)), 89)
         self.assertEqual(set().union(*(set(p) for p in parts)), set(all_cases))
-        self.assertEqual([len(p) for p in parts], [6] * 12 + [15])
+        self.assertEqual([len(p) for p in parts], [6] * 12 + [17])
+        for hop in (2, 5):
+            prefix = f'PreviewCPPS.float64.16000Hz.6s.h{hop}.t10.q1.w1.pre'
+            reference = all_cases[prefix + '0']
+            self.assertEqual(all_cases[prefix + '1'], dict(reference, pretrend=True, shard='variants'))
         self.assertEqual({r['window'] for r in all_cases.values()}, {1, 2, 3, 4, 5})
         primary = [r for r in all_cases.values() if r['shard'] != 'variants']
         actual = {(r['hop'], r['time'], r['quefrency'], r['window']) for r in primary}

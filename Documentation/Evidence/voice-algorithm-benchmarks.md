@@ -1,5 +1,9 @@
 # Voice algorithm benchmarks
 
+For the subsequent robust fitting, pitch and harmonicity improvements,
+see [worker timing and numerical equivalence](worker-performance.md).
+The historical catalogs below retain their original case counts.
+
 ## First CPPS checkpoint
 
 On the arm64 macOS 27.0.1 hosted runner with Xcode 27.0, the 87 six-second CPPS cases passed in both timing and allocation modes. The benchmark used the source tree merged in `154fa073cbcff8a7cc11c83d500801e4ad01a95c`. The 13 shards produced 174 timing distributions and 187 allocation distributions, including an allocation and ARC control in each shard. Each mode used the same prepared PCM and case definitions. Each case checked replay at both 256- and 63-sample chunk sizes. [CPPS run](https://github.com/plx/hdxl-voice-processing/actions/runs/45231068566) · [Protocol and numerical references](../../Tools/CPPS/README.md)

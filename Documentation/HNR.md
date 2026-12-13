@@ -53,6 +53,12 @@ reporting-limit observations as low confidence; that display warning neither
 rejects the value nor denotes a health or pleasantness boundary. Numerical unity
 remains available in the typed result but has no finite scalar export.
 
+For two retained peaks with fully defined depth-700 support, the worker
+evaluates the two searches in separate Double lanes. The search brackets,
+interpolation weights, signed compensated sums and larger-position tie rule
+remain independent. A lone peak, shorter support or undefined cell uses
+individual refinement. A failure in one search cannot discard its neighbor.
+
 `PreparedIntervalHNR` accepts contiguous chunks, waits for complete input, computes
 the whole-interval reference once and reuses frame scratch. Repeated finish does
 not repeat output. Incomplete finish is recoverable; invalid append is atomic.

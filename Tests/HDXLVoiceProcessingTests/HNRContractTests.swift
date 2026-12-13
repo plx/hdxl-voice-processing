@@ -270,6 +270,52 @@ func hnrReferenceSamples(_ record: HNRReferenceRecord, directory: URL) throws ->
     #expect(files.count == 16 && candidateCount > 50)
 }
 
+@Test func hnrPairedRefinementKeepsBothScalarSearchPathsAndTieRules() throws {
+    let radius = 1_439
+    let curve = (0...radius).map { sin(Double($0) * 2.35) * 0.5 + sin(Double($0) * 0.125) * 0.11 }
+    let flags = Array(repeating: true, count: curve.count)
+    // Zero creates exact ties through all 60 steps. The impulse fixes a
+    // maximum at an integer and leaves tiny sidelobes in the other lane.
+    var impulse = Array(repeating: 0.0, count: curve.count)
+    impulse[20] = 1
+    for source in [curve, impulse, Array(repeating: 0.0, count: curve.count)] {
+        try source.withUnsafeBufferPointer { values in
+            try flags.withUnsafeBufferPointer { valid in
+                for lags in [SIMD2(1, 738), SIMD2(20, 7), SIMD2(738, 20), SIMD2(315, 111)] {
+                    let pair = try #require(
+                        HNRPairedSearch.maxima(values, valid: valid, integerLags: lags))
+                    for i in 0..<2 {
+                        let single = try #require(
+                            HNRNumerics.maximum(values, valid: valid, integerLag: lags[i]))
+                        #expect(pair.lag[i].bitPattern == single.lag.bitPattern)
+                        #expect(pair.correlation[i].bitPattern == single.correlation.bitPattern)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Test func hnrPairedRefinementRequiresFullyDefinedJointSupport() throws {
+    let values = Array(repeating: 0.25, count: 1_440)
+    var flags = Array(repeating: true, count: values.count)
+    try values.withUnsafeBufferPointer { curve in
+        flags.withUnsafeBufferPointer { valid in
+            #expect(HNRPairedSearch.maxima(curve, valid: valid, integerLags: SIMD2(0, 3)) == nil)
+            #expect(HNRPairedSearch.maxima(curve, valid: valid, integerLags: SIMD2(20, 739)) == nil)
+        }
+        flags[900] = false
+        try flags.withUnsafeBufferPointer { valid in
+            #expect(HNRPairedSearch.maxima(curve, valid: valid, integerLags: SIMD2(20, 500)) == nil)
+            // Only the second candidate needs the undefined cell. Individual
+            // evaluation still recovers the first observation.
+            _ = try #require(HNRNumerics.maximum(curve, valid: valid, integerLag: 20))
+            #expect(HNRNumerics.maximum(curve, valid: valid, integerLag: 500) == nil)
+            _ = try #require(HNRPairedSearch.maxima(curve, valid: valid, integerLags: SIMD2(2, 20)))
+        }
+    }
+}
+
 @Test func hnrSincHonorsIntegerSymmetryUndefinedCellsAndBounds() throws {
     let values = [1.0, 0.5, -0.25, 0, 0.1, 0.2, 0, 0]
     var flags = Array(repeating: true, count: values.count)

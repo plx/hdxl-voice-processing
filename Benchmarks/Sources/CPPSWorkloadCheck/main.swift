@@ -2,7 +2,7 @@ import CPPSWorkload
 import Foundation
 
 let matrix = try CPPSCase.matrix()
-precondition(matrix.count == 87 && Set(matrix.map(\.name)).count == 87)
+precondition(matrix.count == 89 && Set(matrix.map(\.name)).count == 89)
 // Optional substring is for development probes; the evidence wrapper always
 // requests the complete matrix and independently checks its exact membership.
 let selected: [CPPSCase]
