@@ -4,6 +4,8 @@ import re
 import subprocess
 from pathlib import Path
 
+from API.clients import verify_linkage
+
 root = Path(__file__).resolve().parent.parent
 package = json.loads(subprocess.check_output(["swift", "package", "dump-package"], cwd=root))
 assert package["dependencies"] == [], "Runtime package must have no external dependencies"
@@ -33,11 +35,6 @@ for name, product in (("CoreConsumer", "HDXLVoiceProcessing"),
     ).strip()
     binary = Path(binary_dir) / name
     libraries = subprocess.check_output(["otool", "-L", str(binary)], text=True)
-    forbidden = ["SwiftUI", "Charts", "HDXLVoiceProcessingVisualization", "Benchmark", "jemalloc",
-                 "MallocInterposer", "SwiftRuntimeInterposer"]
-    if name == "CoreConsumer":
-        forbidden += ["AVFAudio", "AVFoundation"]
-    for module in forbidden:
-        assert module not in libraries, f"{name} unexpectedly links {module}"
+    verify_linkage(name, libraries)
     print(f"{name} dependency graph and linked libraries verified.")
     print(f"Informational debug consumer size: {binary.stat().st_size} bytes")

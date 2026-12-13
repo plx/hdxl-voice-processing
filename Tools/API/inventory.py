@@ -38,7 +38,12 @@ def records(graph, name, platform):
         kind, key = edge["kind"], edge["source"]
         if kind == "conformsTo":
             protocol = edge.get("targetFallback") or ".".join(symbols[edge["target"]]["pathComponents"])
-            conformances[key].append(protocol)
+            conformance = {"protocol": protocol, "target": edge["target"]}
+            if "swiftConstraints" in edge:
+                constraints = edge["swiftConstraints"]
+                require(isinstance(constraints, list), "invalid conformance constraints")
+                conformance["swiftConstraints"] = sorted(constraints, key=canonical)
+            conformances[key].append(conformance)
         elif kind == "requirementOf":
             requirements.add(key)
         else:
@@ -54,12 +59,19 @@ def records(graph, name, platform):
         path = symbol["pathComponents"]
         require(symbol["accessLevel"] == "public" and path and path[0] in files, f"missing API owner {path}")
         require(all("benchmark" not in part.lower() for part in path), f"benchmark API in client {path}")
-        declaration = "".join(item["spelling"] for item in symbol["declarationFragments"])
+        fragments = symbol["declarationFragments"]
+        declaration = "".join(item["spelling"] for item in fragments)
         require(declaration.strip(), f"missing declaration {path}")
         row = dict(graph=name, path=path, source=files[path[0]], kind=symbol["kind"]["identifier"],
                    declaration=declaration)
+        # Spelling alone cannot distinguish, for example, A.Result from B.Result
+        # when both appear unqualified. Keep each reference at its fragment index.
+        references = [(index, item["preciseIdentifier"]) for index, item in enumerate(fragments)
+                      if "preciseIdentifier" in item]
+        if references:
+            row["references"] = references
         if key in conformances:
-            row["conformsTo"] = sorted(conformances[key])
+            row["conformsTo"] = sorted(conformances[key], key=canonical)
         if key in requirements:
             row["requirement"] = True
         for attribute in ("swiftGenerics", "swiftExtension", "availability"):

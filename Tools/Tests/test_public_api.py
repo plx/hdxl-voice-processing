@@ -43,22 +43,51 @@ class PublicAPITests(unittest.TestCase):
             clients.mac(self.root, "CoreConsumer")
 
     def test_imports_are_direct_and_public(self):
-        client = self.root / "Example.swift"
         module, audio, views = clients.MODULES
-        target = dict(name="Example", type="executable", sources=["Example.swift"], path="Sources",
-                      product_dependencies=[module, views])
+        target = dict(name="Example", type="executable", product_dependencies=[module, views])
+        default = [{"module": name, "attributes": []} for name in (module, views)]
+
+        def check(items, name="Example"):
+            clients.check_imports(name, target, {"Example.swift": items})
+
+        check(default)
+        check(default + [{"module": "MyHost", "attributes": ["@", "testable"]}])
+        with self.assertRaises(ValueError):
+            check(default, "CoreConsumer")
+        for edit in ([default[1]], default + [{"module": audio, "attributes": []}],
+                     default + [{"module": module, "attributes": ["@", "testable"]}],
+                     default + [{"module": views, "attributes": ["@", "_spi", "(", "Probe", ")"]}],
+                     default + [{"module": views, "attributes": ["@", "_private"]}]):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                check(edit)
+
+    def test_multiline_import_and_missing_parse_output_are_rejected(self):
+        # The native parser also runs a multiline/conditional control before every scan.
+        client = self.root / "Example.swift"
+        client.write_text("@_spi(Probe)\nimport HDXLVoiceProcessing\n")
+        source = "Example.swift"
+        target = dict(name="Example", type="executable", product_dependencies=[clients.MODULE])
+        parsed = [[{"module": clients.MODULE, "attributes": ["@", "_spi", "(", "Probe", ")"]}]]
         with patch.object(clients, "file", return_value=client):
-            client.write_text(f"import {module}\nimport {views}\n")
-            clients.check_imports("Example", target)
-            with self.assertRaises(ValueError):
-                clients.check_imports("CoreConsumer", target)
-            for edit in (f"import {audio}", f"@testable import {module}", f"@_spi(Probe) import {views}"):
-                client.write_text(f"import {module}\nimport {views}\n{edit}\n")
-                with self.subTest(edit=edit), self.assertRaises(ValueError):
-                    clients.check_imports("Example", target)
-            client.write_text(f"import {views}\n")
-            with self.assertRaises(ValueError):
-                clients.check_imports("Example", target)
+            with patch.object(clients, "invoke", side_effect=["/bin/swiftc", json.dumps(parsed)]):
+                with self.assertRaisesRegex(ValueError, "private import"):
+                    clients.check_imports("Example", target, clients.parse_imports([source]))
+            with patch.object(clients, "invoke", side_effect=["/bin/swiftc", "[]"]):
+                with self.assertRaisesRegex(ValueError, "missing Swift"):
+                    clients.parse_imports([source])
+
+    def test_linkage_uses_dependency_entries_and_ignores_checkout_names(self):
+        heading = "/Users/user/Benchmarks/SwiftUI/CoreConsumer:\n"
+        library = " (compatibility version 1.0.0, current version 1.0.0)\n"
+        valid = heading + "\t/usr/lib/swift/libswiftCore.dylib" + library
+        clients.verify_linkage("CoreConsumer", valid)
+        clients.verify_linkage("AudioConsumer", valid + "\t/System/AVFAudio.framework/AVFAudio" + library)
+        for bad in ("", heading, "invalid\n", valid + "\tunexpected\n",
+                    valid + "\t/System/AVFoundation.framework/AVFoundation" + library,
+                    valid + "\t@rpath/libBenchmark.dylib" + library,
+                    valid + "\t/System/SwiftUI.framework/SwiftUI" + library):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                clients.verify_linkage("CoreConsumer", bad)
 
     def test_comparison_requires_the_same_recipe_and_measurement_but_different_exports(self):
         digest = "a" * 64
@@ -108,6 +137,30 @@ class PublicAPITests(unittest.TestCase):
             self.assertNotEqual(manifest(altered), baseline)
         graph["relationships"].clear()
         self.assertNotEqual(manifest(graph), baseline)
+
+    def test_inventory_detects_type_identity_and_conditional_conformance_changes(self):
+        module = clients.MODULES[0]
+        graph = self.graph(module, "macosx")
+        fragment = {"spelling": "Result", "kind": "typeIdentifier", "preciseIdentifier": "s:First.Result"}
+        graph["symbols"][0]["declarationFragments"] = [{"spelling": "typealias Test = "}, fragment]
+        condition = {"kind": "conformance", "lhs": "T", "rhs": "Swift.Equatable"}
+        edge = graph["relationships"][0]
+        edge["swiftConstraints"] = [condition]
+
+        def manifest():
+            with patch.object(inventory, "file"):
+                return inventory.document(list(inventory.records(graph, module, "macOS")))
+
+        baseline = manifest()
+        fragment["preciseIdentifier"] = "s:Other.Result"
+        self.assertNotEqual(manifest(), baseline)
+        fragment["preciseIdentifier"] = "s:First.Result"
+        self.assertEqual(manifest(), baseline)
+        condition["rhs"] = "Swift.Hashable"
+        self.assertNotEqual(manifest(), baseline)
+        condition["rhs"] = "Swift.Equatable"
+        edge["target"] = "otherProtocol"
+        self.assertNotEqual(manifest(), baseline)
 
     def test_inventory_rejects_incomplete_or_development_graphs(self):
         name = clients.MODULES[0]

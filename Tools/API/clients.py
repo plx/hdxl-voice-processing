@@ -18,16 +18,30 @@ def invoke(*command, cwd=ROOT):
     return run(list(map(str, command)), cwd=cwd, timeout=900).stdout
 
 
-def check_imports(name, target):
+def parse_imports(sources):
+    """Use Xcode's own host libraries without a SwiftPM client dependency."""
+    swiftc = Path(invoke("xcrun", "--find", "swiftc").strip())
+    host = swiftc.parent.parent / "lib/swift/host"
+    records = json.loads(invoke("xcrun", "swift", "-I", host, "-L", host, file("Tools/API/Imports.swift"),
+                                *(file(source) for source in sources)))
+    require(isinstance(records, list) and len(records) == len(sources) and sources,
+            "missing Swift import records")
+    return dict(zip(sources, records, strict=True))
+
+
+def check_imports(name, target, sources):
     dependencies = set(target.get("product_dependencies", []))
     imports = set()
-    for source in target["sources"]:
-        text = file(f"Examples/{name}/{target['path']}/{source}").read_text()
-        for line in text.splitlines():
-            match = re.search(r"\bimport\s+(?:\w+\s+)?(HDXLVoiceProcessing\w*)\b", line)
-            if match and not line.lstrip().startswith("//"):
-                require("@testable" not in line and "@_spi" not in line, f"private import in {source}")
-                imports.add(match[1])
+    for source, declarations in sources.items():
+        require(isinstance(declarations, list), f"invalid imports in {source}")
+        for dependency in declarations:
+            module, attributes = dependency["module"], dependency["attributes"]
+            require(isinstance(module, str) and module and isinstance(attributes, list),
+                    f"invalid import in {source}")
+            if module.startswith(MODULE):
+                require(not {"testable", "_spi", "_private"}.intersection(attributes),
+                        f"private import in {source}")
+                imports.add(module)
     require(imports <= dependencies and imports <= set(MODULES),
             f"{target['name']} must declare its product imports: {sorted(imports - dependencies)}")
     if target["type"] == "executable":
@@ -39,6 +53,7 @@ def check_imports(name, target):
 def examples():
     packages = {p.parent.name for p in EXAMPLES.glob("*/Package.swift")}
     require(CLIENTS <= packages, "missing independent Swift package")
+    consumers = []
     for name in sorted(packages):
         description = json.loads(invoke("swift", "package", "--package-path", EXAMPLES / name,
                                         "describe", "--type", "json"))
@@ -46,7 +61,31 @@ def examples():
         require(any(t["type"] == "executable" and t["name"] == name for t in targets),
                 f"missing consumer target {name}")
         for target in targets:
-            check_imports(name, target)
+            paths = [f"Examples/{name}/{target['path']}/{source}" for source in target["sources"]]
+            require(paths, f"missing sources in {name}")
+            consumers.append((name, target, paths))
+    imports = parse_imports(sorted({p for _, _, paths in consumers for p in paths}))
+    for name, target, paths in consumers:
+        check_imports(name, target, {p: imports[p] for p in paths})
+
+
+def verify_linkage(name, output):
+    """Inspect the install names from otool -L, excluding the executable heading."""
+    lines = output.splitlines()
+    require(lines and lines[0].endswith(":"), f"missing otool heading for {name}")
+    libraries = set()
+    for line in lines[1:]:
+        path, version, _ = line.strip().rpartition(" (compatibility version ")
+        require(version and Path(path).name, f"invalid otool dependency for {name}")
+        libraries.add(Path(path).name)
+    require("libswiftCore.dylib" in libraries, f"missing Swift linkage for {name}")
+    forbidden = ["SwiftUI", "Charts", MODULES[2], "Benchmark", "jemalloc",
+                 "MallocInterposer", "SwiftRuntimeInterposer"]
+    if name == "CoreConsumer":
+        forbidden += ["AVFAudio", "AVFoundation", MODULES[1]]
+    for library in libraries:
+        require(not any(component in library for component in forbidden),
+                f"{name} unexpectedly links {library}")
 
 
 def compare(scalar, visual):
@@ -104,10 +143,7 @@ def extract(platform, products, work):
 def exercise(work):
     examples()
     scalar, products = mac(work, "CoreConsumer")
-    linkage = invoke("otool", "-L", products / "CoreConsumer")
-    require("libswiftCore" in linkage and not any(name in linkage for name in
-            ("AVFAudio", "AVFoundation", "SwiftUI", "Charts", "Benchmark", "jemalloc", *MODULES[1:])),
-            "unexpected CoreConsumer linkage")
+    verify_linkage("CoreConsumer", invoke("otool", "-L", products / "CoreConsumer"))
     visual, products = mac(work, "VoiceGuide")
     compare(scalar, visual)
     return visual, {"macOS": extract("macOS", products, work), "iOS": extract("iOS", ios(work), work)}

@@ -97,8 +97,10 @@ promise of identical floating-point bits.
 
 Use the [pinned build](../../Configuration/build.json) on an arm64 Mac
 from a fresh checkout. The public client check needs both SDKs. It
-builds the iOS executable without signing. To run the simulator and
-foreground examples, follow the [developer guide](../DeveloperGuide.md).
+uses SwiftParser from the Xcode toolchain to review imports, including
+inactive platform branches. It builds the iOS executable without signing.
+For simulator and foreground examples, follow the
+[developer guide](../DeveloperGuide.md).
 
 ```sh
 python3 Tools/Documentation/build.py
@@ -112,9 +114,10 @@ symbol dump can include development traits. The merged archive contains
 both platforms. The adjacent `.build/VoiceProcessing.api.json` contains
 the individual declarations. Compare it to a previous checkout's inventory
 generated with the same toolchain. The digest includes declaration spelling,
-membership, documented availability, generic requirements, protocol
-conformances and declaring files. Documentation wording, line numbers and
-checkout paths are excluded. A file move or compiler spelling change may
+referenced type identities, membership, documented availability, generic
+requirements, protocol conformances and their conditions, and declaring
+files. Documentation wording, line numbers and checkout paths are
+excluded. A file move or compiler spelling change may
 therefore warrant review even when calls still compile.
 
 If the API index changes, the build leaves the candidate JSON and fails.

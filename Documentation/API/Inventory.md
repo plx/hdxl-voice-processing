@@ -4,7 +4,7 @@ The ordinary clients see 5,798 entries on macOS and 5,779 on iOS, with 5,808 dis
 
 See [the API decision](../Architecture/0005-public-api.md) for stability, limitations and commands. The file links point to the implementation. The machine inventory also includes signatures, conformances, generic constraints and the platform set for each entry.
 
-Full inventory SHA-256 `e936e62844ebf06d4b9de31740c2de1ffa3bbdcaab6d53a01359670d856914cf`
+Full inventory SHA-256 `db1eb3d2295e4f9f83f7005101b76cdb7eff6e7be4fd31d55c14a83f4da50802`
 
 ## HDXLVoiceProcessing
 
