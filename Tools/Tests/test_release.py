@@ -64,6 +64,19 @@ class ReleaseTests(unittest.TestCase):
             source.changes(section + b"  ## " + VERSION.encode() + b"\n- Duplicate\n", VERSION)
         self.assertIn(b"wrapped", source.changes(header + b"- Changes\n  wrapped\n", VERSION))
 
+    def test_swiftpm_markers_do_not_shadow_the_proposal(self):
+        source.proposal(VERSION, VERSION, ["0.0.1@swift-5", "0.0.2@swift-6.3", "0.0.3@swift-6.40"])
+        for tag in (VERSION + "@swift-6.4", "v" + VERSION + "@swift-5",
+                    "1.0.0@swift-6", "v1.0.0@swift-6.4", "0.1.0+build@swift-6.4.2"):
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                source.proposal(VERSION, VERSION, [tag])
+
+    def test_example_headings_do_not_count_as_a_release(self):
+        text = f"\n## {VERSION}\n\n- Example only\n\n## 0.0.1\n"
+        for start, end in (("```md", "```"), ("  ~~~~", "  ~~~~"), ("<!--", "-->"), ("<pre>", "</pre>")):
+            with self.assertRaisesRegex(ValueError, "plain change log"):
+                source.changes((start + text + end).encode(), VERSION)
+
     def test_valid_semver_must_also_be_a_usable_swiftpm_ref(self):
         last = "9223372036854775807.0.0"
         source.proposal(last, last, [])
@@ -341,6 +354,16 @@ class ReleaseTests(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaisesRegex(ValueError, "hosted"):
             dry_run.toolchain(dev, config, True)
         self.assertEqual(config, expected)
+
+    def test_empty_protocol_is_never_indexed_as_evidence(self):
+        protocol = "Documentation/SustainedPerformance.md"
+        obj = snapshot(dict.fromkeys(evidence.MANIFESTS, b"fixture"))
+        for empty in (b"", b" \n\t", "\u00a0".encode()):
+            def read(path):
+                return empty if path == protocol else b"present"
+            with patch.object(source.Snapshot, "read", side_effect=read), \
+                    self.assertRaisesRegex(ValueError, "empty release evidence " + protocol):
+                evidence.reference_paths(obj, {})
 
     def test_measurement_coverage_must_be_exact(self):
         for count in (23, 25):

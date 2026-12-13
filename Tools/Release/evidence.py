@@ -87,7 +87,12 @@ def reference_paths(snapshot, families):
     require(observed == MANIFESTS, "review reference manifest set")
     paths = REQUIRED | MANIFESTS | {family[field] for family in families.values()
                                    for field in ("guide", "evidence", "check", "fixture")}
-    return {path: {"url": snapshot.link(path), "sha256": sha(snapshot.read(path))} for path in sorted(paths)}
+    references = {}
+    for path in sorted(paths):
+        data = snapshot.read(path)
+        require(data.decode().strip(), f"empty release evidence {path}")
+        references[path] = {"url": snapshot.link(path), "sha256": sha(data)}
+    return references
 
 
 def index(snapshot, record):

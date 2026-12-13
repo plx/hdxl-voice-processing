@@ -19,7 +19,9 @@ source, numerical and interchange compatibility separately.
    suffix. No `v` prefix or `+build` suffix is allowed. The tool also
    rejects a collision with an existing prefixed tag or build variant.
    A tag under the proposed name, such as `0.1.0-rc.1/review`, also
-   occupies that ref.
+   occupies that ref. Check [SwiftPM version-specific tags](https://github.com/swiftlang/swift-package-manager/blob/main/Sources/PackageManagerDocs/Documentation.docc/SwiftVersionSpecificPackaging.md).
+   A matching marker such as `@swift-6.4` on an older version can hide
+   every bare tag for that toolchain. Review any such tags before proceeding.
    Each of the three numbers must fit in a signed 64-bit Swift integer.
    A [Git ref](https://git-scm.com/docs/git-check-ref-format) cannot
    end in `.lock`.
@@ -32,6 +34,7 @@ source, numerical and interchange compatibility separately.
    bullet points for changes, platform limits, profiles, persisted data
    and migration steps. Use plain `## VERSION` headings, optional `###`
    subheadings and `- ` bullets. Indent wrapped lines by two spaces.
+   Keep fenced examples and HTML blocks in the linked guides.
    Keep previous versions. Update the matrix,
    evidence links, notices and any manual workflow defaults in the same PR.
 4. Commit and review the inputs. Record the exact SHA. A clean full

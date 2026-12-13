@@ -46,8 +46,15 @@ def proposal(version, tag, existing):
         for part in match[1].split("."):
             require(not part.isdigit() or re.fullmatch(NUMBER, part), "leading zero in prerelease")
     require(tag == version, "the proposed bare tag must equal the version")
-    require(not any(t.partition("+")[0] in {tag, "v" + tag} or t.startswith(tag + "/") for t in existing),
-            "a tag already names this version or occupies its ref")
+    for name in existing:
+        release, _, tool = name.partition("@swift-")
+        candidate = release.removeprefix("v").partition("+")[0]
+        require(candidate != tag and not name.startswith(tag + "/"),
+                "a tag already names this version or occupies its ref")
+        # A marker for the supported Swift series can hide *all* bare versions,
+        # even when it is attached to an older release.
+        require(not (VERSION.fullmatch(candidate) and re.fullmatch(r"6(?:\.4(?:\.[0-9]+)?)?", tool)),
+                "review Swift 6.4 version-specific tags before proposing a bare tag")
 
 
 def changes(data, version):
@@ -56,10 +63,12 @@ def changes(data, version):
     text = data.decode().splitlines()
     headings = []
     for index, line in enumerate(text):
+        require(not re.match(r"\s*(?:`{3,}|~{3,}|<)", line) and "<!--" not in line,
+                "use plain change log text without fenced examples or HTML blocks")
         if re.match(r"##(?:\s|$)", line.lstrip()):
             require(line.startswith("## ") and VERSION.fullmatch(line[3:]), "use plain ## VERSION headings")
             headings.append(index)
-        require(not re.fullmatch(r"[-]+|[=]+", line.strip()), "use plain ## VERSION headings")
+        require(not re.fullmatch(r"-+|=+", line.strip()), "use plain ## VERSION headings")
     require(headings and text[headings[0]] == "## " + version and text.count("## " + version) == 1,
             "prepare the current version at the top of CHANGELOG.md")
     lines = text[headings[0] + 1:headings[1] if len(headings) > 1 else None]
