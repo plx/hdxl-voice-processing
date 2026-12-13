@@ -20,6 +20,9 @@ The first candidate has no predecessor tag.
 - Source distribution uses Swift 6.4. The session archive format is 1.0.
   Preserve full numerical profile identities when comparing values,
   reusing cached analyses or applying a fitted target.
+- Direct external pitch estimates must match their declared frame length
+  before harmonic analysis. Recompute older results when the observation
+  and recipe disagree about source support.
 - The Watch experiment covers only a short recorded segment and a level
   result. Physical capture, route changes and sustained device budgets
   remain pending under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).

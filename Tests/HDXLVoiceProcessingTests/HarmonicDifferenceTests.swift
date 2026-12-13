@@ -25,7 +25,9 @@ struct HarmonicDifferenceTests {
     }
     private func config(
         rate: Int = 16000, periods: Int = 3, precision: AnalysisPrecision = .float64,
-        pitch: HarmonicPitchRecipe? = nil
+        pitch: HarmonicPitchRecipe? = nil, frameLength: Int? = nil,
+        analysisRate: Int? = nil, preprocessing: [String: ProfileSetting] = [:],
+        partial: PartialWindowPolicy = .emitUnavailable
     ) throws -> HarmonicCorrectionProfile {
         let algorithm = try VersionedIdentifier(name: "analytic-mixture-pitch", version: 1)
         let recipe =
@@ -37,12 +39,14 @@ struct HarmonicDifferenceTests {
                         kind: .fundamentalFrequency, unit: .hertz, algorithm: algorithm),
                     inputFormat: .init(
                         sampleRate: Double(rate), channelCount: 1, encoding: .float64),
-                    channels: .arithmeticMean, precision: .float64, frameLength: rate / 20,
-                    hopLength: rate / 100,
-                    analysisSampleRate: Double(rate), window: .init(name: "analytic", version: 1),
-                    preprocessing: [:],
+                    channels: .arithmeticMean, precision: .float64,
+                    frameLength: frameLength ?? rate / 20,
+                    hopLength: min(frameLength ?? rate / 20, rate / 100),
+                    analysisSampleRate: Double(analysisRate ?? rate),
+                    window: .init(name: "analytic", version: 1),
+                    preprocessing: preprocessing,
                     algorithmSettings: ["frequency": .text("known-generating-frequency")],
-                    partialWindowPolicy: .emitUnavailable))
+                    partialWindowPolicy: partial))
         return try .init(
             fit: .init(
                 sourceSampleRate: rate, inputPrecision: precision, periods: periods,
@@ -135,7 +139,8 @@ struct HarmonicDifferenceTests {
         #expect(fixtures.cases.count == 8)
         var rawByName: [String: Double] = [:]
         for row in fixtures.cases {
-            let c = try config(rate: row.sourceRate, periods: row.periods)
+            let c = try config(
+                rate: row.sourceRate, periods: row.periods, frameLength: row.pcm16.count)
             let s = try source(row.pcm16.count, row.sourceRate)
             let obs = try observation(row.f0, s, c)
             let model = try poles(row.formantsHz, obs, c)
@@ -192,9 +197,11 @@ struct HarmonicDifferenceTests {
         let none = try fit(Array(repeating: 0, count: 800), obs)
         #expect(none.failure == .silence && none.measurement.outcome == .unavailable(.silence))
         let partial = try source(30)
-        let partialPitch = try observation(55, partial, c)
+        let shortProfile = try config(frameLength: 30)
+        let shortWorker = try PreparedHarmonicFit<Double>(shortProfile.fit)
+        let partialPitch = try observation(55, partial, shortProfile)
         let short = try x.prefix(30).withContiguousStorageIfAvailable {
-            try w.fit($0, source: partial, pitch: partialPitch)
+            try shortWorker.fit($0, source: partial, pitch: partialPitch)
         }
         #expect(short?.failure == .shortWindow)
         var invalid = x
@@ -550,7 +557,7 @@ extension HarmonicDifferenceTests {
     }
 
     @Test func correctionReportsOnlyConsumedSupportAndPropagatesUpstreamBurgStatus() throws {
-        let c = try config()
+        let c = try config(frameLength: 480)
         let worker = try PreparedHarmonicDifference<Double>(c)
         let s = try source(480)
         let pitch = try observation(200, s, c)
@@ -684,6 +691,64 @@ extension HarmonicDifferenceTests {
         }
     }
 
+    @Test func externalPitchRequiresItsDirectSourceWindowAndPreservesUnavailableReasons() throws {
+        for policy in [PartialWindowPolicy.emitUnavailable, .discard] {
+            let c = try config(partial: policy)
+            let decoded = try JSONDecoder().decode(
+                HarmonicFitProfile.self, from: JSONEncoder().encode(c.fit))
+            let worker = try PreparedHarmonicFit<Double>(decoded)
+            for count in [300, 799, 800, 801] {
+                let s = try source(count)
+                let pitch = try observation(200, s, c)
+                let result = try signal(count, f0: 200).withUnsafeBufferPointer {
+                    try worker.fit($0, source: s, pitch: pitch)
+                }
+                #expect(result.pitch?.timing.source == s)
+                if count == 800 {
+                    #expect(result.failure == nil && result.measurement.outcome.estimate != nil)
+                } else {
+                    #expect(result.failure == .pitchSupportMismatch)
+                    #expect(result.measurement.outcome == .unavailable(.inapplicableTask))
+                    #expect(result.first == nil && result.second == nil)
+                }
+            }
+            let partial = try source(300)
+            let missing = try MeasurementResult(
+                measurement: .init(
+                    kind: .fundamentalFrequency, unit: .hertz, algorithm: c.fit.pitchAlgorithm),
+                profile: c.fit.pitchProfile,
+                timing: .init(source: partial, includedSampleCount: 0),
+                outcome: .unavailable(.discontinuity))
+            let unavailable = try signal(300).withUnsafeBufferPointer {
+                try worker.fit($0, source: partial, pitch: missing)
+            }
+            #expect(unavailable.failure == .missingPitchEstimate)
+            #expect(unavailable.measurement.outcome == .unavailable(.discontinuity))
+        }
+        #expect(throws: ContractError.invalidConfiguration) { try config(frameLength: 4001) }
+    }
+
+    @Test func transformedExternalPitchUsesExplicitOriginalSupport() throws {
+        for c in [
+            try config(frameLength: 400, analysisRate: 8000),
+            try config(frameLength: 780, preprocessing: ["trim": .integer(20)]),
+        ] {
+            let worker = try PreparedHarmonicFit<Double>(c.fit)
+            let support = try source()
+            let pitch = try observation(200, support, c)
+            let other = try observation(200, source(start: 1201), c)
+            let pcm = signal(800, f0: 200)
+            let measured = try pcm.withUnsafeBufferPointer {
+                try worker.fit($0, source: support, pitch: pitch)
+            }
+            #expect(measured.failure == nil && measured.pitch?.timing.source == support)
+            let mismatch = try pcm.withUnsafeBufferPointer {
+                try worker.fit($0, source: support, pitch: other)
+            }
+            #expect(mismatch.failure == .pitchSupportMismatch)
+        }
+    }
+
     @Test func nativePitchCapacityFrequencyRangeAndSupportAreCheckedAgainstTheRecipe() throws {
         let rate = 16000
         let yin = try YINConfiguration(sampleRate: rate, hopLength: 160)
@@ -769,7 +834,7 @@ extension HarmonicDifferenceTests {
     }
 
     @Test func subnormalPeaksAndDecibelsDescribeTheSameRepresentableAmplitudes() throws {
-        let c = try config()
+        let c = try config(frameLength: 240)
         let w = try PreparedHarmonicFit<Double>(c.fit)
         let s = try source(240)
         let pcm = (0..<240).map { i in

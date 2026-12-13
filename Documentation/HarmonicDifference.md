@@ -26,6 +26,31 @@ func measureHarmonics(
 
 Prepare the worker once when processing successive frames. Construct `FormantPitchEvidence(measurement: pitch)` and return it from the Burg pitch callback for the same original window. It retains the exact scalar algorithm, profile and observed frequency, including when a schedule can publish multiple pitch series. The corrected worker can also apply `correct(_:formants:)` to a saved in-memory raw fit produced with its raw profile. A missing formant frame yields an explicit correction failure and preserves the raw result. [Burg formant profiles](BurgFormants.md)
 
+## External pitch support
+
+For `.frameLocal` with equal input and analysis rates and no preprocessing,
+the advertised frame length is also the number of original PCM samples.
+An available observation must cover that exact count on either partial
+window policy. For example, an 800-sample estimate cannot qualify a
+300-sample buffer even when both supplied intervals say 300. The raw fit
+reports `pitchSupportMismatch` without amplitudes or a difference.
+Setup rejects a direct window longer than the worker’s 250 ms capacity.
+An upstream unavailable observation can still describe a partial interval
+and keeps its original reason when the identifiers and interval agree.
+
+After resampling or preprocessing, `frameLength` describes analysis
+samples. The external estimator must establish the original support,
+including the effect of its processing, in `pitch.timing.source`. Pass
+that same original interval and PCM to the fit. The worker checks the
+interval and full inclusion. It cannot infer filter support from a rate
+ratio or validate an external transform.
+
+The recipe, wire schema and numerical method for conforming observations
+are unchanged. When reviewing older results, compare the original pitch
+support with the recipe before reuse. Recompute an inconsistent pairing
+from its source. Changing the declared length changes the pitch and
+dependent harmonic fingerprints.
+
 ## Raw amplitude profile
 
 The supported source rate is 8–192 kHz. Each call covers at most 250 ms. Setup verifies that a native pitch recipe can produce a complete frame within this capacity. Correction also checks the native pitch length against the range of source-window lengths covered by 50 ms of Burg analysis, allowing for resampling and outward rounding of the source edges. F0 must lie in 50–5,000 Hz, and 2F0 must be strictly below the declared bandwidth and Nyquist. A qualified pitch observation covers the supplied PCM frame exactly, with complete coverage and no warnings. An available native YIN or SWIPE′ scalar must lie inside its own configured pitch range and have its required number of samples. For a schedule that publishes both YIN and SWIPE′, specify the raw estimator’s algorithm identifier. YIN tracking attaches historical support to its scalar. Supply the raw frame’s pitch when using a tracker. The fitter rejects the tracked algorithm even when the PCM buffer exactly matches its history.

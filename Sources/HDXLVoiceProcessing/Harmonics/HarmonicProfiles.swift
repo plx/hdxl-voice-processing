@@ -11,6 +11,7 @@ public struct HarmonicFitProfile: Codable, Sendable, Hashable {
     public let pitchRecipe: HarmonicPitchRecipe
     public let pitchProfile: ProfileIdentity
     let nativePitch: HarmonicPitchRecipe.NativeWindow?
+    let requiredPitchSourceSamples: Int?
     public let pitchAlgorithm: VersionedIdentifier
 
     public init(
@@ -31,7 +32,17 @@ public struct HarmonicFitProfile: Codable, Sendable, Hashable {
         (self.pitchProfile, self.pitchAlgorithm) = try pitch.binding(
             rate: sourceSampleRate, algorithm: pitchAlgorithm)
         nativePitch = pitch.nativeWindow(for: self.pitchAlgorithm)
-        if let nativePitch, nativePitch.requiredSampleCount > sourceSampleRate / 4 {
+        // A frame length is measured on the analysis grid. Only a direct
+        // external observation establishes the same count on the source grid.
+        if case .frameLocal(let external) = pitch,
+            external.analysisSampleRate == external.inputFormat.sampleRate,
+            external.preprocessing.isEmpty
+        {
+            requiredPitchSourceSamples = external.frameLength
+        } else {
+            requiredPitchSourceSamples = nativePitch?.requiredSampleCount
+        }
+        if let requiredPitchSourceSamples, requiredPitchSourceSamples > sourceSampleRate / 4 {
             throw ContractError.invalidConfiguration
         }
     }
