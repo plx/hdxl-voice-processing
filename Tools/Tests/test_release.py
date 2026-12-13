@@ -58,6 +58,13 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 source.changes(data, VERSION)
 
+    def test_valid_semver_must_also_be_a_usable_swiftpm_ref(self):
+        last = "9223372036854775807.0.0"
+        source.proposal(last, last, [])
+        for v in ("1.0.0-rc.lock", "9223372036854775808.0.0", "1.9223372036854775808.0", "1.0.9223372036854775808"):
+            with self.subTest(v=v), self.assertRaisesRegex(ValueError, "SwiftPM Git tag"):
+                source.proposal(v, v, [])
+
     def test_snapshot_requires_clean_tracked_regular_files(self):
         revision = COMMIT + "\n" + TREE + "\n"
         with patch.object(source, "git", return_value="?? extra.py\n"):
@@ -89,7 +96,11 @@ class ReleaseTests(unittest.TestCase):
             inputs[f"Sources/{module}/Example.swift"] = b"public struct Example {}"
             inputs[f"Sources/{module}/{module}.docc/{module}.md"] = b"# Guide"
             inputs[f"Sources/{module}/REVIEW.md"] = b"private review instructions"
-        with patch.object(source.Snapshot, "read", lambda obj, path: inputs[path]):
+        for name, data in inputs.items():
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        with patch.object(report, "ROOT", self.root):
             plan = source.members(snapshot(inputs), VERSION, PENDING)
             self.assertEqual(plan["Package.swift"], b"distribution")
             self.assertEqual(len(plan), 9)
@@ -100,11 +111,24 @@ class ReleaseTests(unittest.TestCase):
             for decision in ({"status": "unknown"}, {"status": "selected", "path": "Tests/recording.wav"}):
                 with self.assertRaises(ValueError):
                     source.members(snapshot(inputs), VERSION, decision)
-            with patch.object(source, "MAX_SOURCE", 20), self.assertRaisesRegex(ValueError, "size"):
+            with patch.object(source, "MAX_SOURCE", sum(map(len, plan.values())) - 1), \
+                    self.assertRaisesRegex(ValueError, "consumer size limit"):
                 source.members(snapshot(inputs), VERSION, PENDING)
             del inputs[f"Sources/{clients.MODULE}/Example.swift"]
             with self.assertRaisesRegex(ValueError, "incomplete"):
                 source.members(snapshot(inputs), VERSION, PENDING)
+
+    def test_size_rejection_happens_before_materializing_the_member(self):
+        obj = snapshot({"large.swift": b"1234"})
+        (self.root / "large.swift").write_bytes(b"1234")
+        with patch.object(report, "ROOT", self.root), patch.object(Path, "open") as opening:
+            with self.assertRaisesRegex(ValueError, "consumer size"):
+                obj.read("large.swift", limit=3)
+            opening.assert_not_called()
+            opening.return_value.__enter__.return_value.read.return_value = b"12345"
+            with self.assertRaisesRegex(ValueError, "consumer size"):
+                obj.read("large.swift", limit=4)
+            opening.return_value.__enter__.return_value.read.assert_called_once_with(5)
 
     def test_unexpected_inputs_and_private_paths(self):
         module = clients.MODULE
@@ -147,9 +171,14 @@ class ReleaseTests(unittest.TestCase):
                         type="regular", exclude=[], settings=[], resources=[]) for m in modules]
         public = dict(name=clients.MODULE, dependencies=[], products=products, targets=targets, traits=[],
                       packageKind={"root": ["archive"]}, platforms=["macos", "ios", "watchos"])
-        original = dict(public, traits=[{"name": "KernelBenchmarkAccess"}], packageKind={"root": ["checkout"]},
+        trait = {"name": "KernelBenchmarkAccess", "enabledTraits": []}
+        original = dict(public, traits=[trait], packageKind={"root": ["checkout"]},
                         targets=[dict(t, exclude=["REVIEW.md"]) for t in targets] + [{"name": "Probe"}])
         consume.graph(original, public)
+        for traits in ([], [dict(trait, name="New")], [dict(trait, enabledTraits=["New"])],
+                       [trait, dict(name="default", enabledTraits=[trait["name"]])]):
+            with self.assertRaisesRegex(ValueError, "opt-in"):
+                consume.graph(dict(original, traits=traits), public)
         for key, value in (("dependencies", ["extra"]), ("traits", original["traits"]), ("platforms", []),
                            ("products", products[:2]), ("targets", targets + [{"name": "Test"}])):
             with self.subTest(key=key), self.assertRaises(ValueError):
@@ -182,12 +211,25 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             consume.ios_products(self.root, "CoreConsumer")
         (self.root / "CoreConsumer").write_bytes(b"program")
+        module = self.root / f"{clients.MODULE}.swiftmodule"
+        binary = module / "arm64-apple-ios.swiftmodule"
+        (module / "arm64-apple-ios-simulator.swiftmodule").write_bytes(b"simulator")
+        with self.assertRaisesRegex(ValueError, "compiled iOS"):
+            consume.ios_products(self.root, "CoreConsumer")
+        binary.touch()
+        with self.assertRaisesRegex(ValueError, "compiled iOS"):
+            consume.ios_products(self.root, "CoreConsumer")
+        binary.write_bytes(b"compiled")
         consume.ios_products(self.root, "CoreConsumer")
         (self.root / "VoiceGuide").write_bytes(b"program")
         with self.assertRaises(ValueError):
             consume.ios_products(self.root, "VoiceGuide")
         for name in clients.MODULES[1:]:
             (self.root / f"{name}.swiftmodule").mkdir()
+        with self.assertRaisesRegex(ValueError, "compiled iOS"):
+            consume.ios_products(self.root, "VoiceGuide")
+        for name in clients.MODULES[1:]:
+            (self.root / f"{name}.swiftmodule/arm64-apple-ios.swiftmodule").write_bytes(b"module")
         consume.ios_products(self.root, "VoiceGuide")
         with self.assertRaises(ValueError):
             consume.ios_products(self.root, "CoreConsumer")
@@ -293,6 +335,18 @@ class ReleaseTests(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaisesRegex(ValueError, "hosted"):
             dry_run.toolchain(dev, config, True)
         self.assertEqual(config, expected)
+
+    def test_measurement_coverage_must_be_exact(self):
+        for count in (23, 25):
+            self.check_coverage(count, 70)
+        for count in (69, 71):
+            self.check_coverage(24, count)
+
+    def check_coverage(self, families, recipes):
+        values = [{"recipes": dict.fromkeys(range(recipes))}, {"families": dict.fromkeys(range(families))}]
+        with patch.object(report, "check"), patch.object(evidence, "read", side_effect=values), \
+                self.assertRaisesRegex(ValueError, "measurement coverage"):
+            evidence.index(snapshot({}), {})
 
     def test_fresh_local_destination(self):
         with patch.object(dry_run, "ROOT", self.root):

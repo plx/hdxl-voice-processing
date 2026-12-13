@@ -18,6 +18,9 @@ source, numerical and interchange compatibility separately.
    characters. Match the proposed tag exactly, including any prerelease
    suffix. No `v` prefix or `+build` suffix is allowed. The tool also
    rejects a collision with an existing prefixed tag or build variant.
+   Each of the three numbers must fit in a signed 64-bit Swift integer.
+   A [Git ref](https://git-scm.com/docs/git-check-ref-format) cannot
+   end in `.lock`.
    The initial `0.1.0-rc.1` is a proposal for review. Before 1.0 record
    breaking changes explicitly and increment the minor version for them.
    After 1.0 use a major increment for breaking changes, minor for

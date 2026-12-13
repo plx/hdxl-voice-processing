@@ -124,8 +124,8 @@ def rehearse(output, version, tag, development):
     tools = toolchain(actual, read(file(evidence.BUILD)), development)
     notes = source.changes(snapshot.read(source.CHANGELOG), version)
     record = evidence.provenance()
-    metadata = evidence.index(snapshot, record)
     entries = source.members(snapshot, version, record["projectLicense"])
+    metadata = evidence.index(snapshot, record)
     prefix = "hdxl-voice-processing-" + version
     package = source.archive(entries, prefix)
     print(f"Verified source inputs and {len(entries)} archive members at {snapshot.commit}", flush=True)

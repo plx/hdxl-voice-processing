@@ -38,6 +38,10 @@ def proposal(version, tag, existing):
     """Bare SemVer tags only. Build metadata does not distinguish releases."""
     match = VERSION.fullmatch(version)
     require(match and len(version) <= 80, "expected a release version or prerelease without build metadata")
+    # Git excludes a .lock suffix. SwiftPM represents the three components as Int.
+    require(not version.endswith(".lock") and
+            all(int(n) <= (1 << 63) - 1 for n in version.partition("-")[0].split(".")),
+            "version cannot be used as a SwiftPM Git tag")
     if match[1]:
         for part in match[1].split("."):
             require(not part.isdigit() or re.fullmatch(NUMBER, part), "leading zero in prerelease")
@@ -78,9 +82,16 @@ class Snapshot:
         require(blobs, "missing Git tree")
         return cls(commit, tree, blobs)
 
-    def read(self, name):
+    def read(self, name, *, limit=None):
         require(name in self.blobs, f"missing tracked release input {name}")
-        data = file(name).read_bytes()
+        path = file(name)
+        if limit is None:
+            data = path.read_bytes()
+        else:
+            require(0 < path.stat().st_size <= limit, f"consumer size limit exceeded by {name}")
+            with path.open("rb") as stream:
+                data = stream.read(limit + 1)
+            require(len(data) <= limit, f"consumer size limit exceeded by {name}")
         # Bind even inputs with ignored local modifications to the exact Git blob.
         oid = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
         require(oid == self.blobs[name], f"checkout differs from the selected revision for {name}")
@@ -120,15 +131,15 @@ def members(snapshot, version, license_record):
     for module in MODULES:
         require(any(p.startswith(f"Sources/{module}/") and p.endswith(".swift") for p in names)
                 and f"Sources/{module}/{module}.docc/{module}.md" in names, f"incomplete product {module}")
-    entries = {p: snapshot.read(p) for p in names}
-    entries["Package.swift"] = snapshot.read(DISTRIBUTION)
-    entries[NOTICES] = snapshot.read(NOTICES)
+    selected = {p: p for p in names}
+    selected["Package.swift"] = DISTRIBUTION
+    selected[NOTICES] = NOTICES
     if license_record["status"] == "selected":
         require(license_record["path"] in ("LICENSE", "LICENSE.md", "LICENSE.txt"), "review license location")
-        entries[license_record["path"]] = snapshot.read(license_record["path"])
+        selected[license_record["path"]] = license_record["path"]
     else:
         require(license_record["status"] == "pending-owner-decision", "unrecognized license decision")
-    entries["README.md"] = (
+    intro = (
         f"# {MODULE} {version}\n\nLocal dry run only. Publication is not authorized.\n\n"
         f"Source revision `{snapshot.commit}`. Project license status `{license_record['status']}`. "
         "Review THIRD_PARTY_NOTICES.md before any distribution.\n\n"
@@ -137,9 +148,14 @@ def members(snapshot, version, license_record):
         "The examples, reference tools and tests live in that checkout. "
         "Add this directory as a local Swift package and depend directly on each library you import.\n"
     ).encode()
+    entries = {"README.md": text_member("README.md", intro)}
+    remaining = MAX_SOURCE - len(intro)
+    for name, path in selected.items():
+        data = snapshot.read(path, limit=min(MAX_MEMBER, remaining))
+        entries[name] = text_member(name, data)
+        remaining -= len(data)
     require(len({p.casefold() for p in entries}) == len(entries), "ambiguous consumer paths")
-    require(sum(map(len, entries.values())) <= MAX_SOURCE, "unexpected source archive size")
-    return {name: text_member(name, data) for name, data in entries.items()}
+    return entries
 
 
 def archive(entries, prefix):

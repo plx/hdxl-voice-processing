@@ -12,6 +12,9 @@ def graph(original, consumer):
     # Compare the complete package contracts. Only the package path, opt-in
     # trait, development targets and review-file exclusions may differ.
     require(not original["dependencies"] and original["name"] == MODULE, "unexpected runtime dependency")
+    traits = original["traits"]
+    require(len(traits) == 1 and traits[0]["name"] == "KernelBenchmarkAccess"
+            and traits[0]["enabledTraits"] == [], "expected only the opt-in benchmark trait")
     products = original["products"]
     require({p["name"] for p in products} == set(MODULES) and len(products) == len(MODULES)
             and all(p["targets"] == [p["name"]] and p["type"] == {"library": ["automatic"]}
@@ -69,9 +72,13 @@ def signatures(rows):
 
 def ios_products(products, name):
     expected = {MODULE} if name == "CoreConsumer" else set(MODULES)
+    modules = {m: products / f"{m}.swiftmodule" for m in MODULES}
     require((products / name).is_file() and (products / name).stat().st_size > 0
-            and {m for m in MODULES if (products / f"{m}.swiftmodule").exists()} == expected,
+            and {m for m, folder in modules.items() if folder.exists()} == expected,
             f"unexpected iOS {name} build products")
+    for module in expected:
+        binary = modules[module] / "arm64-apple-ios.swiftmodule"
+        require(binary.is_file() and binary.stat().st_size > 0, f"missing compiled iOS module {module}")
     return products
 
 
