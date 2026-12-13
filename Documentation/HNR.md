@@ -1,7 +1,8 @@
 # HNR implementation contract
 
-Issue #39 is in progress. The frozen external/reference tooling is described in
-[Tools/HNR](../Tools/HNR/README.md); it was committed before native implementation.
+The [frozen reference tooling](../Tools/HNR/README.md) predates the native
+implementation. See the [measurement register](Profiles/README.md#hnr)
+for exact recipes and limits on interpretation.
 The package's AC and CC profiles have separate names, support and numerical output.
 Neither requires external F0. Whole-interval and finite causal-window silence
 normalization have separate identities; a causal result never claims access to an

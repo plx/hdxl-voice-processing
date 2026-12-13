@@ -1,0 +1,377 @@
+"""Verify and render the v1 measurement register offline. Only stdout receives candidates."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+MODULE = "HDXLVoiceProcessing"
+SOURCES = ROOT / "Sources" / MODULE
+DIRECTORY = ROOT / "Documentation/Profiles"
+OUTPUT = DIRECTORY / "README.md"
+NATIVE = DIRECTORY / "recipes-v1.json"
+REGISTRY = DIRECTORY / "registry-v1.json"
+CATALOG = "Documentation/Evidence/voice-algorithm-catalog.json"
+PRIMITIVES = "Tests/HDXLVoiceProcessingTests/Fixtures/Reference/primitives.json"
+BENCHMARKS = "Benchmarks/Benchmarks/ScheduleBenchmarks/ScheduleBenchmarks.swift"
+OPERATIONS = "Benchmarks/Sources/ScheduleWorkload/ScheduleCase.swift"
+INTERPRETATION = "Documentation/MeasurementProfiles.md"
+
+# This list is deliberately separate from the register. Expanding the scalar
+# contract or implementing one of these cases requires a scope decision.
+RESERVED = {"calibratedSPL", "spectralSkewness", "spectralKurtosis"}
+WARNINGS = {"clipping", "lowConfidence", "partialCoverage", "exploratoryApplicability"}
+CLAIMS = {"Reference", "Defined", "Exploratory", "Limited"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def unique(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, f"duplicate field {key}")
+        result[key] = value
+    return result
+
+
+def read(path):
+    value = json.loads(path.read_bytes(), object_pairs_hook=unique)
+    require(isinstance(value, dict) and type(value.get("schemaVersion")) is int
+            and value["schemaVersion"] == 1, f"expected v1 in {path.name}")
+    return value
+
+
+def file(name):
+    require(re.fullmatch(r"[\w./-]+", name) and not name.startswith("/"), "invalid link")
+    path = ROOT
+    for part in name.split("/"):
+        require(part not in ("", ".", ".."), f"invalid path {name}")
+        path /= part
+        require(not path.is_symlink(), f"unexpected symlink {name}")
+    require(path.is_file() and path.stat().st_size > 0, f"missing or empty {name}")
+    return path
+
+
+def link(name, label):
+    return f"[{label}]({os.path.relpath(file(name), DIRECTORY)})"
+
+
+def fingerprint(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def source_inventory():
+    # Fast gate for ordinary tooling runs. Release checks also use the compiled
+    # symbol graph, which includes conditional exports on the selected platform.
+    declaration = re.compile(r"^public (?:final )?(?:struct|enum|class) (\w+(?:Profile|Configuration))\b",
+                             re.MULTILINE)
+    return {name for path in SOURCES.rglob("*.swift")
+            for name in declaration.findall(path.read_text())}
+
+
+def compare(actual, expected, label):
+    require(actual == expected, f"{label} differs by {sorted(actual ^ expected)}")
+
+
+def exported(native, graph=None):
+    profiles = {item["type"] for item in native["recipes"].values()}
+    settings = {name for name in profiles if name.endswith(("Profile", "Configuration"))}
+    # Nested settings, generic descriptor and personal policy are not independent
+    # PCM measurements. They have examples in the same native document.
+    settings.update(("CPPConfiguration", "CPPSConfiguration", "AnalysisProfile",
+                     "PersonalTargetFeedbackConfiguration"))
+    compare(source_inventory(), settings, "public configuration inventory")
+    if graph is None:
+        return
+    require(graph["module"]["name"] == MODULE, "wrong module")
+    types, identities = set(), set()
+    expected = {
+        "MeasurementKind": set(native["acceptedUnits"]),
+        "MeasurementWarning": WARNINGS,
+        "MeasurementOutcome": {"available", "unavailable"},
+        "UnavailabilityReason": set(native["unavailable"]),
+    }
+    cases = {key: set() for key in expected}
+    for symbol in graph["symbols"]:
+        if symbol["accessLevel"] != "public":
+            continue
+        path, kind = symbol["pathComponents"], symbol["kind"]["identifier"]
+        if kind in ("swift.struct", "swift.class", "swift.enum"):
+            types.add(".".join(path))
+        elif kind == "swift.enum.case" and path[0] in cases:
+            cases[path[0]].add(path[-1].split("(")[0])
+        elif kind == "swift.method" and path[-1].startswith("identity(") and any(
+                part["spelling"] == "ProfileIdentity" for part in symbol["declarationFragments"]):
+            identities.add(".".join(path[:-1]))
+    for key in cases:
+        compare(cases[key], expected[key], key)
+    compare({name for name in types if name.endswith(("Profile", "Configuration"))},
+            settings, "compiled profiles")
+    require(profiles <= types, "unexported recipe type")
+    # The energy detector binds MaskProvenance. Layout has a profile property
+    # and the product enum transports the underlying layout or cepstrogram.
+    owners = (profiles | {"AnalysisProfile"}) - {
+        "EnergyEligibilityConfiguration", "SpectrogramLayout", "SpectralProductConfiguration"}
+    compare(identities, owners, "public profile identity methods")
+
+
+def workloads():
+    keys = set()
+    for family in read(file(CATALOG))["families"]:
+        for group in family["operationGroups"]:
+            require(group["cases"], "empty benchmark group")
+            for operation in group["operations"]:
+                if operation == "Kernel":
+                    keys.update("Kernel." + name.split(".")[0] for name in group["cases"])
+                else:
+                    keys.add(operation)
+    # The shared schedule was added after the archived algorithm catalog.
+    require(r'Schedule.\(operation.rawValue).\(item.name)' in file(BENCHMARKS).read_text()
+            and 'case run = "Run"' in file(OPERATIONS).read_text(), "missing Schedule.Run")
+    keys.add("Schedule.Run")
+    return keys
+
+
+def examples(native):
+    recipe = native["recipes"]["levels.example"]
+    vectors = {item["id"]: item for item in read(file(PRIMITIVES))["vectors"]}
+    for name, source, kind in (("impulse", "impulse", "meanSquare"), ("zero", "silence", "rms"),
+                               ("missing", "silence", "levelDBFS")):
+        record, vector = native["results"][name], vectors[source]
+        measurement, timing = record["measurement"], record["timing"]
+        require(record["schemaVersion"] == 1 and record["profile"] == recipe["identity"]
+                and measurement["algorithm"] == recipe["identity"]["identifier"]
+                and measurement["kind"] == kind and [measurement["unit"]] == recipe["outputs"][kind],
+                f"wrong {name} provenance")
+        clock = timing["source"]
+        require(clock["sampleCount"] == timing["includedSampleCount"] == len(vector["samples"])
+                == recipe["settings"]["windowLength"] == 8
+                and clock["sampleRate"] == vector["sampleRate"] == recipe["settings"]["sampleRate"] == 8000
+                and clock["startSample"] == 0 and timing["effectiveDelaySeconds"] == 0.0005,
+                f"wrong {name} timing")
+        if name == "missing":
+            outcome = {"status": "unavailable", "reason": "silence"}
+        else:
+            outcome = {"status": "available", "estimate": {"warnings": [], "value": vector[kind]}}
+        require(record["outcome"] == outcome, f"wrong {name} outcome")
+
+
+def validate(registry, native, graph=None):
+    families, recipes = registry["families"], native["recipes"]
+    require(families and recipes and registry["schemaVersion"] == native["schemaVersion"] == 1,
+            "empty or mismatched register")
+    require(registry["contractOnly"] == sorted(RESERVED), "review contract-only scope")
+    exported(native, graph)
+    stages = set(native["signposts"])
+    require("ReferenceValidation" in stages and native["unavailable"], "missing diagnostics or statuses")
+    accepted = native["acceptedUnits"]
+    require(all(units and units == sorted(set(units)) for units in accepted.values()), "invalid units")
+    require(native["contractExample"]["schemaVersion"] == 1 and native["feedbackControls"]
+            and native["contextMetrics"], "missing non-estimator settings")
+    groups = {key: {} for key in families}
+    for name, item in recipes.items():
+        key, separator, suffix = name.partition(".")
+        require(key in groups and separator and suffix, f"unregistered recipe {name}")
+        identity = item["identity"]
+        require(type(identity["identifier"]["version"]) is int
+                and identity["identifier"]["version"] == 1 and identity["identifier"]["name"]
+                and re.fullmatch("[a-f0-9]{64}", identity["sha256"]), f"invalid identity {name}")
+        settings = item["settings"]
+        require(settings and settings.get("schemaVersion", 1) == 1, f"invalid settings {name}")
+        if "upstream" in item:
+            require(item["upstream"] in recipes and item["upstream"] != name, f"missing source {name}")
+        for kind, units in item["outputs"].items():
+            require(kind in accepted and units and units == sorted(set(units))
+                    and set(units) <= set(accepted[kind]), f"unsupported descriptor {name}/{kind}")
+        groups[key][name] = item
+
+    operations = workloads()
+    observed = set()
+    for key, row in families.items():
+        require(re.fullmatch("[a-z-]+", key) and row["claim"] in CLAIMS
+                and all(row[field].strip() for field in ("name", "definition", "support", "selection", "accuracy")),
+                f"incomplete statement {key}")
+        group = groups[key]
+        require(group and row["types"] == sorted({item["type"] for item in group.values()})
+                and row["kinds"] == sorted({kind for item in group.values() for kind in item["outputs"]}),
+                f"missing profile or kind for {key}")
+        bindings = {name.split(".", 1)[1]: item["identity"]["identifier"]["name"]
+                    for name, item in group.items()}
+        require(bindings == row["variants"], f"changed algorithm or variant for {key}")
+        observed.update(row["kinds"])
+        require(row["signposts"] and set(row["signposts"]) <= stages, f"unknown diagnostics {key}")
+        require(row["benchmark"] in operations, f"unregistered workload {key}")
+        for field in ("guide", "evidence", "fixture", "check"):
+            file(row[field])
+        require(row["check"].endswith("Tests.swift"), f"missing Swift test {key}")
+    compare(observed, set(accepted) - RESERVED, "implemented scalars")
+    examples(native)
+    return groups
+
+
+def codes(names):
+    return ", ".join(f"`{name}`" for name in names)
+
+
+def fixture(row):
+    path = file(row["fixture"])
+    if row["tally"] is None:
+        require(row["fixture"] == row["check"], "expected an analytic test")
+        label = "analytic test inputs"
+    else:
+        cases = read(path)[row["tally"]]
+        require(isinstance(cases, list) and cases, f"missing cases in {path.name}")
+        noun = 'catalog entries' if row['tally'] == 'catalog' else row['tally']
+        label = f"v1 · {len(cases)} {noun}"
+    return f"{link(row['fixture'], label)} (`{fingerprint(path)[:12]}`)"
+
+
+def section(key, row, group, lines):
+    yield f'<a id="{key}"></a>\n\n## {row["name"]} · {row["claim"]}'
+    yield row["definition"]
+    yield f"**Input and timing.** {row['support']}"
+    yield f"**Coverage and failure.** {row['selection']}"
+    yield f"**Evidence and limits.** {row['accuracy']}"
+    if row["kinds"]:
+        pairs = []
+        for kind in row["kinds"]:
+            units = sorted({unit for item in group.values() for unit in item["outputs"].get(kind, [])})
+            pairs.append(f"`{kind}` ({codes(units)})")
+        yield "**Descriptors.** " + ", ".join(pairs) + "."
+    workload = BENCHMARKS if key == "schedule" else CATALOG
+    yield " · ".join((link(row["guide"], "Definition"), link(row["evidence"], "Evidence"),
+                      fixture(row), link(row["check"], "Swift checks"),
+                      link(workload, f"`{row['benchmark']}`"), codes(row["signposts"])))
+    table = ["Exact recipe | Public type | Profile ID | SHA-256 prefix", "--- | --- | --- | ---"]
+    for name, item in group.items():
+        profile = item["identity"]
+        identifier = profile["identifier"]
+        source = item.get("upstream")
+        upstream = f" + [{source}](recipes-v1.json#L{lines[source]})" if source else ""
+        table.append(f"[{name}](recipes-v1.json#L{lines[name]}){upstream} | `{item['type']}` | "
+                     f"`{identifier['name']}` v{identifier['version']} | `{profile['sha256'][:12]}`")
+    yield "\n".join(table)
+
+
+def render(graph=None):
+    registry, native = read(REGISTRY), read(NATIVE)
+    groups = validate(registry, native, graph)
+    lines = {match[1]: number for number, line in enumerate(NATIVE.read_text().splitlines(), 1)
+             if (match := re.match(r'^    "([^"]+)": ', line))}
+    require(lines.keys() == native["recipes"].keys(), "missing recipe line anchors")
+    families = registry["families"]
+    count = len(native["acceptedUnits"]) - len(RESERVED)
+    blocks = [
+        "# Measurement register v1",
+        f"{len(families)} families · {len(lines)} exact recipes · {count} implemented scalar kinds. "
+        "Start with the " + link(INTERPRETATION, "interpretation and release guide") + ". "
+        "The [registry](registry-v1.json) describes the methods. The [native export](recipes-v1.json) "
+        "gives complete settings, digests, result records and the accepted unit vocabulary. "
+        "Each example fixes one choice of parameters. Use the full identity to compare runs.",
+        "**Reference** identifies a bounded external comparison on the stated inputs. "
+        "**Defined** identifies a package equation, product or aggregation with direct checks. "
+        "**Limited** flags a discrepancy or narrower comparison. "
+        "**Exploratory** flags extra interpretation risk even with numerical agreement. "
+        "The scope follows each entry. A reference match for one stage cannot certify its inputs or downstream use.",
+        "The evidence links give the reference revisions, error rules and tested environments. "
+        "See " + link("Documentation/Evidence/algorithm-equivalence.md", "platform and replay coverage")
+        + " for the composition tests. Physical validation is "
+        "[pending #74](https://github.com/plx/hdxl-voice-processing/issues/74). "
+        "Each workload is a related benchmark operation or kernel prefix. The adjacent names are "
+        + link("Documentation/Instrumentation.md", "diagnostic stages") + ". "
+        "Fixture counts describe inventory, including negative inputs. Hex prefixes identify fixture "
+        "file contents or native profiles as labeled.",
+    ]
+    table = ["Family | Review scope | Public settings and adapters", "--- | --- | ---"]
+    table.extend(f"[{row['name']}](#{key}) | {row['claim']} | {codes(row['types'])}"
+                 for key, row in families.items())
+    blocks.append("\n".join(table))
+    blocks += [
+        "## Reading an outcome",
+        "An `available` estimate keeps its raw value, optional algorithm confidence and any warnings "
+        f"({codes(sorted(WARNINGS))}). An `unavailable` result carries a reason "
+        f"({codes(native['unavailable'])}). Retain status, timing, included samples and profile together. "
+        "The absent part of an interval contributes no artificial zero.",
+        f"The generic contract also admits {codes(sorted(RESERVED))}. No estimator ships for those kinds. "
+        "The descriptor lists below use the units of the named recipes. A profile may declare an output "
+        "that is inapplicable in a given mode. The native `acceptedUnits` map also includes allowed "
+        "representations outside these examples. A fraction of 0.02 is 2 percent.",
+        "## Example on the sample clock",
+        "The [native results](recipes-v1.json) use `levels.example` over samples [0, 8) of the "
+        + link(PRIMITIVES, "8 kHz rectangular fixture")
+        + ". Eight included samples give a 1 ms window and 0.5 ms effective delay. "
+        "The profile SHA-256 is `" + native["recipes"]["levels.example"]["identity"]["sha256"] + "`.",
+    ]
+    results = ["Input | Scalar | Unit | Status | Value or reason", "--- | --- | --- | --- | ---"]
+    for name in ("impulse", "zero", "missing"):
+        record = native["results"][name]
+        description, outcome = record["measurement"], record["outcome"]
+        value = outcome["reason"] if "reason" in outcome else outcome["estimate"]["value"]
+        source = "Impulse" if name == "impulse" else "Silence"
+        results.append(f"{source} | `{description['kind']}` | `{description['unit']}` | "
+                       f"`{outcome['status']}` | {value}")
+    blocks.append("\n".join(results))
+    for key, row in families.items():
+        blocks.extend(section(key, row, groups[key], lines))
+    blocks.extend([
+        "## Reproduction",
+        "Generated by " + link("Tools/ProfileDossier/report.py", "the offline reader")
+        + " with " + link("Tests/HDXLVoiceProcessingTests/MeasurementDossierTests.swift", "the Swift witnesses")
+        + ". Follow the interpretation guide to validate or propose a change.",
+        f"Native document SHA-256 `{fingerprint(NATIVE)}`\nRegistry SHA-256 `{fingerprint(REGISTRY)}`",
+    ])
+    document = "\n\n".join(blocks) + "\n"
+    verify_links(OUTPUT, document)
+    verify_links(file(INTERPRETATION), file(INTERPRETATION).read_text(), generated=document)
+    return document
+
+
+def verify_links(path, text, generated=None):
+    """Check the local inline links and anchors used in these two documents."""
+    for target in re.findall(r"\]\(([^)]+)\)", text):
+        if target.startswith("https://"):
+            continue
+        relative, _, anchor = target.partition("#")
+        destination = Path(os.path.normpath(path.parent / relative)) if relative else path
+        if destination == OUTPUT:
+            content = generated if generated is not None else text
+        else:
+            verified = file(destination.relative_to(ROOT).as_posix())
+            if not anchor:
+                continue
+            content = verified.read_text()
+        if anchor.startswith("L") and anchor[1:].isdecimal():
+            require(0 < int(anchor[1:]) <= len(content.splitlines()), f"invalid line {target}")
+        elif anchor:
+            headings = {line[3:].lower().replace(" ", "-")
+                        for line in content.splitlines() if line.startswith("## ")}
+            require(anchor in headings or f'id="{anchor}"' in content, f"invalid section {target}")
+
+
+def check(graph=None):
+    require(OUTPUT.read_bytes() == render(graph).encode(), "stale profile report")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--symbols", type=Path, help="compiled HDXLVoiceProcessing symbol graph")
+    parser.add_argument("--markdown", action="store_true", help="print a candidate instead of checking")
+    args = parser.parse_args()
+    try:
+        graph = json.loads(args.symbols.read_bytes()) if args.symbols else None
+        if args.markdown:
+            sys.stdout.write(render(graph))
+        else:
+            check(graph)
+    except (KeyError, ValueError, TypeError, OSError, AttributeError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()
