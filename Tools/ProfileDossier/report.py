@@ -375,8 +375,13 @@ def fixture(row):
     return f"{link(row['fixture'], label)} (`{fingerprint(path)[:12]}`)"
 
 
+def family_heading(row):
+    # Preserve scientific notation such as H1*−H2* through Markdown rendering.
+    return row["name"].replace("*", r"\*")
+
+
 def section(key, row, group, lines):
-    yield f'<a id="{key}"></a>\n\n## {row["name"]} · {row["claim"]}'
+    yield f'<a id="{key}"></a>\n\n## {family_heading(row)} · {row["claim"]}'
     yield row["definition"]
     yield f"**Input and timing.** {row['support']}"
     yield f"**Coverage and failure.** {row['selection']}"
@@ -432,7 +437,7 @@ def render(graph=None):
         "file contents or native profiles as labeled.",
     ]
     table = ["Family | Review scope | Public settings and adapters", "--- | --- | ---"]
-    table.extend(f"[{row['name']}](#{key}) | {row['claim']} | {codes(row['types'])}"
+    table.extend(f"[{family_heading(row)}](#{key}) | {row['claim']} | {codes(row['types'])}"
                  for key, row in families.items())
     blocks.append("\n".join(table))
     blocks += [
@@ -476,6 +481,21 @@ def render(graph=None):
     return document
 
 
+def heading_anchors(markdown):
+    """GitHub-style slugs for the ATX headings used by the linked repository guides."""
+    anchors = set()
+    markdown = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$", "", markdown, flags=re.M | re.S)
+    for text in re.findall(r"^#{1,6} +(.+)$", markdown, re.M):
+        text = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", text)
+        base = re.sub(r"[^\w -]", "", text.strip().lower()).replace(" ", "-")
+        slug, index = base, 0
+        while slug in anchors:
+            index += 1
+            slug = f"{base}-{index}"
+        anchors.add(slug)
+    return anchors
+
+
 def verify_links(path, text, generated=None):
     """Check the local inline links and anchors used in these two documents."""
     for target in re.findall(r"\]\(([^)]+)\)", text):
@@ -494,9 +514,7 @@ def verify_links(path, text, generated=None):
         if anchor.startswith("L") and anchor[1:].isdecimal():
             require(0 < int(anchor[1:]) <= len(content.splitlines()), f"invalid line {target}")
         elif anchor:
-            headings = {line[3:].lower().replace(" ", "-")
-                        for line in content.splitlines() if line.startswith("## ")}
-            require(anchor in headings or f'id="{anchor}"' in content, f"invalid section {target}")
+            require(anchor in heading_anchors(content) or f'id="{anchor}"' in content, f"invalid section {target}")
 
 
 def check(graph=None):

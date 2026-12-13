@@ -35,6 +35,7 @@ struct TargetLesson: Sendable {
             from: Self.checked(
                 "fitting-reference",
                 digest: "3f9d8a299237c3f520b44d9710231e7c6e468eb3f46942ba67fb18b30d2d6d99"))
+        // guide: candidate
         let name = scenario == .separated ? "separated" : "inverted"
         guard fixture.syntheticOnly, fixture.schemaVersion == 1,
             let example = fixture.cases.first(where: { $0.name == name }), example.activated
@@ -49,6 +50,7 @@ struct TargetLesson: Sendable {
             warmupSeconds: 0.2, entryPersistenceSeconds: 0.4,
             exitPersistenceSeconds: 0.4, minimumObservations: 2, cooldownSeconds: 0)
         steps = try Self.simulate(accepted, profile: profile, settings: settings)
+        // end-guide
     }
 
     private static func checked(_ file: String, digest: String) throws -> Data {
@@ -67,9 +69,11 @@ struct TargetLesson: Sendable {
         _ model: ActivatedPersonalTarget, profile: AnalysisScheduleProfile,
         settings: PersonalTargetFeedbackConfiguration
     ) throws -> [Step] {
+        // guide: clock
         let clock = VirtualClock()
         let policy = try PersonalTargetFeedback(
             target: model, configuration: settings, clock: clock.read)
+        // end-guide
         let rule = model.candidate.rule
         let scope = model.candidate.scope
         let matching = rule.preferredInterval.lower
@@ -85,6 +89,7 @@ struct TargetLesson: Sendable {
             )
             let end = UInt64(1_200_000_000 + index * 200_000_000)
             clock.set(end)
+            // guide: gap
             if index == 6 {
                 steps.append(
                     Step(
@@ -93,6 +98,7 @@ struct TargetLesson: Sendable {
                             source, sourceEndHostNanoseconds: end)))
                 continue
             }
+            // end-guide
             let recipe =
                 index == 5
                 ? try Settings.live(format: profile.inputFormat, channels: profile.channels)
@@ -117,12 +123,14 @@ struct TargetLesson: Sendable {
                     instruction: take.instruction, label: take.label, source: source,
                     conditions: take.conditions, profile: recipe, mask: mask)
             }
+            // guide: feedback
             let value = (2...3).contains(index) ? other : matching
             let analysis = try syntheticAnalysis(
                 take: take, cpps: value, pitch: pitch, level: level)
             let result = try policy.update(
                 PersonalTargetFeedbackEvidence(
                     take: take, analysis: analysis, sourceEndHostNanoseconds: end))
+            // end-guide
             let title =
                 switch index {
                 case 2, 3: "Outside the preferred range"
@@ -132,9 +140,11 @@ struct TargetLesson: Sendable {
                 }
             steps.append(Step(title: title, result: result))
         }
+        // guide: stale
         clock.set(5_000_000_000)
         steps.append(Step(title: "No fresh observation", result: policy.poll()))
         policy.finish()
+        // end-guide
         return steps
     }
 }

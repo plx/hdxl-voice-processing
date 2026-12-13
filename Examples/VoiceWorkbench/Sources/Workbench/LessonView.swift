@@ -116,6 +116,7 @@ private struct FeedbackDetail: View {
     }
 
     var body: some View {
+        // guide: reasons
         Label {
             Text(snapshot.state.text)
         } icon: {
@@ -142,6 +143,7 @@ private struct FeedbackDetail: View {
                 "Cumulative qualified coverage · \(fraction.formatted(.percent.precision(.fractionLength(1))))"
             )
         }
+        // end-guide
         DisclosureGroup("Reason codes and timing") {
             VStack(alignment: .leading) {
                 TechnicalText(snapshot.reasons.map(\.rawValue).joined(separator: ", "))

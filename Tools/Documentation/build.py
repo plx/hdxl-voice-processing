@@ -40,7 +40,6 @@ def convert(module, graphs, work):
         report.require(data["module"]["name"] == module and data["symbols"], f"empty or wrong graph {graph.name}")
         if module == report.MODULE and graph == primary:
             report.check(data)
-            verify.catalog(data)
         symbols.extend(symbol["identifier"]["precise"] for symbol in data["symbols"])
         shutil.copyfile(graph, inputs / graph.name)
 
@@ -72,6 +71,7 @@ def generate(output):
         invoke("xcrun", "docc", "merge", *archives, "--synthesized-landing-page-name", "Voice Processing",
                "--output-path", combined)
         verify.archive(combined, expected)
+        verify.rendered_catalog(combined / "data", verify.catalog(report.read_object(graphs)))
         result = invoke("swift", "run", "--package-path", "Examples/VoiceGuide",
                         "--scratch-path", work / "client", "-Xswiftc", "-warnings-as-errors", "VoiceGuide")
         verify.sample(result)

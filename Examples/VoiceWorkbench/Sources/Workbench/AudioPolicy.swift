@@ -21,6 +21,7 @@ final class AudioPolicy: ReplaySessionOwner {
         inputReserved = true
     }
 
+    // guide: activation
     func activateInput() async throws -> IOSCaptureHostLease? {
         guard active && inputReserved else { throw CancellationError() }
         #if os(iOS)
@@ -35,6 +36,7 @@ final class AudioPolicy: ReplaySessionOwner {
             return nil
         #endif
     }
+    // end-guide
 
     func releaseInput() async {
         guard inputReserved else { return }

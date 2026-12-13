@@ -46,6 +46,46 @@ class DocumentationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "invalid listing"):
                 verify.listing({**ref, "content": []}, name)
 
+    def test_swapping_steps_within_one_host_file_fails(self):
+        contents = (verify.CATALOG / "Tutorials/Resources/finish.txt").read_text().splitlines()
+        ref = dict(type="file", syntax="swift", fileName="Monitor.swift", content=contents)
+        verify.listing(ref, "finish")
+        with self.assertRaisesRegex(ValueError, "permission.txt differs"):
+            verify.listing(ref, "permission")
+
+    def test_heading_anchors_keep_duplicate_suffixes_and_skip_punctuation(self):
+        text = "# Choose input, levels and coverage\n## Repeat!\n## Repeat-1\n### Repeat?\n"
+        text += "```sh\n# Not a heading\n```\n### [A label](a.md)\n"
+        self.assertEqual(verify.report.heading_anchors(text),
+                         {"choose-input-levels-and-coverage", "repeat", "repeat-1", "repeat-2", "a-label"})
+        url = verify.BLOB + "Sources/HDXLVoiceProcessing/HDXLVoiceProcessing.docc/SamplesAndLevels.md#"
+        verify.link(url + "choose-input-levels-and-coverage", set())
+        with self.assertRaisesRegex(ValueError, "anchor"):
+            verify.link(url + "choose-input,-levels-and-coverage", set())
+
+    def test_required_rendered_links_are_checked_per_section(self):
+        output = self.root / "documentation" / verify.MODULE.lower()
+        output.mkdir(parents=True)
+        link = {"type": "reference", "identifier": "example", "isActive": True}
+        block = {"type": "paragraph", "inlineContent": [{**link, "overridingTitle": "Evidence"}]}
+        page = {"references": {"example": {"title": "Evidence", "url": "/evidence"}},
+                "primaryContentSections": [{"content": [
+                    {"type": "heading", "level": 2, "text": "First"},
+                    {"type": "paragraph", "inlineContent": [link]},
+                    {"type": "heading", "level": 2, "text": "Second"}, block]}]}
+        required = {name: {("Evidence", "/evidence")} for name in ("First", "Second")}
+        path = output / "guide.json"
+        with patch.object(verify, "ARTICLES", ("Guide",)):
+            path.write_text(json.dumps(page))
+            verify.rendered_catalog(self.root, required)
+            for change in ({"type": "codeListing"}, {"inlineContent": [{**link, "isActive": False}]},
+                           {"inlineContent": []}, {"inlineContent": [{**link, "overridingTitle": "Other"}]}):
+                altered = json.loads(json.dumps(page))
+                altered["primaryContentSections"][0]["content"][-1].update(change)
+                path.write_text(json.dumps(altered))
+                with self.subTest(change=change), self.assertRaisesRegex(ValueError, "link in Second"):
+                    verify.rendered_catalog(self.root, required)
+
     def test_link_requires_a_page_and_anchor(self):
         url = verify.BLOB + "Documentation/Profiles/README.md#cpps"
         verify.link(url, set())

@@ -33,9 +33,10 @@ def catalog(graph):
             heading, _, body = section.partition("\n")
             require(heading not in sections, f"duplicate catalog entry {heading}")
             sections[heading] = body
-    require(set(sections) == {r["name"] for r in rows.values()}, "catalog and register disagree")
+    require(set(sections) == {report.family_heading(r) for r in rows.values()}, "catalog and register disagree")
+    required = {}
     for key, row in rows.items():
-        body = sections[row["name"]]
+        body = sections[report.family_heading(row)]
         symbol = re.search(r"``(\w+)``", body)
         require(symbol and symbol[1] in sources, f"missing public implementation for {key}")
         source = Path(sources[symbol[1]]).relative_to(ROOT).as_posix()
@@ -44,6 +45,9 @@ def catalog(graph):
                  f"`{row['benchmark']}`": report.BENCHMARKS if key == "schedule" else report.CATALOG}
         for label, target in links.items():
             require(f"[{label}]({BLOB}{target})" in body, f"stale {label} for {key}")
+        targets = {(label.strip("`"), BLOB + target) for label, target in links.items()}
+        targets.add((symbol[1], f"/documentation/{MODULE}/{symbol[1]}".lower()))
+        required[row["name"]] = targets
         names = row["variants"]
         outputs = []
         for kind in row["kinds"]:
@@ -54,6 +58,30 @@ def catalog(graph):
             expected.insert(0, f"**Recorded scalars** {', '.join(outputs)}.")
         require([line for line in body.splitlines() if line.startswith(("**Registered", "**Recorded"))]
                 == expected, f"stale recipes or units for {key}")
+    return required
+
+
+def rendered_catalog(data, required):
+    """A shared destination must be clickable in each applicable section, under its own label."""
+    seen = {}
+    for article in ARTICLES:
+        page = read_object(data / "documentation" / MODULE.lower() / f"{article.lower()}.json")
+        heading = None
+        for group in page["primaryContentSections"]:
+            for block in group["content"]:
+                if block["type"] == "heading" and block["level"] == 2:
+                    heading = block["text"]
+                    if heading in required:
+                        require(heading not in seen, f"duplicate rendered section {heading}")
+                        seen[heading] = set()
+                if heading in seen and block["type"] == "paragraph":
+                    for ref in block["inlineContent"]:
+                        if ref["type"] == "reference" and ref["isActive"]:
+                            target = page["references"][ref["identifier"]]
+                            seen[heading].add((ref.get("overridingTitle", target["title"]), target["url"]))
+    for heading, links in required.items():
+        missing = links - seen.get(heading, set())
+        require(not missing, f"missing rendered link in {heading}: {sorted(missing)}")
 
 
 def listing(ref, name):
@@ -65,15 +93,9 @@ def listing(ref, name):
     source = file(f"Examples/{folder}/{filename}").read_text()
     code = "\n".join(ref["content"])
     require(ref["type"] == "file" and ref["syntax"] == "swift" and code.strip(), f"invalid listing {name}")
-    if host:
-        lines = source.splitlines()
-        length = len(ref["content"])
-        matches = any(textwrap.dedent("\n".join(lines[i:i + length])) == code
-                      for i in range(len(lines) - length + 1))
-    else:
-        blocks = re.findall(rf"^ *// guide: {re.escape(name)}\n(.*?)^ *// end-guide$", source, re.M | re.S)
-        matches = len(blocks) == 1 and textwrap.dedent(blocks[0]).rstrip("\n") == code
-    require(matches, f"{name}.txt differs from {filename}")
+    blocks = re.findall(rf"^ *// guide: {re.escape(name)}\n(.*?)^ *// end-guide$", source, re.M | re.S)
+    require(len(blocks) == 1 and textwrap.dedent(blocks[0]).rstrip("\n") == code,
+            f"{name}.txt differs from {filename}")
 
 
 def tutorial(data):
@@ -114,9 +136,8 @@ def link(url, targets):
         path = file(url[len(BLOB):].split("#")[0])
         if anchor := parsed.fragment:
             content = path.read_text()
-            headings = re.findall(r"^#+ (.+)$", content, re.M)
-            require(f'<a id="{anchor}"></a>' in content or anchor in
-                    {s.lower().replace(" ", "-") for s in headings}, f"missing repository anchor {anchor}")
+            require(f'<a id="{anchor}"></a>' in content or unquote(anchor) in report.heading_anchors(content),
+                    f"missing repository anchor {anchor}")
 
 
 def archive(root, expected):

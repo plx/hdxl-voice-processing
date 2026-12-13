@@ -47,7 +47,7 @@ vocal-tract filtering.
 
 [Profiles](https://github.com/plx/hdxl-voice-processing/blob/main/Documentation/Profiles/README.md#harmonics) · [Source](https://github.com/plx/hdxl-voice-processing/blob/main/Sources/HDXLVoiceProcessing/Harmonics/PreparedHarmonicFit.swift) · [Method](https://github.com/plx/hdxl-voice-processing/blob/main/Documentation/HarmonicDifference.md) · [Tests](https://github.com/plx/hdxl-voice-processing/blob/main/Tests/HDXLVoiceProcessingTests/HarmonicDifferenceTests.swift) · [Evidence](https://github.com/plx/hdxl-voice-processing/blob/main/Tools/Harmonics/README.md) · [`HarmonicDifference.RawFit`](https://github.com/plx/hdxl-voice-processing/blob/main/Documentation/Evidence/voice-algorithm-catalog.json)
 
-## Measured-formant H1*−H2*
+## Measured-formant H1\*−H2\*
 
 Use ``PreparedHarmonicDifference`` to combine a raw fit with measured F1 and F2.
 Subtract the modeled pole-pair gains at each harmonic before differencing.
