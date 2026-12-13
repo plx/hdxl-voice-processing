@@ -6,26 +6,50 @@ import Testing
 
 @testable import VoiceWorkbench
 
+@MainActor
+final class TestPermission: MicrophoneAuthorizationProviding {
+    var value: MicrophoneAuthorization = .undetermined
+    private(set) var reads = 0
+    func microphoneAuthorization() -> MicrophoneAuthorization {
+        reads += 1
+        return value
+    }
+}
+
 @Suite(.serialized)
 struct MonitorAndTargetTests {
     @MainActor @Test func permissionAndRestart() async throws {
         let audio = AudioPolicy()
         audio.active = true
         var attempts = 0
-        let monitor = Monitor(audio: audio) {
+        let reader = TestPermission()
+        let monitor = Monitor(audio: audio, reader: reader) {
             attempts += 1
             if attempts == 1 { return .denied }
             throw CaptureIntegrationError.inputUnavailable
         }
-        #expect(attempts == 0)
+        #expect(reader.reads == 0)
+        monitor.refreshPermission()
+        #expect(reader.reads == 1 && attempts == 0)
         monitor.start()
         #expect(audio.inputReserved)
         #expect(throws: ReplayError.outputUnavailable) { try audio.acquireReplay(UUID()) }
         await monitor.task?.value
         #expect(monitor.status.contains("denied"))
+        reader.value = .denied
+        monitor.refreshPermission()
+        #expect(monitor.status.contains("denied"))
+        reader.value = .authorized
+        monitor.refreshPermission()
+        #expect(monitor.permission == .authorized && monitor.status == "Microphone off")
+        #expect(attempts == 1)
         #expect(audio.available)
         monitor.start()
         await monitor.task?.value
+        #expect(monitor.status.contains("No usable input"))
+        reader.value = .restricted
+        monitor.refreshPermission()
+        #expect(monitor.permission == .restricted)
         #expect(monitor.status.contains("No usable input"))
         #expect(audio.available && monitor.feed == nil)
         #expect(attempts == 2)
@@ -42,7 +66,7 @@ struct MonitorAndTargetTests {
         audio.active = true
         let (entered, signal) = AsyncStream<Void>.makeStream()
         let (waitForStop, resume) = AsyncStream<Void>.makeStream()
-        let monitor = Monitor(audio: audio) {
+        let monitor = Monitor(audio: audio, reader: TestPermission()) {
             signal.finish()
             for await _ in waitForStop {}
             return .authorized

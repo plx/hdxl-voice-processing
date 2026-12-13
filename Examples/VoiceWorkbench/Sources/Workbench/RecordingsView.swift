@@ -196,7 +196,7 @@ private struct TakeButton: View {
                 PlayheadReading(workspace: workspace, side: side)
                 let source = take.clip.source
                 Text(
-                    "\(source.durationSeconds.formatted()) s · \((source.sampleRate / 1000).formatted()) kHz · Mono"
+                    "\(Readout.number(source.durationSeconds)) s · \((source.sampleRate / 1000).formatted()) kHz · Mono"
                 )
                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
             }
@@ -227,7 +227,10 @@ private struct PlayheadReading: View {
                     )
                     .font(.caption).foregroundStyle(.secondary)
                     if let estimate = frame.result.outcome.estimate {
-                        Text("\(display.valueText) \(display.unit.symbol)").font(
+                        let value =
+                            abs(estimate.value) < 0.001
+                            ? Readout.number(estimate.value) : display.valueText
+                        Text("\(value) \(display.unit.symbol)").font(
                             .title3.bold().monospacedDigit())
                         if !estimate.warnings.isEmpty {
                             Text(estimate.warnings.map(\.label).joined(separator: ", ")).font(

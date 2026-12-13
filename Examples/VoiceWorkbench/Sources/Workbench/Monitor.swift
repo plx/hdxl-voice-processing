@@ -63,6 +63,18 @@ final class LiveFeed {
 }
 
 enum InputStatus {
+    case message(String)
+    case permissionIssue(MicrophoneAuthorization)
+
+    var title: String {
+        switch self {
+        case .message(let text): text
+        case .permissionIssue(.denied): "Microphone start denied"
+        case .permissionIssue(.restricted): "Microphone restricted"
+        case .permissionIssue: "Microphone off"
+        }
+    }
+
     static func permission(_ permission: MicrophoneAuthorization) -> String {
         switch permission {
         case .authorized: "Microphone access granted"
@@ -74,26 +86,28 @@ enum InputStatus {
         }
     }
 
-    static func issue(_ error: any Error) -> String {
+    static func issue(_ error: any Error) -> Self {
         if let failure = error as? CaptureLifecycleFailure {
             switch failure.reason {
             case .capture(let problem), .ios(.integration(let problem)): return issue(problem)
             case .ios(.configurationChanged):
-                return "The input changed during setup. Check the route and start again."
+                return .message("The input changed during setup. Check the route and start again.")
             case .unexpectedCaptureEnd:
-                return "Input ended unexpectedly. Check the route and start again."
+                return .message("Input ended unexpectedly. Check the route and start again.")
             default:
-                return
+                return .message(
                     "Capture failed during \(failure.stage.rawValue). Check the input and try again."
+                )
             }
         }
         switch error as? CaptureIntegrationError {
         case .inputUnavailable, .inputUnknown:
-            return "No usable input. Connect or select a microphone and start again."
-        case .permissionDenied: return permission(.denied)
-        case .permissionRestricted: return permission(.restricted)
+            return .message("No usable input. Connect or select a microphone and start again.")
+        case .permissionDenied: return .permissionIssue(.denied)
+        case .permissionRestricted: return .permissionIssue(.restricted)
         default:
-            return "Couldn’t start this input. Check its availability and format, then try again."
+            return .message(
+                "Couldn’t start this input. Check its availability and format, then try again.")
         }
     }
 
@@ -117,8 +131,9 @@ enum InputStatus {
 final class Monitor {
     let audio: AudioPolicy
     var diagnostics: RuntimeDiagnosticMode = .disabled
-    private(set) var status = "Microphone off"
-    private(set) var permission = SystemMicrophoneAuthorization().microphoneAuthorization()
+    private var state = InputStatus.message("Microphone off")
+    var status: String { state.title }
+    private(set) var permission = MicrophoneAuthorization.undetermined
     private(set) var feed: LiveFeed?
     private(set) var profile: AnalysisScheduleProfile?
     private(set) var report: CaptureResultSnapshot?
@@ -129,13 +144,22 @@ final class Monitor {
     typealias Authorization = @MainActor () async throws -> MicrophoneAuthorization
     private let authorize: Authorization
 
-    init(audio: AudioPolicy, authorize: @escaping Authorization = Monitor.requestAccess) {
+    private let reader: any MicrophoneAuthorizationProviding
+
+    init(
+        audio: AudioPolicy, reader: any MicrophoneAuthorizationProviding,
+        authorize: @escaping Authorization = Monitor.requestAccess
+    ) {
         self.audio = audio
+        self.reader = reader
         self.authorize = authorize
     }
 
     func refreshPermission() {
-        permission = SystemMicrophoneAuthorization().microphoneAuthorization()
+        permission = reader.microphoneAuthorization()
+        if case .permissionIssue(let previous) = state, previous != permission {
+            state = .message("Microphone off")
+        }
     }
 
     private static func requestAccess() async -> MicrophoneAuthorization {
@@ -153,12 +177,12 @@ final class Monitor {
     func start() {
         guard task == nil else { return }
         do { try audio.reserveInput() } catch {
-            status = "Audio is busy. Pause playback or wait for cleanup."
+            state = .message("Audio is busy. Pause playback or wait for cleanup.")
             return
         }
         report = nil
         profile = nil
-        status = "Checking microphone access…"
+        state = .message("Checking microphone access…")
         awaitingPermission = true
         task = Task { await run() }
     }
@@ -166,7 +190,7 @@ final class Monitor {
     func stop(background: Bool = false) {
         guard let task else { return }
         stopping = true
-        status = "Stopping microphone…"
+        state = .message("Stopping microphone…")
         if background { owner?.enteredBackground() } else { owner?.stop() }
         task.cancel()
     }
@@ -178,7 +202,7 @@ final class Monitor {
             if case .completed = event { terminal.finish() }
         }
         owner = capture
-        var problem: String?
+        var problem: InputStatus?
         do {
             try Task.checkCancellation()
             let intent = try capture.prepareStart()
@@ -187,14 +211,14 @@ final class Monitor {
             permission = access
             try Task.checkCancellation()
             guard access == .authorized else {
-                problem = InputStatus.permission(access)
+                problem = .permissionIssue(access)
                 throw CancellationError()
             }
             guard audio.active else {
-                problem = "Access granted. Start again with this window active."
+                problem = .message("Start again with this window active.")
                 throw CancellationError()
             }
-            status = "Preparing the input and analysis worker…"
+            state = .message("Preparing the input and analysis worker…")
             let lease = try await audio.activateInput()
             try Task.checkCancellation()
             try await capture.start(
@@ -220,11 +244,13 @@ final class Monitor {
         if let failure = completion.failures.first {
             problem = InputStatus.issue(failure)
         }
-        status =
+        if case .permissionIssue(let value) = problem { permission = value }
+        state =
             problem
-            ?? InputStatus.stopped(
-                change: completion.change, loss: final.hasReportedAcquisitionLoss,
-                requested: stopping)
+            ?? .message(
+                InputStatus.stopped(
+                    change: completion.change, loss: final.hasReportedAcquisitionLoss,
+                    requested: stopping))
         stopping = false
         task = nil
     }
@@ -234,11 +260,11 @@ final class Monitor {
         case .configured(let config):
             profile = config.analysis
             feed = try? LiveFeed(profile: config.analysis)
-            status = "Listening · waiting for supported frames"
+            state = .message("Listening · waiting for supported frames")
         case .analysis(.frame(let value)):
             if feed?.receive(value.frame) == true {
                 report = owner?.latestResultSnapshot
-                status = "Listening · streaming preview"
+                state = .message("Listening · streaming preview")
             }
         case .analysis(.gap), .analysis(.reset), .discontinuity:
             feed?.clear()

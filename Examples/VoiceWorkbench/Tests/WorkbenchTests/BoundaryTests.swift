@@ -11,7 +11,9 @@ struct BoundaryTests {
     private func silence(at url: URL, frames: UInt32, channels: UInt32 = 1) throws {
         let format = try #require(
             AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: channels))
-        let output = try AVAudioFile(forWriting: url, settings: format.settings)
+        var settings = format.settings
+        settings[AVLinearPCMIsNonInterleaved] = false
+        let output = try AVAudioFile(forWriting: url, settings: settings)
         defer { output.close() }
         let zeroes = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
         zeroes.frameLength = frames
@@ -58,8 +60,10 @@ struct BoundaryTests {
     }
 
     @MainActor @Test func shutdownRetiresPendingWorkAndReleasesOriginals() async throws {
-        let model = Workbench()
+        let reader = TestPermission()
+        let model = Workbench(reader: reader)
         model.changePhase(.active)
+        #expect(reader.reads == 0)
         model.appear()
         await model.takes.task?.value
         let staged = try #require(model.takes.pair?.a.original)
@@ -69,6 +73,15 @@ struct BoundaryTests {
         for job in jobs { await job.value }
         #expect(!model.audio.active && model.takes.pair == nil && model.takes.task == nil)
         #expect(!FileManager.default.fileExists(atPath: staged.path))
+    }
+
+    @Test func nonzeroReadingsRetainMagnitude() {
+        let locale = Locale(identifier: "en_US")
+        #expect(Readout.number(0, locale: locale) == "0")
+        #expect(Readout.number(1e-8, locale: locale) == "1E-8")
+        #expect(Readout.number(-1e-8, locale: locale) == "-1E-8")
+        #expect(Readout.number(0.00032, locale: locale) == "0.00032")
+        #expect(Readout.number(17.839, locale: locale) == "17.839")
     }
 
     @Test func livePreparationUsesCurrentFormat() throws {

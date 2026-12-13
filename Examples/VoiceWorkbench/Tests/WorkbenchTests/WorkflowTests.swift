@@ -126,7 +126,9 @@ struct WorkflowTests {
                 #expect(replay == analysis.frames)
             }
             try data.dropLast(12).write(to: stored)
-            await #expect(throws: (any Error).self) { try await worker.inspectSession(at: stored) }
+            await #expect(throws: SessionArchiveError.truncated) {
+                try await worker.inspectSession(at: stored)
+            }
         }
     }
 }

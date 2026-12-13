@@ -35,7 +35,9 @@ struct MonitorView: View {
             )
             .font(.callout).foregroundStyle(.secondary)
         }
-        .onChange(of: visible) { _, active in if !active { enabled = false } }
+        .onChange(of: visible, initial: true) { _, active in
+            if active { monitor.refreshPermission() } else { enabled = false }
+        }
 
         Panel {
             Heading("Streaming preview", symbol: "waveform.path.ecg")

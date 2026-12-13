@@ -176,9 +176,11 @@ private struct ArchiveDetail: View {
         Text(
             "Media policy · \(item.header.audioPolicy.rawValue) · \(item.audioBytes) embedded bytes"
         )
+        .accessibilityIdentifier("archive-media")
         Text(
             "\(item.seriesCount) series · \(item.seal.measurementCount) measurements · \(item.unavailable) unavailable · \(item.seal.gapCount) gaps"
         )
+        .accessibilityIdentifier("archive-measurements")
         Text("\(item.targetCount) target claims · none activated")
         if let first = item.first { point("First record", first) }
         if let last = item.last { point("Last record", last) }
@@ -203,16 +205,16 @@ private struct ArchiveDetail: View {
             Text("\(title) · \(VisualizationText.measurement(result.measurement.kind))").font(
                 .headline)
             if let t = item.timestamp.secondsFromOrigin {
-                Text("\(t.formatted(.number.precision(.significantDigits(1...8)))) s from origin")
+                Text("\(Readout.number(t)) s from origin")
             } else if let t = item.timestamp.sourceSample {
                 Text("Source sample \(t)")
             }
             let unit = VisualizationUnitLabel.native(result.measurement.unit).symbol
             switch result.outcome {
             case .available(let estimate):
-                Text("\(estimate.value.formatted()) \(unit)")
+                Text("\(Readout.number(estimate.value)) \(unit)")
                 if let confidence = estimate.confidence {
-                    Text("Confidence · \(confidence.formatted())")
+                    Text("Confidence · \(Readout.number(confidence))")
                 }
                 if !estimate.warnings.isEmpty {
                     Text(estimate.warnings.map(\.label).joined(separator: ", "))

@@ -1,5 +1,6 @@
 import AVFAudio
 import Combine
+import HDXLVoiceProcessingAudio
 import SwiftUI
 
 @main
@@ -85,9 +86,9 @@ final class Workbench {
     var playbackNotice: String?
     private var loaded = false
 
-    init() {
+    init(reader: any MicrophoneAuthorizationProviding = SystemMicrophoneAuthorization()) {
         takes = Recordings(audio: audio, worker: worker)
-        monitor = Monitor(audio: audio)
+        monitor = Monitor(audio: audio, reader: reader)
     }
 
     func appear() {
@@ -99,7 +100,7 @@ final class Workbench {
     func changePhase(_ phase: ScenePhase) {
         audio.active = phase == .active
         if audio.active {
-            monitor.refreshPermission()
+            if page == .microphone { monitor.refreshPermission() }
         } else {
             pausePlayback()
             if phase == .background || !monitor.awaitingPermission {
@@ -317,6 +318,19 @@ struct Notice: View {
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.indigo.opacity(0.08), in: .rect(cornerRadius: 12))
+    }
+}
+
+/// Display quiet digital measurements and short offsets without confusing
+/// nonzero values with silence or an exact source origin.
+enum Readout {
+    static func number(_ value: Double, locale: Locale = .current) -> String {
+        let style = FloatingPointFormatStyle<Double>.number
+            .locale(locale).precision(.significantDigits(1...8))
+        if value != 0 && (abs(value) < 0.0001 || abs(value) >= 1e9) {
+            return value.formatted(style.notation(.scientific))
+        }
+        return value.formatted(style)
     }
 }
 

@@ -32,8 +32,11 @@
             enable.tap()
             XCTAssertTrue(app.buttons["Start microphone"].isEnabled)
             app.buttons["Start microphone"].tap()
-            XCTAssertTrue(app.staticTexts["input-status"].waitForExistence(timeout: 6))
-            XCTAssertTrue(app.staticTexts["input-status"].label.contains("denied"))
+            let denial = app.staticTexts.matching(
+                NSPredicate(
+                    format: "identifier == 'input-status' AND label CONTAINS 'start denied'")
+            ).firstMatch
+            XCTAssertTrue(denial.waitForExistence(timeout: 6))
             XCTAssertTrue(app.buttons["Start microphone"].waitForExistence(timeout: 6))
 
             app.tabBars.buttons["Sessions"].tap()
@@ -63,8 +66,12 @@
             }
             XCTAssertTrue(pick.waitForExistence(timeout: 12))
             pick.tap()
-            XCTAssertTrue(displays("191 measurements"))
-            XCTAssertTrue(displays("0 embedded bytes"))
+            let counts = app.staticTexts["archive-measurements"]
+            let media = app.staticTexts["archive-media"]
+            XCTAssertTrue(counts.waitForExistence(timeout: 12))
+            XCTAssertTrue(media.waitForExistence(timeout: 12))
+            XCTAssertEqual(counts.label, "1 series · 191 measurements · 0 unavailable · 0 gaps")
+            XCTAssertEqual(media.label, "Media policy · omit · 0 embedded bytes")
         }
     }
 #endif
