@@ -2,7 +2,6 @@
 from copy import deepcopy
 import json
 from pathlib import Path
-import re
 import sys
 import tempfile
 import unittest
@@ -25,14 +24,29 @@ class PublicAPITests(unittest.TestCase):
         ownership = docs / "API/Ownership.md"
         for page in (inventory.BASELINE, ownership, docs / "Architecture/0005-public-api.md"):
             report.verify_links(page, page.read_text())
-        handoffs = []
-        for module in clients.MODULES:
-            for source in (clients.ROOT / "Sources" / module).rglob("*.swift"):
-                text = source.read_text()
-                for match in re.finditer(r"@unchecked\s+(?:Swift\.)?Sendable\b", text):
-                    handoffs.append(source.stem)
-                    self.assertIn(f"../../Sources/{module}/{source.name}", ownership.read_text())
-        self.assertEqual(sorted(handoffs), ["PCMTransfer", "PreparedCaptureTap"])
+        for path in clients.HANDOFFS:
+            self.assertTrue((clients.ROOT / path).is_file())
+            self.assertIn(f"../../{path}", ownership.read_text())
+
+    def test_ownership_checks_declarations_and_declaring_files(self):
+        records = {p: {"unchecked": [value]} for p, value in clients.HANDOFFS.items()}
+        clients.check_ownership(records)
+        path = next(iter(records))
+        for replacement in ([], ["Replacement:Sendable"], records[path]["unchecked"] * 2):
+            with self.subTest(replacement=replacement), self.assertRaises(ValueError):
+                clients.check_ownership({**records, path: {"unchecked": replacement}})
+        records["Sources/Extra.swift"] = records.pop(path)
+        with self.assertRaises(ValueError):
+            clients.check_ownership(records)
+
+    def test_package_identity_and_exact_checkout_are_required(self):
+        dependency = dict(type="fileSystem", path=str(clients.ROOT), identity=clients.ROOT.name.lower())
+        clients.check_dependency({"dependencies": [dependency]})
+        for deps in ([], [dependency, dependency], [dict(dependency, type="sourceControl")],
+                     [dict(dependency, identity="other")],
+                     [dict(dependency, path=str(self.root / clients.ROOT.name))]):
+            with self.subTest(deps=deps), self.assertRaises(ValueError):
+                clients.check_dependency({"dependencies": deps})
 
     def test_missing_consumer_or_component_fails(self):
         with patch.object(clients, "EXAMPLES", self.root), self.assertRaisesRegex(ValueError, "independent"):
@@ -67,14 +81,16 @@ class PublicAPITests(unittest.TestCase):
         client.write_text("@_spi(Probe)\nimport HDXLVoiceProcessing\n")
         source = "Example.swift"
         target = dict(name="Example", type="executable", product_dependencies=[clients.MODULE])
-        parsed = [[{"module": clients.MODULE, "attributes": ["@", "_spi", "(", "Probe", ")"]}]]
+        parsed = [{"imports": [{"module": clients.MODULE, "attributes": ["@", "_spi", "(", "Probe", ")"]}],
+                   "unchecked": []}]
         with patch.object(clients, "file", return_value=client):
             with patch.object(clients, "invoke", side_effect=["/bin/swiftc", json.dumps(parsed)]):
                 with self.assertRaisesRegex(ValueError, "private import"):
-                    clients.check_imports("Example", target, clients.parse_imports([source]))
+                    scan = clients.inspect_sources([source])
+                    clients.check_imports("Example", target, {source: scan[source]["imports"]})
             with patch.object(clients, "invoke", side_effect=["/bin/swiftc", "[]"]):
                 with self.assertRaisesRegex(ValueError, "missing Swift"):
-                    clients.parse_imports([source])
+                    clients.inspect_sources([source])
 
     def test_linkage_uses_dependency_entries_and_ignores_checkout_names(self):
         heading = "/Users/user/Benchmarks/SwiftUI/CoreConsumer:\n"
@@ -161,6 +177,72 @@ class PublicAPITests(unittest.TestCase):
         condition["rhs"] = "Swift.Equatable"
         edge["target"] = "otherProtocol"
         self.assertNotEqual(manifest(), baseline)
+
+    def test_membership_and_extension_sources_are_independent_of_graph_order(self):
+        module = clients.MODULES[1]
+        name = module + "@" + clients.MODULE
+        graph = self.graph(name, "macosx")
+        base = graph["symbols"].pop()
+        graph["relationships"] = []
+        for target, child in (("ExtA", "first"), ("ExtB", "second")):
+            extension = deepcopy(base)
+            del extension["location"]
+            extension["kind"]["identifier"] = "swift.extension"
+            extension["identifier"]["precise"] = target
+            graph["symbols"].append(extension)
+            member = deepcopy(base)
+            member["identifier"]["precise"] = child
+            member["pathComponents"].append(child)
+            member["location"]["uri"] = (inventory.ROOT / "Sources" / module / f"{child}.swift").as_uri()
+            graph["symbols"].append(member)
+            graph["relationships"].extend([
+                {"kind": "extensionTo", "source": target, "target": "External.Test"},
+                {"kind": "memberOf", "source": child, "target": target},
+            ])
+
+        def render(data):
+            with patch.object(inventory, "file"):
+                return sorted(inventory.records(data, name, "macOS"), key=inventory.canonical)
+
+        rows = render(graph)
+        self.assertEqual(sorted(r["source"] for r in rows), ["first.swift"] * 2 + ["second.swift"] * 2)
+        graph["symbols"].reverse()
+        graph["relationships"].reverse()
+        self.assertEqual(rows, render(graph))
+        for index in range(len(graph["relationships"])):
+            altered = deepcopy(graph)
+            del altered["relationships"][index]
+            with self.assertRaises(ValueError):
+                render(altered)
+        changed = deepcopy(graph)
+        changed["relationships"][1]["target"] = "External.Other"
+        self.assertNotEqual(rows, render(changed))
+        changed = deepcopy(graph)
+        changed["relationships"][0]["target"] = "ExtA"
+        changed["relationships"][2]["target"] = "ExtB"
+        self.assertNotEqual(rows, render(changed))
+        changed = deepcopy(graph)
+        changed["relationships"][0]["kind"] = "requirementOf"
+        self.assertNotEqual(rows, render(changed))
+        changed["relationships"][0]["target"] = "missing"
+        with self.assertRaises(ValueError):
+            render(changed)
+
+    def test_members_in_other_files_keep_their_declaring_location(self):
+        module = clients.MODULES[0]
+        graph = self.graph(module, "macosx")
+        member = deepcopy(graph["symbols"][0])
+        member["identifier"]["precise"] = "method"
+        member["pathComponents"].append("method")
+        member["location"]["uri"] = (inventory.ROOT / "Sources" / module / "Other.swift").as_uri()
+        graph["symbols"].append(member)
+        graph["relationships"].append({"kind": "memberOf", "source": "method", "target": "Test"})
+        with patch.object(inventory, "file"):
+            rows = list(inventory.records(graph, module, "macOS"))
+            self.assertEqual(rows[1]["source"], "Other.swift")
+            self.assertIn("[Other.swift]", inventory.markdown([dict(r, platforms=["macOS"]) for r in rows]))
+            del member["location"]
+            self.assertEqual(list(inventory.records(graph, module, "macOS"))[1]["source"], "Test.swift")
 
     def test_inventory_rejects_incomplete_or_development_graphs(self):
         name = clients.MODULES[0]

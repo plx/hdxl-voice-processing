@@ -9,6 +9,8 @@ from ProfileDossier.report import MODULE, ROOT, file, require
 
 MODULES = (MODULE, MODULE + "Audio", MODULE + "Visualization")
 EXAMPLES = ROOT / "Examples"
+HANDOFFS = {f"Sources/{MODULE}Audio/{name}.swift": f"{name}:Sendable"
+            for name in ("PCMTransfer", "PreparedCaptureTap")}
 CLIENTS = {"AudioConsumer", "CalibrationWorkflow", "CoreConsumer", "MacOSCaptureHost",
            "PersonalTargetWorkflow", "SessionWorkflow", "VisualizationConsumer", "VoiceGuide"}
 PLATFORMS = {"macOS": ("macosx", "arm64-apple-macosx27.0"), "iOS": ("iphoneos", "arm64-apple-ios27.0")}
@@ -18,15 +20,32 @@ def invoke(*command, cwd=ROOT):
     return run(list(map(str, command)), cwd=cwd, timeout=900).stdout
 
 
-def parse_imports(sources):
+def inspect_sources(sources):
     """Use Xcode's own host libraries without a SwiftPM client dependency."""
     swiftc = Path(invoke("xcrun", "--find", "swiftc").strip())
     host = swiftc.parent.parent / "lib/swift/host"
-    records = json.loads(invoke("xcrun", "swift", "-I", host, "-L", host, file("Tools/API/Imports.swift"),
+    records = json.loads(invoke("xcrun", "swift", "-I", host, "-L", host, file("Tools/API/SourceInspection.swift"),
                                 *(file(source) for source in sources)))
     require(isinstance(records, list) and len(records) == len(sources) and sources,
-            "missing Swift import records")
+            "missing Swift inspection records")
     return dict(zip(sources, records, strict=True))
+
+
+def check_ownership(records):
+    """Keep the reviewed exceptions tied to their declarations and source files."""
+    found = []
+    for path, inspection in records.items():
+        require(isinstance(inspection["unchecked"], list), f"invalid ownership record for {path}")
+        for conformance in inspection["unchecked"]:
+            found.append((path, conformance))
+    require(sorted(found) == sorted(HANDOFFS.items()), "review unchecked conformances and update ownership evidence")
+
+
+def check_dependency(description):
+    deps = description["dependencies"]
+    require(isinstance(deps, list) and len(deps) == 1 and deps[0]["type"] == "fileSystem"
+            and deps[0]["path"] == str(ROOT) and deps[0]["identity"] == ROOT.name.lower(),
+            "expected only the local dependency on this checkout")
 
 
 def check_imports(name, target, sources):
@@ -57,6 +76,7 @@ def examples():
     for name in sorted(packages):
         description = json.loads(invoke("swift", "package", "--package-path", EXAMPLES / name,
                                         "describe", "--type", "json"))
+        check_dependency(description)
         targets = description["targets"]
         require(any(t["type"] == "executable" and t["name"] == name for t in targets),
                 f"missing consumer target {name}")
@@ -64,9 +84,13 @@ def examples():
             paths = [f"Examples/{name}/{target['path']}/{source}" for source in target["sources"]]
             require(paths, f"missing sources in {name}")
             consumers.append((name, target, paths))
-    imports = parse_imports(sorted({p for _, _, paths in consumers for p in paths}))
+    product_paths = sorted(p.relative_to(ROOT).as_posix() for module in MODULES
+                           for p in (ROOT / "Sources" / module).rglob("*.swift"))
+    example_paths = {p for _, _, paths in consumers for p in paths}
+    scanned = inspect_sources([*product_paths, *sorted(example_paths)])
+    check_ownership({p: scanned[p] for p in product_paths})
     for name, target, paths in consumers:
-        check_imports(name, target, {p: imports[p] for p in paths})
+        check_imports(name, target, {p: scanned[p]["imports"] for p in paths})
 
 
 def verify_linkage(name, output):

@@ -33,36 +33,60 @@ def records(graph, name, platform):
     symbols = {s["identifier"]["precise"]: s for s in graph["symbols"]}
     require(symbols and len(symbols) == len(graph["symbols"]), f"empty or duplicate symbol in {name}")
     conformances = defaultdict(list)
-    requirements = set()
+    relations = {}
+    members = defaultdict(list)
     for edge in graph["relationships"]:
-        kind, key = edge["kind"], edge["source"]
+        kind, key, target = edge["kind"], edge["source"], edge["target"]
+        require(key in symbols and isinstance(target, str) and target, f"unknown endpoint in {name}")
         if kind == "conformsTo":
-            protocol = edge.get("targetFallback") or ".".join(symbols[edge["target"]]["pathComponents"])
-            conformance = {"protocol": protocol, "target": edge["target"]}
+            protocol = edge.get("targetFallback") or ".".join(symbols[target]["pathComponents"])
+            conformance = {"protocol": protocol, "target": target}
             if "swiftConstraints" in edge:
                 constraints = edge["swiftConstraints"]
                 require(isinstance(constraints, list), "invalid conformance constraints")
                 conformance["swiftConstraints"] = sorted(constraints, key=canonical)
             conformances[key].append(conformance)
-        elif kind == "requirementOf":
-            requirements.add(key)
-        else:
-            require(kind in ("memberOf", "extensionTo"), f"review relationship {kind}")
+            continue
 
-    # Extension nodes can lack a location. Their exported members have one.
-    files = {}
-    for s in symbols.values():
-        parts = s["pathComponents"]
-        if "location" in s and (len(parts) == 1 or "@" in name):
-            files[parts[0]] = source_path(s, module)
+        require(kind in ("memberOf", "extensionTo", "requirementOf") and key not in relations,
+                f"unexpected relationship {kind} in {name}")
+        path = symbols[key]["pathComponents"]
+        if kind == "extensionTo":
+            require(symbols[key]["kind"]["identifier"] == "swift.extension", f"invalid extension {path}")
+        else:
+            require(len(path) > 1 and target in symbols and symbols[target]["pathComponents"] == path[:-1],
+                    f"invalid owner {path}")
+            members[target].append(key)
+        relations[key] = {"kind": kind, "target": target}
+
+    # A synthesized initializer may omit its location. External extension nodes
+    # can also lack one. Resolve by exact membership, never by type spelling.
+    locations = {key: source_path(s, module) for key, s in symbols.items() if "location" in s}
+    for key, symbol in symbols.items():
+        if symbol["kind"]["identifier"] == "swift.extension":
+            require(relations.get(key, {}).get("kind") == "extensionTo", "missing extended type")
+            if key not in locations:
+                paths = {locations[m] for m in members[key] if m in locations}
+                require(len(paths) == 1, f"missing or ambiguous extension source in {name}")
+                locations[key] = paths.pop()
+
+    def declaring_file(key):
+        # Member paths lose one component per edge, so this walk terminates.
+        while key not in locations:
+            parent = relations.get(key)
+            require(parent and parent["kind"] != "extensionTo", f"missing API source in {name}")
+            key = parent["target"]
+        return locations[key]
+
     for key, symbol in symbols.items():
         path = symbol["pathComponents"]
-        require(symbol["accessLevel"] == "public" and path and path[0] in files, f"missing API owner {path}")
+        require(symbol["accessLevel"] == "public" and path, f"invalid API {path}")
+        require(len(path) == 1 or key in relations, f"missing API owner {path}")
         require(all("benchmark" not in part.lower() for part in path), f"benchmark API in client {path}")
         fragments = symbol["declarationFragments"]
         declaration = "".join(item["spelling"] for item in fragments)
         require(declaration.strip(), f"missing declaration {path}")
-        row = dict(graph=name, path=path, source=files[path[0]], kind=symbol["kind"]["identifier"],
+        row = dict(graph=name, path=path, source=declaring_file(key), kind=symbol["kind"]["identifier"],
                    declaration=declaration)
         # Spelling alone cannot distinguish, for example, A.Result from B.Result
         # when both appear unqualified. Keep each reference at its fragment index.
@@ -72,8 +96,8 @@ def records(graph, name, platform):
             row["references"] = references
         if key in conformances:
             row["conformsTo"] = sorted(conformances[key], key=canonical)
-        if key in requirements:
-            row["requirement"] = True
+        if key in relations:
+            row["relationship"] = relations[key]
         for attribute in ("swiftGenerics", "swiftExtension", "availability"):
             if attribute in symbol:
                 row[attribute] = symbol[attribute]
@@ -111,7 +135,8 @@ def markdown(entries):
         f"The ordinary clients see {mac:,} entries on macOS and {ios:,} on iOS, "
         f"with {len(entries):,} distinct entries across the two platforms. "
         "Counts include members, cases, requirements and extension nodes. "
-        "The tables list outer names by declaring file. Counts for a type include members added elsewhere.",
+        "The tables group declarations by source file. An outer name marked ‘members’ has its type "
+        "declaration elsewhere. Synthesized entries without a location inherit their owner’s file.",
         "See [the API decision](../Architecture/0005-public-api.md) for stability, limitations and commands. "
         "The file links point to the implementation. The machine inventory also includes signatures, "
         "conformances, generic constraints and the platform set for each entry.",
@@ -127,11 +152,11 @@ def markdown(entries):
         blocks.append(f"macOS exports {mac:,} entries and iOS exports {ios:,}.")
         table = ["Declaration file | Outer names | macOS | iOS", "--- | --- | ---: | ---:"]
         for source, group in sorted(groups.items()):
-            names = sorted(("extension " if r["kind"] == "swift.extension" else "") + r["path"][0]
-                           for r in group if len(r["path"]) == 1)
-            require(names, f"unowned members {source}")
+            owners = {r["path"][0]: r["kind"] for r in group if len(r["path"]) == 1}
+            names = sorted({r["path"][0] for r in group})
             mac, ios = counts(group)
-            titles = ", ".join(f"`{name}`" for name in names)
+            titles = ", ".join(("extension " if owners.get(name) == "swift.extension" else "")
+                               + f"`{name}`" + ("" if name in owners else " (members)") for name in names)
             table.append(f"[{source}](../../Sources/{module}/{source}) | {titles} | {mac} | {ios}")
         blocks.append("\n".join(table))
     return "\n\n".join(blocks) + "\n"

@@ -1,10 +1,10 @@
 # Public API inventory
 
-The ordinary clients see 5,798 entries on macOS and 5,779 on iOS, with 5,808 distinct entries across the two platforms. Counts include members, cases, requirements and extension nodes. The tables list outer names by declaring file. Counts for a type include members added elsewhere.
+The ordinary clients see 5,798 entries on macOS and 5,779 on iOS, with 5,808 distinct entries across the two platforms. Counts include members, cases, requirements and extension nodes. The tables group declarations by source file. An outer name marked ‘members’ has its type declaration elsewhere. Synthesized entries without a location inherit their owner’s file.
 
 See [the API decision](../Architecture/0005-public-api.md) for stability, limitations and commands. The file links point to the implementation. The machine inventory also includes signatures, conformances, generic constraints and the platform set for each entry.
 
-Full inventory SHA-256 `db1eb3d2295e4f9f83f7005101b76cdb7eff6e7be4fd31d55c14a83f4da50802`
+Full inventory SHA-256 `c5b2de88d0f98641b75b8cf1303ae27a1f71749805720cbdf089a8bcb01900ce`
 
 ## HDXLVoiceProcessing
 
@@ -70,10 +70,11 @@ Declaration file | Outer names | macOS | iOS
 [HNR/PreparedHNR.swift](../../Sources/HDXLVoiceProcessing/HNR/PreparedHNR.swift) | `PreparedHNR` | 6 | 6
 [HNR/PreparedHNRStream.swift](../../Sources/HDXLVoiceProcessing/HNR/PreparedHNRStream.swift) | `BorrowedHNRStreamingOutput`, `HNRCausalHop`, `HNRStreamingCompletion`, `PreparedHNRStream` | 30 | 30
 [HNR/PreparedIntervalHNR.swift](../../Sources/HDXLVoiceProcessing/HNR/PreparedIntervalHNR.swift) | `BorrowedHNRAnalysisOutput`, `HNRAnalysisResult`, `HNRCompletion`, `HNRUnavailableFrame`, `PreparedIntervalHNR` | 50 | 50
+[Harmonics/HarmonicCorrection.swift](../../Sources/HDXLVoiceProcessing/Harmonics/HarmonicCorrection.swift) | `PreparedHarmonicDifference` (members) | 1 | 1
 [Harmonics/HarmonicFrames.swift](../../Sources/HDXLVoiceProcessing/Harmonics/HarmonicFrames.swift) | `CorrectedHarmonicFrame`, `HarmonicAmplitude`, `HarmonicFailure`, `HarmonicFormantContribution`, `HarmonicPitchObservation`, `RawHarmonicFrame` | 73 | 73
 [Harmonics/HarmonicPitchRecipe.swift](../../Sources/HDXLVoiceProcessing/Harmonics/HarmonicPitchRecipe.swift) | `HarmonicPitchRecipe` | 7 | 7
 [Harmonics/HarmonicProfiles.swift](../../Sources/HDXLVoiceProcessing/Harmonics/HarmonicProfiles.swift) | `HarmonicCorrectionProfile`, `HarmonicFitProfile` | 21 | 21
-[Harmonics/PreparedHarmonicDifference.swift](../../Sources/HDXLVoiceProcessing/Harmonics/PreparedHarmonicDifference.swift) | `PreparedHarmonicDifference` | 9 | 9
+[Harmonics/PreparedHarmonicDifference.swift](../../Sources/HDXLVoiceProcessing/Harmonics/PreparedHarmonicDifference.swift) | `PreparedHarmonicDifference` | 8 | 8
 [Harmonics/PreparedHarmonicFit.swift](../../Sources/HDXLVoiceProcessing/Harmonics/PreparedHarmonicFit.swift) | `PreparedHarmonicFit` | 5 | 5
 [Jitter/JitterConfiguration.swift](../../Sources/HDXLVoiceProcessing/Jitter/JitterConfiguration.swift) | `JitterApplicability`, `JitterConfiguration`, `JitterError`, `JitterVariant` | 43 | 43
 [Jitter/JitterOutput.swift](../../Sources/HDXLVoiceProcessing/Jitter/JitterOutput.swift) | `JitterAnalysisResult`, `JitterCoverage`, `JitterEstimate`, `JitterEstimateStatus`, `JitterExecutionStatistics`, `JitterRejectionCounts` | 64 | 64
@@ -95,10 +96,11 @@ Declaration file | Outer names | macOS | iOS
 [Masks/PreparedLTSFDetector.swift](../../Sources/HDXLVoiceProcessing/Masks/PreparedLTSFDetector.swift) | `BorrowedLTSFOutput`, `BorrowedLTSFSpectrum`, `LTSFAppendReport`, `LTSFCompletion`, `PreparedLTSFDetector` | 42 | 42
 [Masks/PreparedMaskCursor.swift](../../Sources/HDXLVoiceProcessing/Masks/PreparedMaskCursor.swift) | `MaskAnalysisScope`, `MaskProcessReport`, `MaskRegionContext`, `PreparedMaskCursor` | 25 | 25
 [PCMFormat.swift](../../Sources/HDXLVoiceProcessing/PCMFormat.swift) | `AnalysisPrecision`, `PCMEncoding`, `PCMFormat`, `PCMLayout` | 22 | 22
+[PersonalTargets/PersonalTargetEvaluation.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetEvaluation.swift) | `PersonalTargetFitter` (members) | 1 | 1
 [PersonalTargets/PersonalTargetFeedback.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetFeedback.swift) | `PersonalTargetFeedback` | 15 | 15
 [PersonalTargets/PersonalTargetFeedbackContracts.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetFeedbackContracts.swift) | `PersonalTargetFeedbackConfiguration`, `PersonalTargetFeedbackCoverage`, `PersonalTargetFeedbackError`, `PersonalTargetFeedbackFeature`, `PersonalTargetFeedbackInputDisposition`, `PersonalTargetFeedbackInterval`, `PersonalTargetFeedbackProgress`, `PersonalTargetFeedbackProximity`, `PersonalTargetFeedbackReason`, `PersonalTargetFeedbackReset`, `PersonalTargetFeedbackSnapshot`, `PersonalTargetFeedbackState`, `PersonalTargetFeedbackStatistics` | 149 | 149
 [PersonalTargets/PersonalTargetFeedbackEvidence.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetFeedbackEvidence.swift) | `PersonalTargetFeedbackEvidence` | 4 | 4
-[PersonalTargets/PersonalTargetFitting.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetFitting.swift) | `PersonalTargetFitter` | 4 | 4
+[PersonalTargets/PersonalTargetFitting.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetFitting.swift) | `PersonalTargetFitter` | 3 | 3
 [PersonalTargets/PersonalTargetModel.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetModel.swift) | `ActivatedPersonalTarget`, `PersonalTargetCandidate`, `PersonalTargetContextRule`, `PersonalTargetRule`, `PersonalTargetScope` | 43 | 43
 [PersonalTargets/PersonalTargetObservation.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetObservation.swift) | `PersonalTargetClass`, `PersonalTargetGroupSummary`, `PersonalTargetObservation`, `PersonalTargetTakeReport`, `PersonalTargetValues` | 41 | 41
 [PersonalTargets/PersonalTargetPolicy.swift](../../Sources/HDXLVoiceProcessing/PersonalTargets/PersonalTargetPolicy.swift) | `PersonalTargetContextMetric`, `PersonalTargetDirection`, `PersonalTargetError`, `PersonalTargetPolicy`, `PersonalTargetReason`, `PersonalTargetStatistic` | 81 | 81
@@ -124,13 +126,13 @@ Declaration file | Outer names | macOS | iOS
 [Scheduling/PreparedAnalysisSchedule.swift](../../Sources/HDXLVoiceProcessing/Scheduling/PreparedAnalysisSchedule.swift) | `PreparedAnalysisSchedule` | 21 | 21
 [Scheduling/PreparedMaskedAnalysisSchedule.swift](../../Sources/HDXLVoiceProcessing/Scheduling/PreparedMaskedAnalysisSchedule.swift) | `MaskedScheduleCompletion`, `MaskedScheduleOutcome`, `PreparedMaskedAnalysisSchedule` | 32 | 32
 [Sessions/SessionArchiveBoundary.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveBoundary.swift) | `SessionArchiveGap`, `SessionArchiveSeal` | 23 | 23
-[Sessions/SessionArchiveCalibration.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveCalibration.swift) | `SessionArchiveCalibrationAnalysis`, `SessionArchiveCalibrationSplit`, `SessionArchiveTargetCompatibility` | 17 | 17
+[Sessions/SessionArchiveCalibration.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveCalibration.swift) | `SessionArchiveCalibrationAnalysis`, `SessionArchiveCalibrationSplit`, `SessionArchiveTarget` (members), `SessionArchiveTargetCompatibility` | 18 | 18
 [Sessions/SessionArchiveContracts.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveContracts.swift) | `SessionAcquisitionMetadata`, `SessionArchiveAudioPolicy`, `SessionArchiveCompletion`, `SessionArchiveError`, `SessionArchiveHeader`, `SessionArchiveLimits`, `SessionArchiveRecovery` | 65 | 65
 [Sessions/SessionArchiveMedia.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveMedia.swift) | `SessionArchiveMediaAccess`, `SessionArchiveMediaChunk`, `SessionArchiveMediaInclusion`, `SessionArchiveMediaMapping`, `SessionArchiveMediaReference` | 27 | 27
 [Sessions/SessionArchiveProfile.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveProfile.swift) | `SessionArchiveProfile` | 19 | 19
 [Sessions/SessionArchiveReplayPlan.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveReplayPlan.swift) | `SessionArchiveReplayPlan` | 9 | 9
 [Sessions/SessionArchiveStreaming.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveStreaming.swift) | `SessionArchiveEvent`, `SessionArchiveIOStatistics`, `SessionArchiveReader`, `SessionArchiveWriter` | 70 | 70
-[Sessions/SessionArchiveTargetDocument.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveTargetDocument.swift) | `SessionArchiveTarget` | 13 | 13
+[Sessions/SessionArchiveTargetDocument.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveTargetDocument.swift) | `SessionArchiveTarget` | 12 | 12
 [Sessions/SessionArchiveTimeline.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveTimeline.swift) | `SessionArchiveClock`, `SessionArchiveCoverage`, `SessionArchiveMask`, `SessionArchiveMeasurement`, `SessionArchiveScheduledMetadata`, `SessionArchiveSeries`, `SessionArchiveSource`, `SessionArchiveTimestamp` | 59 | 59
 [Sessions/SessionArchiveValidationClaim.swift](../../Sources/HDXLVoiceProcessing/Sessions/SessionArchiveValidationClaim.swift) | `SessionArchiveValidationClaim` | 9 | 9
 [Shimmer/PreparedPCMShimmer.swift](../../Sources/HDXLVoiceProcessing/Shimmer/PreparedPCMShimmer.swift) | `BorrowedPCMShimmerOutput`, `PreparedPCMShimmer` | 15 | 15
@@ -139,12 +141,12 @@ Declaration file | Outer names | macOS | iOS
 [Shimmer/ShimmerAmplitudeInput.swift](../../Sources/HDXLVoiceProcessing/Shimmer/ShimmerAmplitudeInput.swift) | `ShimmerAmplitudeInput`, `ShimmerAmplitudeRejections`, `ShimmerInputKind`, `ShimmerInputProvenance`, `ShimmerQueryRange` | 40 | 40
 [Shimmer/ShimmerConfiguration.swift](../../Sources/HDXLVoiceProcessing/Shimmer/ShimmerConfiguration.swift) | `ShimmerApplicability`, `ShimmerConfiguration`, `ShimmerError`, `ShimmerVariant` | 47 | 47
 [Shimmer/ShimmerOutput.swift](../../Sources/HDXLVoiceProcessing/Shimmer/ShimmerOutput.swift) | `ShimmerAnalysisResult`, `ShimmerCoverage`, `ShimmerEstimate`, `ShimmerEstimateStatus`, `ShimmerExecutionStatistics`, `ShimmerRejectionCounts` | 74 | 74
-[SpectralProducts/LongTermSpectrum.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/LongTermSpectrum.swift) | `LongTermSpectrum`, `LongTermSpectrumAccumulator` | 22 | 22
+[SpectralProducts/LongTermSpectrum.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/LongTermSpectrum.swift) | `LongTermSpectrum`, `LongTermSpectrumAccumulator` | 21 | 21
 [SpectralProducts/PreparedSpectrogram.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/PreparedSpectrogram.swift) | `PreparedSpectrogram` | 7 | 7
 [SpectralProducts/RollingSpectralProducts.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/RollingSpectralProducts.swift) | `RollingSpectralProducts`, `SpectralDisplayAggregation`, `SpectralDisplayColumn`, `SpectralProductColumn`, `SpectralProductConfiguration`, `SpectralProductSnapshot` | 54 | 54
 [SpectralProducts/SpectralProductLayout.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/SpectralProductLayout.swift) | `SpectralProductAxis`, `SpectralWeighting`, `SpectrogramLayout`, `SpectrumPresentation` | 31 | 31
 [SpectralProducts/SpectralSelectionCoverage.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/SpectralSelectionCoverage.swift) | `SpectralSelectionCoverage` | 7 | 7
-[SpectralProducts/SpectrogramFrame.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/SpectrogramFrame.swift) | `BorrowedSpectrogramFrame`, `PresentedSpectrum`, `SpectralFrameInfo`, `SpectralFrameStatus`, `SpectrogramFrame`, `SpectrumPresentationOrigin` | 38 | 38
+[SpectralProducts/SpectrogramFrame.swift](../../Sources/HDXLVoiceProcessing/SpectralProducts/SpectrogramFrame.swift) | `BorrowedSpectrogramFrame`, `LongTermSpectrum` (members), `PresentedSpectrum`, `SpectralFrameInfo`, `SpectralFrameStatus`, `SpectrogramFrame`, `SpectrumPresentationOrigin` | 39 | 39
 [SpectralShape/PreparedSpectralShape.swift](../../Sources/HDXLVoiceProcessing/SpectralShape/PreparedSpectralShape.swift) | `PreparedSpectralShape` | 8 | 8
 [SpectralShape/SpectralShapeProfile.swift](../../Sources/HDXLVoiceProcessing/SpectralShape/SpectralShapeProfile.swift) | `SpectralBandRatioDefinition`, `SpectralFrequencyBand`, `SpectralRegressionWeighting`, `SpectralShapeProfile`, `SpectralShapeSource`, `SpectralShapeWeighting`, `SpectralSlopeCoordinate` | 42 | 42
 [SpectralShape/SpectralShapeResult.swift](../../Sources/HDXLVoiceProcessing/SpectralShape/SpectralShapeResult.swift) | `SpectralBandEnergies`, `SpectralShapeAggregateSupport`, `SpectralShapeDescriptor`, `SpectralShapeResult`, `SpectralShapeScalar`, `SpectralSlopeFit` | 47 | 47
@@ -180,9 +182,10 @@ Declaration file | Outer names | macOS | iOS
 [PreparedAudioFileSchedule.swift](../../Sources/HDXLVoiceProcessingAudio/PreparedAudioFileSchedule.swift) | `PreparedAudioFileSchedule` | 16 | 16
 [PreparedCaptureTap.swift](../../Sources/HDXLVoiceProcessingAudio/PreparedCaptureTap.swift) | `CaptureTapFailure`, `PreparedCaptureTap` | 12 | 12
 [PreparedPCMTransferSchedule.swift](../../Sources/HDXLVoiceProcessingAudio/PreparedPCMTransferSchedule.swift) | `PCMTransferScheduleDrain`, `PCMTransferScheduleEvent`, `PCMTransferScheduledFrame`, `PreparedPCMTransferSchedule` | 27 | 27
-[ReplayAudioAsset.swift](../../Sources/HDXLVoiceProcessingAudio/ReplayAudioAsset.swift) | `ReplayAudioAsset` | 5 | 5
+[ReplayAudioAnalysis.swift](../../Sources/HDXLVoiceProcessingAudio/ReplayAudioAnalysis.swift) | `ReplayAudioAsset` (members) | 1 | 1
+[ReplayAudioAsset.swift](../../Sources/HDXLVoiceProcessingAudio/ReplayAudioAsset.swift) | `ReplayAudioAsset` | 4 | 4
 [ReplayPlayer.swift](../../Sources/HDXLVoiceProcessingAudio/ReplayPlayer.swift) | `ReplayPlayer`, `ReplaySessionOwner` | 9 | 9
-[SessionArchiveAudioReplay.swift](../../Sources/HDXLVoiceProcessingAudio/SessionArchiveAudioReplay.swift) | `SessionArchiveAudioReplay`, `SessionArchiveReplayLimits`, `SessionArchiveReplayResult`, `extension CalibrationDecoderProvenance` | 23 | 23
+[SessionArchiveAudioReplay.swift](../../Sources/HDXLVoiceProcessingAudio/SessionArchiveAudioReplay.swift) | extension `CalibrationDecoderProvenance`, `SessionArchiveAudioReplay`, `SessionArchiveReplayLimits`, `SessionArchiveReplayResult` | 23 | 23
 [SessionArchiveFiles.swift](../../Sources/HDXLVoiceProcessingAudio/SessionArchiveFiles.swift) | `SessionArchiveFilePublication`, `SessionArchiveFiles` | 11 | 11
 [SystemMicrophoneAuthorization.swift](../../Sources/HDXLVoiceProcessingAudio/SystemMicrophoneAuthorization.swift) | `SystemMicrophoneAuthorization` | 3 | 3
 
@@ -194,15 +197,20 @@ Declaration file | Outer names | macOS | iOS
 --- | --- | ---: | ---:
 [AcousticLivePlots.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticLivePlots.swift) | `AcousticLivePlots` | 3 | 3
 [AcousticMetricObservation.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticMetricObservation.swift) | `AcousticMetricObservation`, `AcousticPerturbationContext` | 25 | 25
-[AcousticPlotCoordinates.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotCoordinates.swift) | `AcousticEnvelopeBucket`, `AcousticPlotIndex` | 8 | 8
-[AcousticPlotData.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotData.swift) | `AcousticPlotData`, `AcousticPlotKind`, `AcousticPlotPayload` | 47 | 47
-[AcousticPlotDiagnostics.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotDiagnostics.swift) | `AcousticPlotDiagnostics`, `extension EnvironmentValues` | 7 | 7
+[AcousticPlotCoordinates.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotCoordinates.swift) | `AcousticEnvelopeBucket`, `AcousticPlotData` (members), `AcousticPlotIndex` | 14 | 14
+[AcousticPlotData.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotData.swift) | `AcousticPlotData`, `AcousticPlotKind`, `AcousticPlotPayload` | 41 | 41
+[AcousticPlotDiagnostics.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotDiagnostics.swift) | `AcousticPlotDiagnostics`, extension `EnvironmentValues` | 7 | 7
 [AcousticPlotOverlays.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotOverlays.swift) | `AcousticPersonalTargetOverlay`, `AcousticPlotMarker` | 24 | 24
 [AcousticPlotView.swift](../../Sources/HDXLVoiceProcessingVisualization/AcousticPlotView.swift) | `AcousticPlotView` | 4 | 4
-[AlgorithmInspection.swift](../../Sources/HDXLVoiceProcessingVisualization/AlgorithmInspection.swift) | `AlgorithmInspection`, `InspectionContext`, `InspectionCurve`, `InspectionField`, `InspectionHistory`, `InspectionOrigin`, `InspectionSampling` | 69 | 69
+[AlgorithmInspection.swift](../../Sources/HDXLVoiceProcessingVisualization/AlgorithmInspection.swift) | `AlgorithmInspection`, `InspectionContext`, `InspectionCurve`, `InspectionField`, `InspectionHistory`, `InspectionOrigin`, `InspectionSampling` | 54 | 54
 [AlgorithmInspectorView.swift](../../Sources/HDXLVoiceProcessingVisualization/AlgorithmInspectorView.swift) | `AcousticPlotInspectorView`, `AlgorithmInspectorView`, `FrozenInspectionComparisonView` | 13 | 13
 [FrozenInspectionExperiment.swift](../../Sources/HDXLVoiceProcessingVisualization/FrozenInspectionExperiment.swift) | `FrozenInspectionComparison`, `FrozenInspectionExperiment`, `FrozenInspectionInput`, `FrozenInspectionRecipe`, `InspectionSettingChange` | 25 | 25
 [FrozenInspectionExperimentView.swift](../../Sources/HDXLVoiceProcessingVisualization/FrozenInspectionExperimentView.swift) | `FrozenInspectionExperimentView`, `InspectionAlternative` | 9 | 9
+[InspectionPeriodicity.swift](../../Sources/HDXLVoiceProcessingVisualization/InspectionPeriodicity.swift) | `AlgorithmInspection` (members) | 3 | 3
+[InspectionPerturbation.swift](../../Sources/HDXLVoiceProcessingVisualization/InspectionPerturbation.swift) | `AlgorithmInspection` (members) | 2 | 2
+[InspectionPitchAndCepstrum.swift](../../Sources/HDXLVoiceProcessingVisualization/InspectionPitchAndCepstrum.swift) | `AlgorithmInspection` (members) | 4 | 4
+[InspectionSchedule.swift](../../Sources/HDXLVoiceProcessingVisualization/InspectionSchedule.swift) | `AlgorithmInspection` (members) | 1 | 1
+[InspectionSpectrum.swift](../../Sources/HDXLVoiceProcessingVisualization/InspectionSpectrum.swift) | `AlgorithmInspection` (members) | 5 | 5
 [ReplayComparisonView.swift](../../Sources/HDXLVoiceProcessingVisualization/ReplayComparisonView.swift) | `ReplayComparisonView` | 4 | 4
 [ReplayOverview.swift](../../Sources/HDXLVoiceProcessingVisualization/ReplayOverview.swift) | `ReplayOverview` | 5 | 5
 [ReplayTrack.swift](../../Sources/HDXLVoiceProcessingVisualization/ReplayTrack.swift) | `ReplaySelectionSummary`, `ReplayTrack` | 18 | 18

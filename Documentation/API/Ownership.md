@@ -23,7 +23,10 @@ and the [scheduler contract](../Architecture/0004-shared-scheduling.md).
 
 ## The two explicit Sendable exceptions
 
-The default products contain two `@unchecked Sendable` classes. Both
+The default products contain two `@unchecked Sendable` classes. The
+[syntax check](../../Tools/API/SourceInspection.swift) parses inherited
+types, including extensions. The [client gate](../../Tools/API/clients.py)
+matches each exception to its declaring file and type. Both classes
 join native capture to a worker. Preserve the single producer and single
 consumer even when a client has references on several executors.
 

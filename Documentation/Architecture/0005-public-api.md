@@ -97,8 +97,10 @@ promise of identical floating-point bits.
 
 Use the [pinned build](../../Configuration/build.json) on an arm64 Mac
 from a fresh checkout. The public client check needs both SDKs. It
-uses SwiftParser from the Xcode toolchain to review imports, including
-inactive platform branches. It builds the iOS executable without signing.
+checks that every example resolves the package from this checkout.
+SwiftParser from the Xcode toolchain inspects imports and unchecked
+conformances, including inactive platform branches. The iOS executable
+builds without signing.
 For simulator and foreground examples, follow the
 [developer guide](../DeveloperGuide.md).
 
