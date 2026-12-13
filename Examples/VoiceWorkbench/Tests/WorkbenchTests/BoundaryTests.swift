@@ -1,0 +1,90 @@
+import AVFAudio
+import Foundation
+import HDXLVoiceProcessing
+import HDXLVoiceProcessingAudio
+import HDXLVoiceProcessingVisualization
+import Testing
+
+@testable import VoiceWorkbench
+
+struct BoundaryTests {
+    private func silence(at url: URL, frames: UInt32, channels: UInt32 = 1) throws {
+        let format = try #require(
+            AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: channels))
+        let output = try AVAudioFile(forWriting: url, settings: format.settings)
+        defer { output.close() }
+        let zeroes = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames))
+        zeroes.frameLength = frames
+        let pointers = try #require(zeroes.floatChannelData)
+        for channel in 0..<Int(channels) {
+            pointers[channel].update(repeating: 0, count: Int(frames))
+        }
+        try output.write(from: zeroes)
+    }
+
+    @Test func selectionLimitsAndMissingPitch() async throws {
+        let originals = try TemporaryFolder()
+        defer { withExtendedLifetime(originals) {} }
+        let url = originals.url.appendingPathComponent("sample.wav")
+        let worker = FileWorker()
+        try silence(at: url, frames: 8000)
+        let take = try await worker.open(url)
+        #expect(take.original != url)
+        try silence(at: url, frames: 32)
+        let short = try await worker.open(url)
+        #expect(take.clip.source.sampleCount == 8000)
+        await #expect(throws: VisualizationError.invalidSelection) {
+            try await worker.inspect(short, at: short.clip.start, stage: .pulses)
+        }
+        let recipe = try Measure.pitch.recipe(for: take.asset.recording, preview: false)
+        let analysis = try take.analyze(take.asset.recording.request(recipe)).analysis
+        #expect(!analysis.frames.isEmpty)
+        #expect(analysis.frames.allSatisfy { $0.result.outcome.estimate == nil })
+        let bytes = try await worker.export(.recording(take, analysis, includeOriginal: false))
+        let archive = originals.url.appendingPathComponent("no-pitch.hvps")
+        try bytes.write(to: archive)
+        let item = try await worker.inspectSession(at: archive)
+        #expect(item.unavailable == analysis.frames.count && item.audioBytes == 0)
+        await #expect(throws: SessionArchiveError.incompatibleMedia) {
+            try await worker.export(.recording(short, analysis, includeOriginal: true))
+        }
+
+        try silence(at: url, frames: 160_001)
+        await #expect(throws: ReplayError.capacityExceeded) { try await worker.open(url) }
+        try silence(at: url, frames: 800, channels: 2)
+        await #expect(throws: ReplayError.incompatibleProfile) { try await worker.open(url) }
+        try Data(repeating: 0, count: Recording.byteLimit + 1).write(to: url)
+        await #expect(throws: ReplayError.capacityExceeded) { try await worker.open(url) }
+    }
+
+    @MainActor @Test func shutdownRetiresPendingWorkAndReleasesOriginals() async throws {
+        let model = Workbench()
+        model.changePhase(.active)
+        model.appear()
+        await model.takes.task?.value
+        let staged = try #require(model.takes.pair?.a.original)
+        #expect(FileManager.default.fileExists(atPath: staged.path))
+        model.takes.change(to: .swipe, preview: false)
+        let jobs = model.endSession()
+        for job in jobs { await job.value }
+        #expect(!model.audio.active && model.takes.pair == nil && model.takes.task == nil)
+        #expect(!FileManager.default.fileExists(atPath: staged.path))
+    }
+
+    @Test func livePreparationUsesCurrentFormat() throws {
+        for rate in [16_000, 44_100, 48_000, 96_000] {
+            let format = try PCMFormat(sampleRate: Double(rate), channelCount: 2, layout: .planar)
+            let profile = try Settings.live(format: format, channels: .arithmeticMean)
+            try profile.validate(mode: .continuous)
+            #expect(profile.inputFormat == format)
+            #expect(profile.inputPrecision == .float32)
+            #expect(profile.cpps?.cepstrogram.previewHopLength != nil)
+            #expect(profile.levels?.windowLength == rate / 40)
+            #expect(profile.pitch?.estimator.sampleRate == rate)
+        }
+        #expect(throws: ReplayError.incompatibleProfile) {
+            try Settings.live(
+                format: .init(sampleRate: 8000, channelCount: 1), channels: .arithmeticMean)
+        }
+    }
+}

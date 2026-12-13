@@ -10,6 +10,11 @@ to interpret values, missing data and coverage. The
 settings, units, sample timing, numerical tests and known discrepancies.
 Acoustic measurements alone cannot establish vocal health or pleasantness.
 
+Open [Voice Workbench](Examples/VoiceWorkbench/README.md) on macOS or iOS
+to compare two licensed recordings, freeze a frame, or explore a synthetic
+target. The [host guide](Documentation/VoiceWorkbench.md) explains how the
+three products fit together. The demos work with the microphone off.
+
 Requires Xcode 27.0 / Swift 6.4, using Swift 6 language mode.
 
 | Product | Purpose |
