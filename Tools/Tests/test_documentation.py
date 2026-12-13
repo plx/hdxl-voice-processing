@@ -63,6 +63,32 @@ class DocumentationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "anchor"):
             verify.link(url + "choose-input,-levels-and-coverage", set())
 
+    def test_fences_and_comments_cannot_supply_anchors(self):
+        for marker in ("~~~", "```", "````", "~~~~~"):
+            with self.subTest(marker=marker):
+                content = f"  {marker}sh\n# Installation\n<a id=\"hidden\"></a>\n{marker}\n## Installation"
+                self.assertEqual(verify.report.heading_anchors(content), {"installation"})
+        text = '<!--\n## Hidden\n<a id="hidden"></a>\n-->\n## Visible\n<a id="real"></a>\n'
+        self.assertEqual(verify.report.heading_anchors(text), {"visible", "real"})
+        self.assertEqual(verify.report.heading_anchors("~~~~\n~~~\n# Still fenced"), set())
+
+    def test_unsupported_revisions_and_repository_forms_fail(self):
+        verify.link(verify.REPOSITORY + "/issues/74", set())
+        for route in ("/blob/mian/", "/tree/main/", "/blob/old/", "/raw/main/"):
+            with self.subTest(route=route), self.assertRaisesRegex(ValueError, "unsupported repository"):
+                verify.link(verify.REPOSITORY + route + "Examples/VoiceGuide/README.md", set())
+
+    def test_illustrations_must_be_complete(self):
+        path = self.root / "images/Window.svg"
+        path.parent.mkdir()
+        variant = {"url": "/images/Window.svg"}
+        for content in (b"", b"<svg>"):
+            path.write_bytes(content)
+            with self.assertRaisesRegex(ValueError, "illustration"):
+                verify.illustration(self.root, path.name, variant)
+        path.write_bytes((verify.CATALOG / "Tutorials/Resources/Window.svg").read_bytes())
+        verify.illustration(self.root, path.name, variant)
+
     def test_required_rendered_links_are_checked_per_section(self):
         output = self.root / "documentation" / verify.MODULE.lower()
         output.mkdir(parents=True)

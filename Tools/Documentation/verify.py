@@ -19,7 +19,8 @@ LESSONS = {
     "ForegroundCapture": "permission owner intent activation live-profile start events finish",
     "PersonalFeedback": "candidate clock feedback gap stale reasons",
 }
-BLOB = "https://github.com/plx/hdxl-voice-processing/blob/main/"
+REPOSITORY = "https://github.com/plx/hdxl-voice-processing"
+BLOB = REPOSITORY + "/blob/main/"
 
 
 @dataclass
@@ -123,6 +124,16 @@ def listing(ref, name):
             f"{name}.txt differs from {filename}")
 
 
+def illustration(root, name, variant):
+    url = variant["url"]
+    require(url.startswith("/images/") and Path(url).name == name, "wrong illustration URL")
+    path = root / url[1:]
+    require(path.resolve().is_relative_to(root.resolve()) and path.is_file() and path.stat().st_size > 0,
+            f"missing or empty chapter illustration {name}")
+    require(path.read_bytes() == (CATALOG / "Tutorials/Resources" / name).read_bytes(),
+            f"changed chapter illustration {name}")
+
+
 def tutorial(data):
     overview = read_object(data / "tutorials/voiceguide.json")
     require(overview["kind"] == "overview", "missing tutorial overview")
@@ -133,7 +144,7 @@ def tutorial(data):
         image = overview["references"][chapter["image"]]
         require(image["alt"] and image["variants"], "missing chapter image or description")
         for variant in image["variants"]:
-            require((data.parent / variant["url"].lstrip("/")).is_file(), "missing chapter illustration")
+            illustration(data.parent, chapter["image"], variant)
     for lesson in lessons:
         path = data / "tutorials" / MODULE.lower() / f"{lesson.lower()}.json"
         page = read_object(path)
@@ -157,11 +168,14 @@ def link(url, targets):
         return
     parsed = urlsplit(url)
     require(parsed.scheme == "https" and parsed.hostname, f"invalid link {url}")
-    if url.startswith(BLOB):
+    if url == REPOSITORY + "/issues/74":
+        return
+    if parsed.hostname in {"github.com", "www.github.com", "raw.githubusercontent.com"}:
+        require(url.startswith(BLOB) and not parsed.query, f"unsupported repository link {url}")
         path = file(url[len(BLOB):].split("#")[0])
         if anchor := parsed.fragment:
             content = path.read_text()
-            require(f'<a id="{anchor}"></a>' in content or unquote(anchor) in report.heading_anchors(content),
+            require(unquote(anchor) in report.heading_anchors(content),
                     f"missing repository anchor {anchor}")
 
 

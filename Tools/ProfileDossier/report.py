@@ -481,11 +481,36 @@ def render(graph=None):
     return document
 
 
+def visible_lines(markdown):
+    """Exclude fenced code and HTML comments before extracting guide anchors."""
+    fence, comment = None, False
+    for line in markdown.splitlines():
+        if fence:
+            if fence.fullmatch(line):
+                fence = None
+            continue
+        if not comment and (match := re.match(r" {0,3}(`{3,}|~{3,})", line)):
+            marker = match[1]
+            fence = re.compile(r" {0,3}" + re.escape(marker[0]) + "{%d,}" % len(marker) + r"[ \t]*")
+            continue
+        visible = ""
+        while line:
+            if comment:
+                _, end, line = line.partition("-->")
+                comment = not end
+            else:
+                part, start, line = line.partition("<!--")
+                visible += part
+                comment = bool(start)
+        if visible.strip() and not visible.startswith(("    ", "\t")):
+            yield visible
+
+
 def heading_anchors(markdown):
     """GitHub-style slugs for the ATX headings used by the linked repository guides."""
     anchors = set()
-    markdown = re.sub(r"^```[^\n]*\n.*?^```[ \t]*$", "", markdown, flags=re.M | re.S)
-    for text in re.findall(r"^#{1,6} +(.+)$", markdown, re.M):
+    markdown = "\n".join(visible_lines(markdown))
+    for text in re.findall(r"^ {0,3}#{1,6} +(.+)$", markdown, re.M):
         text = re.sub(r"\[([^]]+)\]\([^)]+\)", r"\1", text)
         base = re.sub(r"[^\w -]", "", text.strip().lower()).replace(" ", "-")
         slug, index = base, 0
@@ -493,7 +518,7 @@ def heading_anchors(markdown):
             index += 1
             slug = f"{base}-{index}"
         anchors.add(slug)
-    return anchors
+    return anchors | set(re.findall(r'<a\s+(?:id|name)="([^"]+)">', markdown))
 
 
 def verify_links(path, text, generated=None):
@@ -514,7 +539,7 @@ def verify_links(path, text, generated=None):
         if anchor.startswith("L") and anchor[1:].isdecimal():
             require(0 < int(anchor[1:]) <= len(content.splitlines()), f"invalid line {target}")
         elif anchor:
-            require(anchor in heading_anchors(content) or f'id="{anchor}"' in content, f"invalid section {target}")
+            require(anchor in heading_anchors(content), f"invalid section {target}")
 
 
 def check(graph=None):
