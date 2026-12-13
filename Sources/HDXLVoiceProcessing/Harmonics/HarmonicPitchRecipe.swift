@@ -7,6 +7,9 @@ public enum HarmonicPitchRecipe: Sendable, Hashable, Codable {
     case swipePrime(SWIPEPrimeConfiguration)
     case schedule(AnalysisScheduleProfile)
     /// A caller-defined, frame-local F0 estimator with complete numerical settings.
+    /// With equal rates and no preprocessing, an available estimate must cover
+    /// exactly `AnalysisProfile.frameLength` original samples. For transformed
+    /// input, supply the actual original interval in the pitch observation.
     case frameLocal(AnalysisProfile)
 
     private var archiveProfile: SessionArchiveProfile {

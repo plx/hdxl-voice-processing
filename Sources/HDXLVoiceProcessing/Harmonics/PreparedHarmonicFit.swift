@@ -72,8 +72,8 @@ public final class PreparedHarmonicFit<Sample: BinaryFloatingPoint & Sendable> {
                 guard pitch.timing.source == source else {
                     throw HarmonicFailure.pitchSupportMismatch
                 }
-                if pitch.outcome.estimate != nil, let bounds = recipe.nativePitch,
-                    source.sampleCount != Int64(bounds.requiredSampleCount)
+                if pitch.outcome.estimate != nil, let count = recipe.requiredPitchSourceSamples,
+                    source.sampleCount != Int64(count)
                 {
                     throw HarmonicFailure.pitchSupportMismatch
                 }
