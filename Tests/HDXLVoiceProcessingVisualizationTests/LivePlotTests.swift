@@ -32,7 +32,15 @@ import Testing
         let fixture = try AcousticPlotPrimaryTests.fixture.get()
         let lanes = try [fixture.waveform(), fixture.metric(.rms, algorithm: .levels)]
         let source = try PlotSource()
-        let display = LivePlotDisplay()
+        let start = ContinuousClock.now
+        var now = start
+        var waits: [Duration] = []
+        let display = LivePlotDisplay(
+            now: { now },
+            wait: { duration in
+                waits.append(duration)
+                now = now.advanced(by: duration)
+            })
         var updates: [ContinuousClock.Instant] = []
         let trials = 10_000
         let task = Task {
@@ -43,7 +51,7 @@ import Testing
                     return feed
                 },
                 project: { index in index == trials ? [] : lanes },
-                announce: { _ in updates.append(.now) })
+                announce: { _ in updates.append(now) })
         }
         defer { task.cancel() }
         try await source.waitFor { source.feed != nil }
@@ -52,6 +60,8 @@ import Testing
             if case .showing(let batch) = display.state { return batch.plots.isEmpty }
             return false
         }
+        #expect(waits == [.milliseconds(100)])
+        #expect(now == start.advanced(by: .milliseconds(100)))
         source.publisher.publish(trials + 1)
         try await source.waitFor {
             if case .showing(let batch) = display.state {
@@ -69,9 +79,9 @@ import Testing
         #expect(current.statistics.coalesced == UInt64(trials - 1))
         #expect(current.statistics.rejected == 0)
         #expect(source.publisher.activeSubscriberCount == 1)
-        let first = try #require(updates.first)
-        #expect(first.duration(to: .now) >= .milliseconds(100))
-        #expect(updates.count == 1 || first.duration(to: .now) >= .seconds(3))
+        #expect(waits == [.milliseconds(100), .milliseconds(100)])
+        #expect(now == start.advanced(by: .milliseconds(200)))
+        #expect(updates == [start])
         display.stop()
         await task.value
         #expect(source.publisher.activeSubscriberCount == 0 && feed.statistics.buffered == 0)

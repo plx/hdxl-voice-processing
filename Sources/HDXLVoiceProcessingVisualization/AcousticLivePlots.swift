@@ -94,6 +94,18 @@ struct PlotAnnouncements {
     @ObservationIgnored private var current: UUID?
     @ObservationIgnored private var cancel: (() -> Void)?
     @ObservationIgnored private var announcements = PlotAnnouncements()
+    private let now: () -> ContinuousClock.Instant
+    private let wait: @MainActor (Duration) async throws -> Void
+
+    init(
+        now: @escaping () -> ContinuousClock.Instant = { .now },
+        wait: @escaping @MainActor (Duration) async throws -> Void = {
+            try await Task.sleep(for: $0)
+        }
+    ) {
+        self.now = now
+        self.wait = wait
+    }
 
     func stop() {
         current = nil
@@ -133,12 +145,12 @@ struct PlotAnnouncements {
                     let batch = try await LivePlotBatch.prepare(delivery, project: project)
                     guard current == id, !Task.isCancelled else { return }
                     state = .showing(batch)
-                    if let announce, announcements.shouldSpeak(batch.status, at: .now) {
+                    if let announce, announcements.shouldSpeak(batch.status, at: now()) {
                         announce(batch.status)
                     }
                     // Wait before taking the newest input. After a slow projection
                     // or a stalled UI, never drain a queue of stale frames.
-                    try await Task.sleep(for: .milliseconds(100))
+                    try await wait(.milliseconds(100))
                 }
                 if current == id { state = .finished }
             } onCancel: {

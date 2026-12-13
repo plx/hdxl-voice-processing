@@ -9,6 +9,8 @@ on:
       - 'Tests/HDXLVoiceProcessingVisualizationTests/**'
       - 'Examples/VisualizationConsumer/**'
       - 'Tools/Visualization/**'
+      - 'Tools/Performance/command.py'
+      - 'Tools/Performance/native_report.py'
       - 'Tools/Capture/ios_host.py'
       - 'Tools/Tests/test_visualization*.py'
       - 'Tools/ci.py'

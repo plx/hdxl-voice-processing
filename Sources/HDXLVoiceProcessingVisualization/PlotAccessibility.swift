@@ -250,13 +250,18 @@ struct PlotNumber: View {
 }
 
 /// Keep a single exact number intact when the surrounding label wraps.
-/// Prefer the chosen type size, then fit the digits on a line by themselves.
+/// Prefer the chosen type size, then caption size. A very narrow container
+/// can pan across the complete selectable string without eliding any digits.
 struct PlotExactText: View {
     let text: String
     var body: some View {
         ViewThatFits(in: .horizontal) {
             Text(verbatim: text).fixedSize()
-            Text(verbatim: text).font(.callout).lineLimit(1).minimumScaleFactor(0.5)
+            Text(verbatim: text).font(.caption).fixedSize()
+            ScrollView(.horizontal) {
+                Text(verbatim: text).fixedSize()
+            }
+            .fixedSize(horizontal: false, vertical: true)
         }
         .monospacedDigit()
         .textSelection(.enabled)

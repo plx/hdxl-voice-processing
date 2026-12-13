@@ -10,6 +10,12 @@ import SwiftUI
     private let input: WorkerDiagnostics
     public private(set) var drawings: UInt64 = 0
     public private(set) var inputs: UInt64 = 0
+    private(set) var dataPaints: UInt64 = 0
+
+    /// Count only completed acoustic draws that included a numeric mark or raster.
+    func paintedData() {
+        if mode != .disabled && dataPaints != .max { dataPaints += 1 }
+    }
 
     public convenience init(mode: RuntimeDiagnosticMode = .sampled) {
         self.init(mode: mode, sink: nil)

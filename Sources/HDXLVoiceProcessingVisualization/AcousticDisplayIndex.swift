@@ -104,7 +104,7 @@ struct AcousticDisplayIndex: Sendable {
     }
 
     func visibleGaps(_ axis: AcousticPlotScale, limit: Int, visit: (ClosedRange<Double>) -> Void) {
-        var first = gaps.plotLowerBound { $0.upperBound >= axis.bounds.lowerBound }
+        var first = gaps.plotLowerBound { $0.upperBound > axis.bounds.lowerBound }
         let end = gaps.plotLowerBound { $0.lowerBound > axis.bounds.upperBound }
         guard first < end else { return }
         if end - first <= limit {

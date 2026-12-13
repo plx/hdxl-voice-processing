@@ -14,6 +14,7 @@ struct AcousticPlotDrawing: View {
 
     var body: some View {
         Canvas { ctx, size in
+            guard size.width > 0 && size.height > 0 else { return }
             measurePlot(diagnostics, .rendering) {
                 draw(&ctx, size: size)
             }
@@ -21,7 +22,7 @@ struct AcousticPlotDrawing: View {
     }
 
     private func draw(_ ctx: inout GraphicsContext, size: CGSize) {
-        guard size.width > 0 && size.height > 0 else { return }
+        var paintedData = false
         let geometry = AcousticPlotVerticalGeometry(scale: vertical, viewHeight: size.height)
         let top = geometry.top
         let height = geometry.height
@@ -86,6 +87,7 @@ struct AcousticPlotDrawing: View {
                 raster.draw(
                     Image(decorative: image, scale: 1).interpolation(.none),
                     in: cell.insetBy(dx: -1, dy: -halfBin))
+                paintedData = true
             }
         } else if let trace = data.display.trace {
             let partition = data.tracePartition(horizontal.bounds, limit: limit)
@@ -147,10 +149,12 @@ struct AcousticPlotDrawing: View {
                     }
                 }
             }
+            paintedData = !points.isEmpty || !path.isEmpty
             ctx.fill(points, with: .color(ink))
             ctx.stroke(path, with: .color(ink), lineWidth: contrast == .increased ? 2 : 1.5)
         }
 
+        if paintedData { diagnostics?.paintedData() }
         data.display.visibleMarkers(horizontal.bounds, limit: limit) { marker in
             let xx = x(marker.coordinate)
             let pulse = marker.kind == .eligiblePulse || marker.kind == .rejectedPulse

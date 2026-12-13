@@ -59,7 +59,8 @@ The raw reports retain all frame durations and each captured projection’s dura
 ## Plot phase measurements
 
 Run `python3 Tools/Visualization/plots.py --output .build/plot-trials` with
-the configured tools and a fresh output directory. Three fresh Release test
+the configured tools. Supply a fresh relative destination below `.build` without
+parent traversal or symlinks. Three fresh Release test
 processes each run four warmups and 48 measured iterations. Each iteration
 performs four separate operations.
 
@@ -73,8 +74,11 @@ performs four separate operations.
 The run keeps raw uptime durations in nanoseconds, medians, nearest-rank
 p95 and maxima per process. The receipt includes input sizes, delivered work,
 paint and inspection counts, mailbox high water, toolchain and source hashes.
-The validator checks counts including warmups, rejects incomplete phase samples
-and requires positive integral durations. Drawing and input signposts are sampled.
+Each trial writes one fresh JSON file at `HDXL_PLOT_REPORT`. The runner limits each
+Swift test process group to 900 seconds and 8 MiB of combined diagnostics. The
+report also has an 8 MiB limit. The validator checks all 1,558 expected level
+windows, requires both plots to draw data on every iteration including warmups,
+rejects incomplete phase samples and requires positive integral durations. Drawing and input signposts are sampled.
 Fixture and cache creation, renderer construction and post-call assertions lie
 outside the timing windows. These measurements describe the synthetic host workload.
 They cannot establish display refresh, input-to-photon delay, capture latency or

@@ -93,6 +93,12 @@ import Testing
             metric: input[0].measurement.id.series, observations: input,
             axis: .init(origin: visualizationSource(start, 0)), boundaries: gaps)
         #expect(data.display.sampleGaps.count == 2)
+        var visible: [ClosedRange<Double>] = []
+        let edge = 101.0 / 16000
+        data.display.visibleGaps(.init(bounds: edge...1), limit: 1) { visible.append($0) }
+        #expect(visible.isEmpty)
+        data.display.visibleGaps(.init(bounds: edge.nextDown...1), limit: 1) { visible.append($0) }
+        #expect(visible == [(93.0 / 16000)...edge])
         for offset in 0..<600 {
             let cursor = try VisualizationSelection(
                 source: visualizationSource(start + Int64(offset), 0))
