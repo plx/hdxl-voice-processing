@@ -47,9 +47,19 @@ public struct SpectralSelectionCoverage: Sendable, Hashable, Encodable {
 }
 
 extension MaskPlan {
+    private static var spectralSelectionIdentifier: VersionedIdentifier {
+        get throws { try VersionedIdentifier(name: "resolved-spectral-selection", version: 1) }
+    }
+
+    static func validateSpectralSelection(_ profile: ProfileIdentity?) throws {
+        if let profile, try profile.identifier != spectralSelectionIdentifier {
+            throw ContractError.invalidFingerprint
+        }
+    }
+
     func spectralSelectionIdentity() throws -> ProfileIdentity {
         try ProfileIdentity(
-            identifier: VersionedIdentifier(name: "resolved-spectral-selection", version: 1),
+            identifier: Self.spectralSelectionIdentifier,
             sha256: SHA256.hash(data: canonicalJSON()).map { String(format: "%02x", $0) }.joined())
     }
 }

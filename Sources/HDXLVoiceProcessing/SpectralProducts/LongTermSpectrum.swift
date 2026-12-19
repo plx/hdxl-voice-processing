@@ -64,6 +64,7 @@ public final class LongTermSpectrumAccumulator {
             }
             self.selectionProfile = identity
         } else {
+            try MaskPlan.validateSpectralSelection(selectionProfile)
             self.selectionProfile = selectionProfile
         }
         self.selection = selection

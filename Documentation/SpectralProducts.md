@@ -43,6 +43,14 @@ let retained = ring.snapshot()
 
 Offline consumers can encode each owned row with `JSONEncoder` and append a newline to a file or stream. Decode each line as a `SpectrogramFrame`, then pass it to an accumulator configured with the same layout, epoch origin and selection fingerprint. Keep the original grid order and all eligible rows. Omitting unavailable rows preserves the mean and unique measured time, while their reason counts require the original rows. Pass the full observed interval from the framer when finishing a replay.
 
+For masked replay, keep the `resolved-spectral-selection` version 1 identity from
+the worker. A layout identity describes the frequency grid and analysis settings.
+It cannot identify the mask. Decoding frame metadata or preparing an accumulator
+with a foreign selection identifier or version throws `invalidFingerprint`.
+Recreate such rows from the original selection and source instead of relabeling
+the digest. A fingerprint alone lets the accumulator compare identities. Supply
+the original `MaskTimeline` to verify exclusions and recover selection coverage.
+
 ## Cepstrograms, retention and display
 
 `PowerCepstrogramExporter` copies the power-cepstrum stage of the existing interval or finite-FIR preview worker. Use its `slice(_:)` export to serialize the row, quefrency axis and unit together. Its row uses the canonical configuration, center, source dependencies, precision and unavailability. Its zero-origin quefrency axis advances by one analysis sample period, in seconds, and its power unit is s⁻². A reference whole-interval worker can report wider source dependencies than the nominal analysis frame. Existing `BoundedCepstrogram` callers retain their capacity-exhaustion behavior. [Canonical cepstral recipe](Cepstrum.md) and [Praat power cepstrogram manual](https://www.fon.hum.uva.nl/praat/manual/Sound__To_PowerCepstrogram___.html)
