@@ -23,6 +23,9 @@ The first candidate has no predecessor tag.
 - Direct external pitch estimates must match their declared frame length
   before harmonic analysis. Recompute older results when the observation
   and recipe disagree about source support.
+- Spectral replay accepts only `resolved-spectral-selection` version 1
+  for a selection fingerprint. Recreate incorrectly labeled rows from
+  the original source and mask.
 - The Watch experiment covers only a short recorded segment and a level
   result. Physical capture, route changes and sustained device budgets
   remain pending under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).

@@ -522,9 +522,8 @@ extension SpectralProductTests {
             SpectrogramFrame.self, from: JSONSerialization.data(withJSONObject: object))
     }
 
-    @Test func selectedCoverageRequiresTheActualMaskAtAccumulation() throws {
-        let profile = try layout()
-        let timeline = try MaskTimeline(
+    private func secondHalfExcluded() throws -> MaskTimeline {
+        try MaskTimeline(
             MaskPlan(
                 source: source(0, 128),
                 provenances: [
@@ -536,6 +535,62 @@ extension SpectralProductTests {
                     MaskObservation(
                         source: source(64, 64), provenanceIndex: 0, tags: [.nonSpeechDetected])
                 ]))
+    }
+
+    @Test func spectralReplayRequiresAResolvedSelectionIdentity() throws {
+        let profile = try layout()
+        let mask = try secondHalfExcluded()
+        let (rows, average) = try analyze(.init(repeating: 1, count: 128), profile, mask: mask)
+        let selection = try #require(average.selectionProfile)
+        let current = try VersionedIdentifier(name: "resolved-spectral-selection", version: 1)
+        #expect(selection.identifier == current)
+        let future = try ProfileIdentity(
+            identifier: VersionedIdentifier(name: selection.identifier.name, version: 2),
+            sha256: selection.sha256)
+        #expect(rows.map(\.info.status) == [.measured, .unavailable(.excluded)])
+        for invalid in [profile.profile, future] {
+            #expect(throws: ContractError.invalidFingerprint) {
+                try LongTermSpectrumAccumulator(
+                    layout: profile, epoch: epoch, selectionProfile: invalid)
+            }
+            for row in rows {
+                var info = try #require(
+                    JSONSerialization.jsonObject(with: JSONEncoder().encode(row.info))
+                        as? [String: Any])
+                info["selectionProfile"] = try JSONSerialization.jsonObject(
+                    with: JSONEncoder().encode(invalid))
+                let data = try JSONSerialization.data(withJSONObject: info)
+                #expect(throws: ContractError.invalidFingerprint) {
+                    try JSONDecoder().decode(SpectralFrameInfo.self, from: data)
+                }
+                #expect(throws: ContractError.invalidFingerprint) {
+                    try changed(row) { $0["info"] = info }
+                }
+            }
+        }
+        let other = try ProfileIdentity(
+            identifier: selection.identifier, sha256: profile.profile.sha256)
+        #expect(throws: ContractError.invalidFingerprint) {
+            try LongTermSpectrumAccumulator(
+                layout: profile, epoch: epoch, selectionProfile: other, selection: mask)
+        }
+        let encoded = try JSONEncoder().encode(rows)
+        let decoded = try JSONDecoder().decode([SpectrogramFrame].self, from: encoded)
+        for timeline in [nil, mask] {
+            let replay = try LongTermSpectrumAccumulator(
+                layout: profile, epoch: epoch, selectionProfile: selection, selection: timeline)
+            for row in decoded { try replay.append(row) }
+            let result = try replay.snapshot(observedSource: source(0, 128))
+            #expect(result.selectionProfile == selection)
+            #expect(result.meanBinPower == average.meanBinPower)
+            #expect(result.unavailableFrames == [.excluded: 1])
+            #expect(result.selectionCoverage == (timeline == nil ? nil : average.selectionCoverage))
+        }
+    }
+
+    @Test func selectedCoverageRequiresTheActualMaskAtAccumulation() throws {
+        let profile = try layout()
+        let timeline = try secondHalfExcluded()
         let (rows, _) = try analyze(.init(repeating: 1, count: 128), profile, mask: timeline)
         let moved = try changed(rows[0]) { object in
             var info = try #require(object["info"] as? [String: Any])

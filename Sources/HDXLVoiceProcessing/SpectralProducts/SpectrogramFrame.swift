@@ -72,6 +72,8 @@ extension SpectralFrameInfo {
         let status = try c.decode(SpectralFrameStatus.self, forKey: .status)
         let coverage = try c.decode(Int64.self, forKey: .newlyCoveredSamples)
         let weight = try c.decode(Int64.self, forKey: .weight)
+        let selection = try c.decodeIfPresent(ProfileIdentity.self, forKey: .selectionProfile)
+        try MaskPlan.validateSpectralSelection(selection)
         guard (0...source.startSample).contains(origin), source.sampleCount > 0,
             (0...source.sampleCount).contains(coverage),
             status.isMeasured
@@ -80,9 +82,7 @@ extension SpectralFrameInfo {
         else { throw ContractError.invalidCoverage }
         self.init(
             epochStartSample: origin, frameIndex: try c.decode(UInt64.self, forKey: .frameIndex),
-            source: source,
-            selectionProfile: try c.decodeIfPresent(
-                ProfileIdentity.self, forKey: .selectionProfile),
+            source: source, selectionProfile: selection,
             status: status, newlyCoveredSamples: coverage, weight: weight)
     }
 }
