@@ -537,6 +537,42 @@ extension SpectralProductTests {
                 ]))
     }
 
+    @Test func ltasRejectsSelectionFingerprintsOnConditionedInput() throws {
+        let plain = try layout()
+        let conditioned = try SpectrogramLayout(
+            framing: plain.framing, transformLength: plain.spectrum.transform.length,
+            channels: plain.channels, conditioning: plain.profile)
+        let mask = try secondHalfExcluded()
+        let input = [Double](repeating: 1, count: 128)
+        let (rows, masked) = try analyze(input, plain, mask: mask)
+        let fingerprint = try #require(masked.selectionProfile)
+        for timeline in [nil, mask] {
+            #expect(throws: ContractError.invalidConfiguration) {
+                try LongTermSpectrumAccumulator(
+                    layout: conditioned, epoch: epoch, selectionProfile: fingerprint,
+                    selection: timeline)
+            }
+        }
+        #expect(throws: ContractError.invalidConfiguration) {
+            try LongTermSpectrumAccumulator(layout: conditioned, epoch: epoch, selection: mask)
+        }
+
+        let unmasked = try LongTermSpectrumAccumulator(layout: conditioned, epoch: epoch)
+        let empty = try unmasked.snapshot(observedSource: source(0, 0))
+        #expect(empty.layout == conditioned && empty.selectionProfile == nil)
+        let (conditionedRows, expected) = try analyze(input, conditioned)
+        for row in conditionedRows { try unmasked.append(row) }
+        #expect(try unmasked.snapshot(observedSource: source(0, 128)) == expected)
+
+        let replay = try LongTermSpectrumAccumulator(
+            layout: plain, epoch: epoch, selectionProfile: fingerprint)
+        for row in rows { try replay.append(row) }
+        let result = try replay.snapshot(observedSource: source(0, 128))
+        #expect(result.selectionProfile == fingerprint && result.selectionCoverage == nil)
+        #expect(result.meanBinPower == masked.meanBinPower)
+        #expect(result.unavailableFrames == [.excluded: 1])
+    }
+
     @Test func spectralReplayRequiresAResolvedSelectionIdentity() throws {
         let profile = try layout()
         let mask = try secondHalfExcluded()

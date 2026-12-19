@@ -50,11 +50,14 @@ public final class LongTermSpectrumAccumulator {
         diagnosticMode: RuntimeDiagnosticMode = .disabled
     ) throws {
         guard startSample >= 0 else { throw ContractError.invalidInterval }
+        // Neither a mask nor its fingerprint maps a filter's original sample support.
+        guard layout.conditioning == nil || (selection == nil && selectionProfile == nil) else {
+            throw ContractError.invalidConfiguration
+        }
         self.layout = layout
         self.epoch = epoch
         self.startSample = startSample
         if let selection {
-            guard layout.conditioning == nil else { throw ContractError.invalidConfiguration }
             guard selection.plan.source.epoch == epoch,
                 selection.plan.source.sampleRate == layout.framing.window.sampleRate
             else { throw MaskError.unexpectedInterval }
