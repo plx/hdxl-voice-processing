@@ -51,6 +51,13 @@ Recreate such rows from the original selection and source instead of relabeling
 the digest. A fingerprint alone lets the accumulator compare identities. Supply
 the original `MaskTimeline` to verify exclusions and recover selection coverage.
 
+The LTAS accumulator checks conditioning at initialization, before an empty
+snapshot can be exported. If `layout.conditioning` is present, supplying either
+`selection` or `selectionProfile` throws `invalidConfiguration`. A fingerprint
+cannot recover the filter's source dependencies. Use the conditioned layout
+without a selection for unmasked analysis, or replay selected rows on their
+original unconditioned grid.
+
 ## Cepstrograms, retention and display
 
 `PowerCepstrogramExporter` copies the power-cepstrum stage of the existing interval or finite-FIR preview worker. Use its `slice(_:)` export to serialize the row, quefrency axis and unit together. Its row uses the canonical configuration, center, source dependencies, precision and unavailability. Its zero-origin quefrency axis advances by one analysis sample period, in seconds, and its power unit is s⁻². A reference whole-interval worker can report wider source dependencies than the nominal analysis frame. Existing `BoundedCepstrogram` callers retain their capacity-exhaustion behavior. [Canonical cepstral recipe](Cepstrum.md) and [Praat power cepstrogram manual](https://www.fon.hum.uva.nl/praat/manual/Sound__To_PowerCepstrogram___.html)
