@@ -138,6 +138,8 @@ redistribution license is granted by the public development repository alone.
 Check the [product support matrix](Documentation/Release/Support.md) for
 tested combinations and limits. The [release rehearsal](Documentation/Release/README.md)
 builds a local consumer package and a draft checklist from a clean checkout.
+The [0.1.0-rc.1 acceptance review](Documentation/Release/Acceptance.md)
+records the tested revision, numerical exceptions and remaining release decisions.
 
 The [macOS capture adapter guide](Documentation/MacOSCapture.md) describes native input, explicit start/stop, worker channel selection, timing, and the signed development host.
 
