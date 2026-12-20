@@ -13,9 +13,9 @@
             func button(_ text: String) -> XCUIElement {
                 app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", text)).firstMatch
             }
-            func displays(_ text: String) -> Bool {
+            func displays(_ text: String, timeout: TimeInterval = 10) -> Bool {
                 app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] %@", text))
-                    .firstMatch.waitForExistence(timeout: 10)
+                    .firstMatch.waitForExistence(timeout: timeout)
             }
 
             XCTAssertTrue(app.tabBars.buttons["Live"].waitForExistence(timeout: 15))
@@ -53,9 +53,14 @@
                     XCTAssertFalse(app.buttons["Save"].exists)
                     button("Include original audio").tap()
                 }
-                XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 12))
-                app.buttons["Save"].tap()
-                XCTAssertTrue(displays("Export saved"))
+                // Files starts cold on the fresh device. Wait for the picker
+                // to accept input and then for the app's export completion.
+                let save = app.buttons["Save"]
+                XCTAssertTrue(save.waitForExistence(timeout: 60))
+                XCTAssertTrue(save.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+                XCTAssertTrue(save.wait(for: \.isHittable, toEqual: true, timeout: 10))
+                save.tap()
+                XCTAssertTrue(displays("Export saved", timeout: 60))
                 button("Open session").tap()
                 let name = includeDemo ? "Session with audio" : "Session"
                 let pick = app.descendants(matching: .any).matching(
