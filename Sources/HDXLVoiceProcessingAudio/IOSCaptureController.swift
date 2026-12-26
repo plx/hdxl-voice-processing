@@ -11,8 +11,18 @@
 
     enum IOSCaptureBackendEvent: Sendable {
         case changed(IOSCaptureChange)
+        case categoryChangedFromNoInput(reason: UInt)
         case becameActive
         case resumptionRecommended(Bool?)
+
+        static func routeChange(
+            reason: UInt?, previousInputCount: Int?, categoryChangeReason: UInt
+        ) -> Self {
+            guard let reason, reason == categoryChangeReason, previousInputCount == 0 else {
+                return .changed(.route(reason: reason))
+            }
+            return .categoryChangedFromNoInput(reason: reason)
+        }
     }
 
     /// Platform effects are injected so policy and suspended-operation races can
@@ -53,6 +63,7 @@
         private var activated = false
         private var calibration: CaptureCalibrationContext?
         private var pendingChange: IOSCaptureChange?
+        private var awaitingInitialCategoryChange = false
 
         init(
             authorization: any MicrophoneAuthorizationProviding,
@@ -186,6 +197,7 @@
                 try ensureCurrent(current, lease: lease, request: request)
                 let result = IOSCaptureSession(observation: observed, transfer: transfer)
                 session = result
+                awaitingInitialCategoryChange = true
                 nextEpoch = successor
                 timer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) {
                     [weak self] _ in
@@ -298,6 +310,18 @@
             case .becameActive: onEvent(.sessionBecameActive)
             case .resumptionRecommended(let recommendation):
                 onEvent(.resumptionRecommended(recommendation))
+            case .categoryChangedFromNoInput(let reason):
+                // The activation notification can arrive after we have observed the
+                // new input and started the engine. Never bridge two PCM regions.
+                guard generation == current else { return }
+                if awaitingInitialCategoryChange, let session, let backend,
+                    lease?.isValid == true, !backend.sessionIsKnownInactive,
+                    backend.configurationStillMatches, session.transfer.isOpenBeforeFirstAdmission
+                {
+                    awaitingInitialCategoryChange = false
+                    return
+                }
+                receive(.changed(.route(reason: reason)), generation: current)
             case .changed(let change):
                 guard generation == current, session != nil || startup != nil else { return }
                 pendingChange = change
