@@ -92,6 +92,16 @@ notification callbacks never tear down the engine or call user handlers directly
 A bounded control poll also detects callback faults, lease invalidation and shared
 configuration changes. No notification automatically restarts capture.
 
+On iOS a category-change notification for activation can arrive after the
+engine starts. The adapter accepts one such notification per epoch only if the
+previous route explicitly had no input, the effective session and route still
+match the prepared configuration, and admission is open with no PCM callbacks
+admitted. Missing route evidence, repeated notifications, and changes after the
+first buffer still close the epoch. This keeps a delayed setup notification
+from ending capture before its first buffer. See the [physical iPhone
+observations](Evidence/iphone-capture.md) and Apple's
+[route notification fields](https://developer.apple.com/documentation/avfaudio/avaudiosession/routechangenotification).
+
 Each successful start uses a new configuration epoch. Stop, interruption and
 configuration changes close admission and report a `SourceDiscontinuity`; unknown
 missing sample extent stays nil. Route changes use `routeChange`, settings/engine
@@ -146,9 +156,10 @@ The shared callback benchmark measures the exact production bridge on macOS with
 synthetic native buffers: forty timing/allocation workloads, positive allocator/ARC
 controls and per-workload checks. This measures software callback work only,
 excluding SDK delivery before the callback. It is **not iOS callback profiling**.
-Physical iPhone/iPad callback duration/allocation, route behavior, permission and
-interruption journeys, background/lock transitions and sustained behavior remain
-**pending physical validation** in [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
+The [physical iPhone observations](Evidence/iphone-capture.md) cover one built-in
+route. Other hardware, wider permission and interruption coverage, callback
+timing and allocations, and sustained qualification remain **pending physical
+validation** in [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
 The owner's bring-up amendment permits this separation; physical findings must
 later correct policy, buffer budgets and support claims. See the host's device
 protocol. Session/processing decisions are tracked in [#135](https://github.com/plx/hdxl-voice-processing/issues/135).

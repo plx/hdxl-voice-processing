@@ -48,7 +48,8 @@ The Audio product now includes [bounded PCM transfer](Documentation/PCMTransfer.
 between a capture adapter and a serial worker, with explicit loss intervals and fixed
 storage. Native [macOS](Documentation/MacOSCapture.md) and
 [iOS](Documentation/IOSCapture.md) adapters provide explicit foreground capture
-and effective acquisition metadata, with physical evidence pending #74.
+and effective acquisition metadata. [Built-in microphone checks on one
+iPhone](Documentation/Evidence/iphone-capture.md) cover first grant and repeated starts.
 This library has no app bundle and does not start microphones. Host applications
 own permissions, audio sessions, sandbox entitlements, and lifecycle.
 The [host integration contract](Documentation/HostCaptureIntegration.md) defines
@@ -73,8 +74,8 @@ demonstrates collection, labeling, comparisons and evaluation without private re
 See [contribution instructions](CONTRIBUTING.md),
 [architecture](Documentation/Architecture/0001-package-boundaries.md), and the
 [roadmap](https://github.com/plx/hdxl-voice-processing/issues/1).
-The [watchOS 27 feasibility probe](Documentation/WatchFeasibility.md) exercises bounded segment replay. Physical-device validation
-is deferred to [follow-up #74](https://github.com/plx/hdxl-voice-processing/issues/74).
+The [watchOS 27 feasibility probe](Documentation/WatchFeasibility.md) exercises bounded segment replay. Remaining physical-device validation
+is tracked in [follow-up #74](https://github.com/plx/hdxl-voice-processing/issues/74).
 
 Pinned developer-only Praat runners, original synthetic goldens, and offline Swift
 fixture checks are described in [reference tooling](Tools/Reference/README.md).

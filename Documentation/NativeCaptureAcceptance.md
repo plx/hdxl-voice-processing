@@ -1,6 +1,6 @@
 # Native capture acceptance
 
-Use the small capture hosts to qualify a specific input route on macOS 27 or iOS 27. Record software correctness, physical functional acceptance and sustained performance as separate results. The initial release has **pending physical validation** for every route and profile. The device-lab owner collects those trials under [#74](https://github.com/plx/hdxl-voice-processing/issues/74). [Resource qualification](https://github.com/plx/hdxl-voice-processing/issues/64) owns sustained headroom, energy and support-tier decisions.
+Use the small capture hosts to qualify a specific input route on macOS 27 or iOS 27. Record software correctness, physical functional acceptance and sustained performance as separate results. The device-lab owner collects those trials under [#74](https://github.com/plx/hdxl-voice-processing/issues/74). [Resource qualification](https://github.com/plx/hdxl-voice-processing/issues/64) owns sustained headroom, energy and support-tier decisions.
 
 ## Software gates
 
@@ -24,7 +24,7 @@ The shared Debug job checks the test index on every PR. Dedicated capture, iOS h
 | Device or route | Bring-up status | Device-lab coverage |
 | --- | --- | --- |
 | Native Mac, built-in microphone | Pending physical validation | Required baseline on a Mac with built-in input. Record model and actual format. |
-| Foreground iPhone, built-in microphone | Pending physical validation | Required baseline on a signed device with an active host-owned session. |
+| Foreground iPhone, built-in microphone | [First grant and repeated starts observed on one phone](Evidence/iphone-capture.md). Full qualification remains pending. | Required baseline on a signed device with an active host-owned session. |
 | iPad, wired headset, USB or Bluetooth input | Untested | Optional separate records for each available route. A missing accessory is deferred. Report actual processing and format on each route. |
 | Watch | Unqualified | See the [standalone watch probe and decision](WatchFeasibility.md). |
 | Mac Catalyst and continuous iOS background recording | Outside the capture baseline | Backgrounding the foreground host should stop it. Native macOS has no shared audio-session interruption scenario. |
