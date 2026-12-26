@@ -180,10 +180,16 @@ distributions and positive allocator controls, and retains its JSON/gzip/log evi
 
 ## iOS capture host
 
-The `iOS capture host evidence` workflow builds the development app for an unsigned
-device destination and runs its synthetic capture, session-interchange and storage tests
-plus app-launch probe on an isolated
-iOS 27.0 Simulator. `python3 Tools/Capture/ios_host.py --install-runtime` reproduces
+The `iOS capture host evidence` job allows 150 minutes for runtime setup,
+Capture Check, fixed-input replay and Voice Workbench on one runner. Each
+stage that runs iOS software creates its own iOS 27.0 Simulator. Capture Check
+and Workbench build their test bundles and wait for the target simulator
+to finish booting before launching XCTest.
+
+The capture stage builds the development app for an unsigned device
+destination and runs the synthetic capture, session-interchange and
+storage tests plus an app-launch probe on its simulator.
+`python3 Tools/Capture/ios_host.py --install-runtime` reproduces
 the capture step, downloading the declared runtime only when CoreSimulator does not already
 report it available. The wrapper owns and deletes only its temporary
 device. The shared package's generic iOS lanes remain compile/link checks.
@@ -196,18 +202,19 @@ SessionWorkflow example, including byte round trips, explicit recovery and pinne
 original-PCM replay with private-copy cleanup and calibration/target inspection.
 Two shared storage tests exercise the public example worker, including audio opt-in,
 verified sharing/import, deletion, cancellation and replay equality. A host regression
-verifies storage serialization across destination replacement. The wrapper
-checks ten named app-probe outcomes (including rejected late lifecycle intent
-and idempotent lifecycle finish), validates the built usage description/minimum
-OS/no-background declaration, and retains compact redacted JSON/log receipts with
-binary hashes. Raw xcresults stay local. Physical callback/route evidence is #74;
-see [iOS capture](IOSCapture.md) for policy and evidence limits.
+verifies storage serialization across destination replacement by holding
+the first worker until the replacement view has attempted competing operations.
+The wrapper checks ten synthetic capture outcomes and a stored replay with
+microphone access denied. It validates the usage description, minimum OS and
+absence of background modes, then retains compact redacted JSON and log receipts
+with binary hashes. Raw xcresults stay local. See #74 for physical evidence and
+[iOS capture](IOSCapture.md) for policy and evidence limits.
 
 ### Voice Workbench
 
 After the pinned environment and runtime checks, the same workflow runs
 `Examples/VoiceWorkbench/script/test_denied_input.sh --all`. It installs
-[Voice Workbench](VoiceWorkbench.md) on a second disposable simulator and
+[Voice Workbench](VoiceWorkbench.md) on a fresh disposable simulator and
 revokes microphone access before testing denial and both archive policies
 in Files. It also builds the unsigned iOS Release destination and runs the
 native tests on Mac and simulator. Each fresh result bundle must contain

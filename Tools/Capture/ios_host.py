@@ -54,6 +54,15 @@ def ensure_runtime(install, log, commands):
     return runtime
 
 
+def run_simulator_tests(common, simulator, results, log, commands):
+    # Finish the build before asking a fresh simulator to launch the host.
+    target = common + ["-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={simulator}",
+                       "-parallel-testing-enabled", "NO"]
+    ci.run_command(target + ["build-for-testing"], log, commands)
+    ci.run_command(["xcrun", "simctl", "bootstatus", simulator, "-b"], log, commands)
+    ci.run_command(target + ["-resultBundlePath", str(results), "test-without-building"], log, commands)
+
+
 def launch_denied_replay(simulator, log, commands):
     # Change only this disposable app on this invocation's own simulator.
     ci.run_command(["xcrun", "simctl", "privacy", simulator, "revoke", "microphone", BUNDLE],
@@ -147,9 +156,7 @@ def main():
             ci.run_command(common + ["-configuration", "Release", "-destination", "generic/platform=iOS",
                                      "build"], log, result["commands"])
             result["deviceBuild"] = validate_app(scratch / "Build/Products/Release-iphoneos/IOSCaptureHost.app")
-            ci.run_command(common + ["-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={simulator}",
-                                     "-parallel-testing-enabled", "NO", "-resultBundlePath", str(results),
-                                     "test"], log, result["commands"])
+            run_simulator_tests(common, simulator, results, log, result["commands"])
             summary = json.loads(ci.capture("xcrun", "xcresulttool", "get", "test-results", "summary",
                                              "--path", str(results), "--compact"))
             validate_test_summary(summary)

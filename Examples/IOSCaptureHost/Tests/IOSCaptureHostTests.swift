@@ -8,20 +8,21 @@ final class IOSCaptureHostTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: root) }
-        let entered = expectation(description: "Storage worker started")
         let release = DispatchSemaphore(value: 0)
-        let rootCalls = Mutex(0)
+        let worker = Mutex((calls: 0, mayPublish: false))
         // Hold the first operation before publication while its destination goes
         // away. A new destination must observe the same owner and busy guard.
         let model = SessionStorageModel {
-            let call = rootCalls.withLock { count in
-                count += 1
-                return count
+            let call = worker.withLock { state in
+                state.calls += 1
+                return state.calls
             }
             if call == 1 {
-                entered.fulfill()
-                guard release.wait(timeout: .now() + 10) == .success else {
-                    throw CocoaError(.fileWriteUnknown)
+                // Early teardown must unblock the worker without allowing a late write.
+                guard release.wait(timeout: .now() + 120) == .success,
+                    worker.withLock({ $0.mayPublish })
+                else {
+                    throw CancellationError()
                 }
             }
             return root
@@ -29,7 +30,7 @@ final class IOSCaptureHostTests: XCTestCase {
         defer { release.signal() }
         var destination: SessionStorageView? = SessionStorageView(model: model)
         destination?.model.create(includeAudio: false)
-        await fulfillment(of: [entered], timeout: 5)
+        try await waitForStorage(.workerDidNotStart) { worker.withLock { $0.calls > 0 } }
         destination = nil
         let reopened = SessionStorageView(model: model)
         XCTAssertTrue(reopened.model === model)
@@ -38,28 +39,37 @@ final class IOSCaptureHostTests: XCTestCase {
         reopened.model.prepareShare(includeAudio: false)
         XCTAssertEqual(reopened.model.status, "Working…")
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
-        XCTAssertEqual(rootCalls.withLock { $0 }, 1)
+        XCTAssertEqual(worker.withLock { $0.calls }, 1)
+        worker.withLock { $0.mayPublish = true }
         release.signal()
-        try await waitUntilIdle(model)
+        try await waitForStorage(.createDidNotFinish) { !model.isBusy }
         XCTAssertEqual(model.inspection?.measurements, 99)
         XCTAssertNil(model.shareURL)
         XCTAssertTrue(
             FileManager.default.fileExists(atPath: root.appendingPathComponent("session.hvps").path)
         )
         reopened.model.delete()
-        try await waitUntilIdle(model)
+        try await waitForStorage(.deleteDidNotFinish) { !model.isBusy }
         XCTAssertNil(model.inspection)
         XCTAssertEqual(model.status, "Local session and sharing copies deleted.")
-        XCTAssertEqual(rootCalls.withLock { $0 }, 2)
+        XCTAssertEqual(worker.withLock { $0.calls }, 2)
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: root.path).isEmpty)
     }
 
-    @MainActor private func waitUntilIdle(_ model: SessionStorageModel) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while model.isBusy && ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
+    private enum StorageTimeout: Error {
+        case workerDidNotStart, createDidNotFinish, deleteDidNotFinish
+    }
+
+    // A cold simulator can delay the utility task. Observe the actual state on
+    // resumption and stop at the failed phase if it never arrives.
+    @MainActor private func waitForStorage(
+        _ failure: StorageTimeout, until ready: () -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
+        while !ready() {
+            guard ContinuousClock.now < deadline else { throw failure }
+            try await Task.sleep(for: .milliseconds(25))
         }
-        XCTAssertFalse(model.isBusy, "Storage operation did not finish")
     }
 
     @MainActor func testSyntheticHostWithoutMicrophoneAccess() async throws {
