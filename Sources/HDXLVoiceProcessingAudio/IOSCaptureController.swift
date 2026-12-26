@@ -14,6 +14,15 @@
         case categoryChangedFromNoInput(reason: UInt)
         case becameActive
         case resumptionRecommended(Bool?)
+
+        static func routeChange(
+            reason: UInt?, previousInputCount: Int?, categoryChangeReason: UInt
+        ) -> Self {
+            guard let reason, reason == categoryChangeReason, previousInputCount == 0 else {
+                return .changed(.route(reason: reason))
+            }
+            return .categoryChangedFromNoInput(reason: reason)
+        }
     }
 
     /// Platform effects are injected so policy and suspended-operation races can
@@ -305,12 +314,12 @@
                 // The activation notification can arrive after we have observed the
                 // new input and started the engine. Never bridge two PCM regions.
                 guard generation == current else { return }
-                if awaitingInitialCategoryChange, let session,
-                    backend?.configurationStillMatches == true
+                if awaitingInitialCategoryChange, let session, let backend,
+                    lease?.isValid == true, !backend.sessionIsKnownInactive,
+                    backend.configurationStillMatches, session.transfer.isOpenBeforeFirstAdmission
                 {
                     awaitingInitialCategoryChange = false
-                    let snapshot = session.transfer.snapshot()
-                    if !snapshot.isClosed, snapshot.admittedCallbacks == 0 { return }
+                    return
                 }
                 receive(.changed(.route(reason: reason)), generation: current)
             case .changed(let change):
