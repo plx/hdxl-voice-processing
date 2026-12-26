@@ -268,9 +268,15 @@
                 let reason =
                     (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? NSNumber)?
                     .uintValue
+                let previous =
+                    notification.userInfo?[AVAudioSessionRouteChangePreviousRouteKey]
+                    as? AVAudioSessionRouteDescription
+                let event = IOSCaptureBackendEvent.routeChange(
+                    reason: reason, previousInputCount: previous?.inputs.count,
+                    categoryChangeReason: AVAudioSession.RouteChangeReason.categoryChange.rawValue)
                 Task { @MainActor in
                     guard let self, current == self.engineGeneration else { return }
-                    self.relay(.changed(.route(reason: reason)))
+                    self.relay(event)
                 }
             }
         }

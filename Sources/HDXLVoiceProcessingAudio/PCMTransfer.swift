@@ -299,6 +299,20 @@ public final class PCMTransfer: @unchecked Sendable {
         return result
     }
 
+    /// The control thread may recognize a delayed setup event only before
+    /// the first producer. A successful zero-to-zero exchange orders this
+    /// decision against registration and close, excluding even an admission
+    /// that has not yet incremented its count. Acquiring the last producer's
+    /// release makes its saturating count visible. A later admission can
+    /// only make the second check more conservative.
+    var isOpenBeforeFirstAdmission: Bool {
+        guard
+            producerControl.compareExchange(expected: 0, desired: 0, ordering: .acquiring)
+                .exchanged
+        else { return false }
+        return callbacks.load(ordering: .relaxed) == 0
+    }
+
     /// Nonblocking, idempotent. An already admitted producer may finish its copy.
     /// Drain on the worker until `.finished`; retain the transport until native
     /// callbacks are quiescent. This method never frees storage or waits for them.

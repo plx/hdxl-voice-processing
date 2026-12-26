@@ -28,6 +28,8 @@ The first candidate has no predecessor tag.
   the original source and mask.
 - A long-term spectrum with upstream conditioning now rejects a selection
   fingerprint at initialization, just as it rejects the original mask.
+- iOS capture now recognizes a delayed category change from a route without
+  input during startup. An actual configuration change still ends the epoch.
 - The Watch experiment covers only a short recorded segment and a level
   result. Physical capture, route changes and sustained device budgets
   remain pending under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).

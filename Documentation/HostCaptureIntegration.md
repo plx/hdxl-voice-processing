@@ -18,8 +18,8 @@ is promised. macOS here means native macOS; Mac Catalyst is not qualified.
 | --- | --- | --- | --- |
 | DSP-only processing | Core implemented; native software tests | Core cross-compiled for device and Simulator | Core recorded-segment probe; see [watch matrix](WatchFeasibility.md) |
 | File decoding | Audio product implemented with native fixture tests | Audio product cross-compiled; device decoding evidence pending | Probe-owned bounded mono segment; general decoding unqualified |
-| Live capture | [Native adapter](MacOSCapture.md), fake-engine tests and synthetic callback profiling; physical validation pending | [Foreground adapter](IOSCapture.md), policy tests, native builds and synthetic host execution; physical validation pending | Unsupported; experimental foreground recording for post-stop analysis only |
-| Shared-session configuration | Unsupported; native macOS has no AVAudioSession path | Host-managed or explicitly delegated operation under a cooperative host lease; see [iOS contract](IOSCapture.md) | Probe-owned experimental activation; physical behavior pending |
+| Live capture | [Native adapter](MacOSCapture.md), fake-engine tests and synthetic callback profiling; physical validation pending | [Foreground adapter](IOSCapture.md), policy tests and [built-in microphone checks on one iPhone](Evidence/iphone-capture.md) | Unsupported; experimental foreground recording for post-stop analysis only |
+| Shared-session configuration | Unsupported; native macOS has no AVAudioSession path | [Host-managed and delegated operation](IOSCapture.md) under a cooperative host lease, both exercised on one iPhone | Probe-owned experimental activation; physical behavior pending |
 | Playback | Application-owned; no package playback implementation | Application-owned; no package playback implementation | Unqualified |
 | Visualization | Optional target compiles; UI implementation remains roadmap work | Optional target cross-compiles; UI implementation remains roadmap work | Unqualified |
 | Background execution | Host controls process lifetime; no capture deadline or continuous-runtime guarantee | Foreground baseline; background audio needs host declarations, policy and later evidence | Unqualified; no continuous-recording promise |
@@ -30,7 +30,7 @@ is promised. macOS here means native macOS; Mac Catalyst is not qualified.
 | Native macOS software execution | Core/file/transport tests, fake capture providers, consumer graph/link checks; Debug, Release, ASan and TSan lanes; native-buffer callback profiling and signed host synthetic error probe | Physical microphone-host journeys, SDK/device callback delivery and route behavior |
 | iOS device build | All three products plus an independent core consumer compile with the declared 27.0 minimum, without signing | Execution or physical recording |
 | iOS Simulator software evidence | Product/consumer compilation for both architectures; iOS 27 development host synthetic test and app-launch probe | Native microphone signal path, real interruptions/routes and a physical iPhone/iPad signal path |
-| Physical devices | **Pending physical validation** under owner-approved #74 | Permission journeys, routes, processing, background operation, latency, energy and sustained capture |
+| Physical devices | [iPhone 14 Pro Max, iOS 27.2.1](Evidence/iphone-capture.md) first grant, late grant after Stop, revocation, repeated starts and recovery after backgrounding with built-in input | Other devices and routes, unobserved processing, background operation, latency, energy and sustained capture budgets |
 | Watch | Core consumer and standalone probe builds; synthetic replay fixture | Physical capture and sustained qualification in #74/#64 |
 
 Per-PR CI receipts identify actual compiler, SDK, runtime, revision and test results.
@@ -183,8 +183,8 @@ request no permission and configure no session. Product builds compile the nativ
 permission bridges; core graph/link and network-denied consumer checks verify its
 independence from capture/UI products.
 
-Run the six local lanes in [CONTRIBUTING](../CONTRIBUTING.md). Physical host evidence
-is explicitly pending [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
+Run the six local lanes in [CONTRIBUTING](../CONTRIBUTING.md). Remaining physical
+host evidence is tracked under [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
 Follow-up [#130](https://github.com/plx/hdxl-voice-processing/issues/130) records the
 preflight, delegation, error-layering and metadata decisions for owner review.
 
