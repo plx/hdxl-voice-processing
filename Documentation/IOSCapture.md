@@ -94,9 +94,10 @@ configuration changes. No notification automatically restarts capture.
 
 On iOS a category-change notification for activation can arrive after the
 engine starts. The adapter accepts one such notification per epoch only if the
-previous route explicitly had no input, the effective session and route still
-match the prepared configuration, and admission is open with no PCM callbacks
-admitted. Missing route evidence, repeated notifications, and changes after the
+previous route explicitly had no input, the host lease is valid, the session
+is not known to be inactive and the effective settings and route still match
+the prepared configuration. Admission must be open with no registered producer
+and no prior callback admission. Missing route evidence, repeated notifications, and changes after the
 first buffer still close the epoch. This keeps a delayed setup notification
 from ending capture before its first buffer. See the [physical iPhone
 observations](Evidence/iphone-capture.md) and Apple's
