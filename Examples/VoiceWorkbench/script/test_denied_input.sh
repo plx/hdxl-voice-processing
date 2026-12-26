@@ -15,13 +15,13 @@ cleanup_simulator() {
     xcrun simctl delete "$destination"
 }
 trap cleanup_simulator EXIT
-xcrun simctl bootstatus "$destination" -b
 
 derived="$PWD/.build/Journey"
 arguments=(-project VoiceWorkbench.xcodeproj -scheme VoiceWorkbenchJourney
     -destination "platform=iOS Simulator,id=$destination" -configuration Debug
     -derivedDataPath "$derived" -parallel-testing-enabled NO)
 xcodebuild "${arguments[@]}" build-for-testing
+xcrun simctl bootstatus "$destination" -b
 xcrun simctl install "$destination" "$derived/Build/Products/Debug-iphonesimulator/VoiceWorkbench.app"
 xcrun simctl privacy "$destination" revoke microphone org.hdxl.voice-processing.workbench
 results="$derived/Results-$(uuidgen)"

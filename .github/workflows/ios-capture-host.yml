@@ -17,9 +17,9 @@ jobs:
   host:
     name: iOS 27 host build and synthetic Simulator execution
     runs-on: xcode-27
-    # Allow a cold runtime install, the capture host, the Files journey
-    # and both native Workbench test suites to finish on one runner.
-    timeout-minutes: 90
+    # A single runner installs the runtime when needed and runs three
+    # separate simulator sessions for capture, replay and Workbench.
+    timeout-minutes: 150
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:

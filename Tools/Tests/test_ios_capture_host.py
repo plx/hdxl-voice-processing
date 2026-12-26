@@ -12,6 +12,25 @@ SPEC.loader.exec_module(HOST)
 
 
 class IOSHostEvidenceTests(unittest.TestCase):
+    def test_build_and_wait_for_the_same_simulator_before_testing(self):
+        common = ["xcodebuild", "-scheme", "IOSCaptureHost"]
+        target = common + ["-configuration", "Debug", "-destination", "platform=iOS Simulator,id=fresh",
+                           "-parallel-testing-enabled", "NO"]
+        log, records = io.StringIO(), []
+        with patch.object(HOST.ci, "run_command") as run:
+            HOST.run_simulator_tests(common, "fresh", Path("host.xcresult"), log, records)
+            self.assertEqual(run.call_args_list, [
+                call(target + ["build-for-testing"], log, records),
+                call(["xcrun", "simctl", "bootstatus", "fresh", "-b"], log, records),
+                call(target + ["-resultBundlePath", "host.xcresult", "test-without-building"], log, records),
+            ])
+
+    def test_simulator_boot_failure_stops_before_test_launch(self):
+        with patch.object(HOST.ci, "run_command", side_effect=[None, RuntimeError("boot failed")]) as run:
+            with self.assertRaisesRegex(RuntimeError, "boot failed"):
+                HOST.run_simulator_tests(["xcodebuild"], "fresh", Path("host.xcresult"), io.StringIO(), [])
+            self.assertEqual(run.call_count, 2)
+
     def test_available_runtime_never_invokes_downloader(self):
         runtime = {"isAvailable": True, "version": "27.0",
                    "identifier": "com.apple.CoreSimulator.SimRuntime.iOS-27-0"}
