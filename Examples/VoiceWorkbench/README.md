@@ -1,7 +1,7 @@
 # Voice Workbench
 
-Open the shared **VoiceWorkbench** scheme in
-[VoiceWorkbench.xcodeproj](VoiceWorkbench.xcodeproj). Choose My Mac, an
+Open the [shared VoiceWorkbench scheme](VoiceWorkbench.xcodeproj/xcshareddata/xcschemes/VoiceWorkbench.xcscheme)
+in `VoiceWorkbench.xcodeproj`. Choose My Mac, an
 iPhone simulator, or your development device. Run opens two licensed vowels
 with the microphone off. Test exercises the public products without granting
 microphone permission. No server, downloads or access to a private recording
@@ -69,8 +69,11 @@ xcodebuild -project "$project" -scheme VoiceWorkbench -configuration Release -de
 ```
 
 For a physical iPhone select your own development team and unique bundle
-identifier locally. For live use on Mac choose a stable development signing
-identity so the OS can associate the microphone decision with the build.
+identifier locally. Use the [signed device test procedure](../IOSCaptureHost/README.md#signed-device-tests)
+with the `VoiceWorkbench` scheme to run its 15 native tests. The separate
+Files journey requires the disposable Simulator. For live use on Mac,
+choose a stable development signing identity so the OS can associate the
+microphone decision with the build.
 Keep signing changes and private data out of the repository. Both hosts
 require OS 27. The Mac entitlement allows audio input. The app requests
 no background audio mode. The [Watch decision](../../Documentation/WatchFeasibility.md)

@@ -60,6 +60,45 @@ The evidence driver checks all eight exact
 test names, successful execution, exact counts, no skips and the iOS 27.0 runtime;
 compilation alone cannot satisfy this gate.
 
+## Signed device tests
+
+Both this host and [Voice Workbench](../VoiceWorkbench/README.md) have
+application-hosted unit tests. A signed test build can embed Swift package
+frameworks even when a regular app build runs without them. The **app**
+must be able to load those frameworks before XCTest can start. Both iOS
+app targets include `@executable_path/Frameworks` in the inherited runpath
+search paths in Debug and Release. See [#321](https://github.com/plx/hdxl-voice-processing/issues/321).
+
+To reproduce from the repository root, choose a trusted development iPhone
+and a team that can sign the app and test target. Set `phone` to the Xcode
+destination identifier and `team` to the team ID in the local shell. Use
+dedicated test identities on the device. The test action installs a copy
+of the app. Keep the output, including the test plan and results, private.
+
+```sh
+scheme=IOSCaptureHost  # Or VoiceWorkbench for its 15 native tests
+out=$(mktemp -d)
+xcodebuild -project "Examples/$scheme/$scheme.xcodeproj" -scheme "$scheme" \
+  -configuration Release -destination "platform=iOS,id=$phone" \
+  -derivedDataPath "$out" -jobs 1 -parallel-testing-enabled NO \
+  DEVELOPMENT_TEAM="$team" ENABLE_TESTABILITY=YES build-for-testing
+xcodebuild test-without-building \
+  -xctestrun "$out/Build/Products/${scheme}_iphoneos"*.xctestrun \
+  -destination "platform=iOS,id=$phone" -jobs 1 -parallel-testing-enabled NO \
+  -resultBundlePath "$out/Device.xcresult"
+xcrun xcresulttool get test-results summary --path "$out/Device.xcresult"
+xcrun xcresulttool get test-results tests --path "$out/Device.xcresult"
+```
+
+Check the destination, exact test names and counts, including skips,
+runtime warnings and failures. If the app exits before any tests execute,
+inspect the app executable with `otool -L` and `otool -l`, and check that
+each referenced package framework exists in the app's Frameworks folder.
+Run the regular app scheme again after testing to install a normal build.
+The [on-device results](https://github.com/plx/hdxl-voice-processing/issues/74#issuecomment-8094565769)
+cover bundled fixtures and synthetic operations. Physical microphone checks
+require a separate user action.
+
 ## Storage and user-controlled sharing
 
 Open **Session storage and sharing** to create an audio-free synthetic session,
@@ -71,10 +110,12 @@ remain there until explicit deletion. This does not record the microphone host's
 buffers. See [SessionWorkflow](../SessionWorkflow/README.md) for API ownership,
 limits, the equivalent macOS CLI and the shared tests.
 
-## Physical protocol — pending #74
+## Physical protocol
 
-Collect this evidence later on a signed physical iPhone and iPad; it is explicitly
-deferred from initial bring-up. Record device/OS/Xcode build, actual input route,
+[Built-in microphone checks on one iPhone](../../Documentation/Evidence/iphone-capture.md)
+cover a subset of [#74](https://github.com/plx/hdxl-voice-processing/issues/74).
+Keep each additional device, route and configuration separate.
+Record device/OS/Xcode build, actual input route,
 preferred and effective format, session category/mode/options, processing knowns
 and unknowns, buffer budget, foreground state and test duration. Obtain consent
 before recording any private voice; this baseline fixture discards its audio.
