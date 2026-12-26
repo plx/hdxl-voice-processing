@@ -237,6 +237,52 @@
         #expect(!h.native.calls.contains("deactivate") && !h.native.calls.contains("start"))
     }
 
+    @Test @MainActor func iosCaptureAcceptsOneMatchingActivationBeforeInputPerEpoch() async throws {
+        let h = IOSCaptureHarness()
+        for _ in 0..<2 {
+            let session = try await h.start()
+            let notify = try #require(h.native.handler)
+            notify(.categoryChangedFromNoInput(reason: 3))
+            #expect(h.controller.session?.observation == session.observation)
+            #expect(!session.transfer.snapshot().isClosed)
+            #expect(h.controller.admissionClosedUptimeNanoseconds == nil)
+            notify(.categoryChangedFromNoInput(reason: 3))
+            #expect(session.transfer.snapshot().isClosed)
+            #expect(
+                await failureReason { try await h.controller.finish() }
+                    == .configurationChanged(.route(reason: 3)))
+        }
+    }
+
+    @Test @MainActor func iosCaptureCategoryChangeRequiresUnchangedSettingsAndNoPCM() async throws {
+        for scenario in ["settings", "delivered", "noPreviousRoute", "unknownReason"] {
+            let h = IOSCaptureHarness()
+            let session = try await h.start()
+            let notify = try #require(h.native.handler)
+            var event = IOSCaptureBackendEvent.categoryChangedFromNoInput(reason: 3)
+            switch scenario {
+            case "settings": h.native.configurationStillMatches = false
+            case "delivered":
+                let transfer = session.transfer
+                let result = [Float(0), 0].withUnsafeBytes {
+                    transfer.offerInterleaved(
+                        $0, frameCount: 1, sourceStartSample: 0,
+                        configurationToken: transfer.configuration.captureToken)
+                }
+                #expect(result == .accepted(sequence: 0))
+                #expect(transfer.withNext { _ in } == .delivered)
+            case "noPreviousRoute": event = .changed(.route(reason: 3))
+            default: event = .changed(.route(reason: nil))
+            }
+            notify(event)
+            #expect(h.controller.session == nil)
+            #expect(session.transfer.snapshot().isClosed)
+            #expect(
+                await failureReason { try await h.controller.finish() }
+                    == .configurationChanged(.route(reason: scenario == "unknownReason" ? nil : 3)))
+        }
+    }
+
     @Test @MainActor func iosCaptureRouteChangeReportsUnknownGapAndDoesNotAutoResume() async throws
     {
         let h = IOSCaptureHarness()
